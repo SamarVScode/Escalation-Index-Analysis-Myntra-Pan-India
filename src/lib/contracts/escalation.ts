@@ -1,0 +1,399 @@
+import { z } from "zod";
+
+export const FWD_EI_THRESHOLD = 2.49;
+export const REV_EI_THRESHOLD = 6.1;
+
+// ── Dates ──────────────────────────────────────────────────────────────────
+export const DateRowSchema = z.object({
+  report_date: z.string(),
+  status: z.string().optional().default("done"),
+  dc_view_rows: z.number().optional(),
+  agent_view_rows: z.number().optional(),
+  dexter_view_rows: z.number().optional(),
+  task_per_1k_rows: z.number().optional(),
+  dexter_task_per_1k_rows: z.number().optional(),
+  dexter_cat3_rows: z.number().optional(),
+  raw_data_rows: z.number().optional(),
+  gsheet_url: z.string().nullable().optional(),
+  created_at: z.string().optional(),
+});
+
+export const DatesResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  count: z.number().optional().default(0),
+  dates: z.array(DateRowSchema).default([]),
+});
+
+// ── Filters ────────────────────────────────────────────────────────────────
+export const FiltersResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  regions: z.array(z.string()).default([]),
+  als: z.array(z.string()).default([]),
+  cls: z.array(z.string()).default([]),
+  source_dcs: z.array(z.string()).default([]),
+  dexters: z.array(z.string()).default([]),
+  categories: z.array(z.string()).default([]),
+  data_statuses: z.array(z.string()).default([]),
+  statuses: z.array(z.string()).default([]),
+  cts_cohorts: z.array(z.string()).default([]),
+});
+
+// ── Summary & Hierarchies ──────────────────────────────────────────────────
+export const SummaryKpiSchema = z.object({
+  total_ofd: z.number().default(0),
+  total_forward_task: z.number().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  total_ofp: z.number().default(0),
+  total_reverse_task: z.number().default(0),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+  total_cat3_tasks: z.number().optional().default(0),
+  unique_source_dcs: z.number().optional().default(0),
+  unique_dexters: z.number().optional().default(0),
+  dates_count: z.number().optional().default(0),
+  start_date: z.string().optional(),
+  end_date: z.string().optional(),
+});
+
+export const RegionRowSchema = z.object({
+  region: z.string(),
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+  dexter_count: z.number().optional().default(0),
+  source_dc_count: z.number().optional().default(0),
+  top_category_3: z.string().nullable().optional(),
+  top_category_count: z.number().optional().default(0),
+});
+
+export const CLRowSchema = z.object({
+  cl: z.string(),
+  regions: z.array(z.string()).default([]),
+  al_count: z.number().optional().default(0),
+  source_dc_count: z.number().optional().default(0),
+  dexter_count: z.number().optional().default(0),
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+  top_category_3: z.string().nullable().optional(),
+  top_category_count: z.number().optional().default(0),
+});
+
+export const ALRowSchema = z.object({
+  al: z.string(),
+  cl: z.string().default("Unassigned"),
+  regions: z.array(z.string()).default([]),
+  source_dc_count: z.number().optional().default(0),
+  dexter_count: z.number().optional().default(0),
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+  top_category_3: z.string().nullable().optional(),
+  top_category_count: z.number().optional().default(0),
+});
+
+export const SourceDCRowSchema = z.object({
+  source_dc: z.string(),
+  region: z.string().default("Unassigned"),
+  al: z.string().default("Unassigned"),
+  cl: z.string().default("Unassigned"),
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+  dexter_count: z.number().optional().default(0),
+  top_category_3: z.string().nullable().optional(),
+  top_category_count: z.number().optional().default(0),
+});
+
+export const DexterRowSchema = z.object({
+  dexter: z.string(),
+  source_dc: z.string().default("Unassigned"),
+  region: z.string().default("Unassigned"),
+  city: z.string().nullable().optional().default(""),
+  al: z.string().default("Unassigned"),
+  cl: z.string().default("Unassigned"),
+  data_status: z.string().default("OK"),
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+  top_category_3: z.string().nullable().optional(),
+  top_category_count: z.number().optional().default(0),
+});
+
+export const Cat3RowSchema = z.object({
+  category_3: z.string(),
+  leg: z.string().default("FORWARD"),
+  task_count: z.number().default(0),
+  share_pct: z.number().default(0),
+  dexter_count: z.number().optional().default(0),
+});
+
+export const DailyTrendRowSchema = z.object({
+  report_date: z.string(),
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  cat3_tasks: z.number().optional().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+});
+
+export const WeeklyTrendRowSchema = z.object({
+  week_key: z.string(),
+  week_label: z.string(),
+  start_date: z.string().optional(),
+  end_date: z.string().optional(),
+  days_count: z.number().default(0),
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  cat3_tasks: z.number().optional().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+});
+
+export const MonthlyTrendRowSchema = z.object({
+  month_key: z.string(),
+  month_label: z.string(),
+  start_date: z.string().optional(),
+  end_date: z.string().optional(),
+  days_count: z.number().default(0),
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  cat3_tasks: z.number().optional().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+});
+
+export const RegionDailyRowSchema = DailyTrendRowSchema.extend({
+  region: z.string(),
+});
+
+export const Cat3DailyTrendRowSchema = z.object({
+  report_date: z.string(),
+  counts: z.record(z.string(), z.number()).default({}),
+});
+
+export const EscalationSummarySchema = z.object({
+  success: z.boolean().optional().default(true),
+  summary: SummaryKpiSchema,
+  by_region: z.array(RegionRowSchema).default([]),
+  by_cl: z.array(CLRowSchema).default([]),
+  by_al: z.array(ALRowSchema).default([]),
+  by_source_dc: z.array(SourceDCRowSchema).default([]),
+  by_dexter: z.array(DexterRowSchema).default([]),
+  by_category_3: z.array(Cat3RowSchema).default([]),
+  daily_trend: z.array(DailyTrendRowSchema).default([]),
+  weekly_trend: z.array(WeeklyTrendRowSchema).default([]),
+  monthly_trend: z.array(MonthlyTrendRowSchema).default([]),
+  region_daily_trend: z.array(RegionDailyRowSchema).default([]),
+  cat3_daily_trend: z.array(Cat3DailyTrendRowSchema).default([]),
+});
+
+// ── Matrix ─────────────────────────────────────────────────────────────────
+export const MatrixRowSchema = z.object({
+  entity: z.string(),
+  meta: z.record(z.string(), z.unknown()).optional().default({}),
+  counts: z.record(z.string(), z.number()).default({}),
+  total: z.number().default(0),
+});
+
+export const MatrixResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  dimension: z.string(),
+  columns: z.array(z.string()).default([]),
+  rows: z.array(MatrixRowSchema).default([]),
+  col_totals: z.record(z.string(), z.number()).default({}),
+  grand_total: z.number().default(0),
+});
+
+// ── Scoped Trend ───────────────────────────────────────────────────────────
+export const ScopedTrendResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  daily_trend: z.array(DailyTrendRowSchema).default([]),
+  weekly_trend: z.array(WeeklyTrendRowSchema).default([]),
+  monthly_trend: z.array(MonthlyTrendRowSchema).default([]),
+  by_category_3: z.array(Cat3RowSchema).default([]),
+  cat3_daily_trend: z.array(Cat3DailyTrendRowSchema).default([]),
+});
+
+// ── Weekly Matrix ──────────────────────────────────────────────────────────
+export const WeeklyWeekMetaSchema = z.object({
+  week_key: z.string(),
+  week_label: z.string(),
+  short_label: z.string(),
+  start_date: z.string(),
+  end_date: z.string(),
+  days_count: z.number().default(0),
+  calendar_days: z.number().optional().default(7),
+});
+
+export const WeeklyCellSchema = z.object({
+  ofd: z.number().default(0),
+  forward_task: z.number().default(0),
+  fwd_task_per_1k: z.number().nullable().default(null),
+  ofp: z.number().default(0),
+  reverse_task: z.number().default(0),
+  rev_task_per_1k: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+});
+
+export const WeeklyEntityRowSchema = z.object({
+  entity: z.string(),
+  dexter: z.string().optional(),
+  source_dc: z.string().optional(),
+  region: z.string().optional(),
+  regions: z.array(z.string()).optional().default([]),
+  city: z.string().nullable().optional(),
+  al: z.string().optional(),
+  cl: z.string().optional(),
+  data_status: z.string().optional(),
+  source_dc_count: z.number().optional().default(0),
+  dexter_count: z.number().optional().default(0),
+  total_ofd: z.number().default(0),
+  total_forward_task: z.number().default(0),
+  total_fwd_ei: z.number().nullable().default(null),
+  total_ofp: z.number().default(0),
+  total_reverse_task: z.number().default(0),
+  total_rev_ei: z.number().nullable().default(null),
+  total_tasks: z.number().default(0),
+  fwd_breach_weeks: z.number().default(0),
+  rev_breach_weeks: z.number().default(0),
+  breach_weeks: z.number().default(0),
+  wow_fwd_delta: z.number().nullable().default(null),
+  wow_rev_delta: z.number().nullable().default(null),
+  trend_dir: z.string().default("flat"),
+  breach_status: z.string().default("healthy"),
+  weeks: z.record(z.string(), WeeklyCellSchema).optional().default({}),
+});
+
+export const HubWeeklyResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  dimension: z.string(),
+  weeks: z.array(WeeklyWeekMetaSchema).default([]),
+  summary: SummaryKpiSchema.optional(),
+  rows: z.array(WeeklyEntityRowSchema).default([]),
+});
+
+// ── Raw Tickets & Hub Detail ───────────────────────────────────────────────
+export const RawTicketRowSchema = z.object({
+  id: z.union([z.number(), z.string()]).optional(),
+  report_date: z.string().nullable().optional(),
+  category_3: z.string().nullable().optional(),
+  t_created_date: z.string().nullable().optional(),
+  leg_flag: z.string().nullable().optional(),
+  rev_tracking_no: z.string().nullable().optional(),
+  fwd_tracking_no: z.string().nullable().optional(),
+  final_tracking_no: z.string().nullable().optional(),
+  status_status: z.string().nullable().optional(),
+  source_dc: z.string().nullable().optional(),
+  region: z.string().nullable().optional(),
+  al: z.string().nullable().optional(),
+  cl: z.string().nullable().optional(),
+  cts_cohort: z.string().nullable().optional(),
+  item_mrp_value: z.number().nullable().optional(),
+  dexter: z.string().nullable().optional(),
+  city: z.string().nullable().optional(),
+});
+
+export const RawSearchResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  count: z.number().default(0),
+  total_count: z.number().default(0),
+  rows: z.array(RawTicketRowSchema).default([]),
+});
+
+export const HubDetailResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  dexter: z.string(),
+  hub: z.object({
+    dexter: z.string(),
+    source_dc: z.string().default("Unassigned"),
+    region: z.string().default("Unassigned"),
+    city: z.string().nullable().optional().default(""),
+    al: z.string().default("Unassigned"),
+    cl: z.string().default("Unassigned"),
+    data_status: z.string().default("OK"),
+  }),
+  summary: SummaryKpiSchema,
+  daily_trend: z.array(DailyTrendRowSchema).default([]),
+  by_category_3: z.array(Cat3RowSchema).default([]),
+  raw_rows: z.array(RawTicketRowSchema).default([]),
+});
+
+// ── Backlog ────────────────────────────────────────────────────────────────
+export const BacklogResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  total_rows: z.number().default(0),
+  total_open: z.number().default(0),
+  total_reopened: z.number().default(0),
+  total_closed: z.number().default(0),
+  open_pct: z.number().default(0),
+  total_mrp_at_risk: z.number().default(0),
+  by_status: z.array(z.object({ status_status: z.string(), count: z.number(), mrp_sum: z.number(), pct: z.number() })).default([]),
+  by_cohort: z.array(z.object({ cts_cohort: z.string(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number(), mrp_sum: z.number() })).default([]),
+  by_al_backlog: z.array(z.object({ al: z.string(), cl: z.string().optional(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number(), mrp_sum: z.number(), open_pct: z.number() })).default([]),
+  by_source_dc_backlog: z.array(z.object({ source_dc: z.string(), region: z.string().optional(), al: z.string().optional(), cl: z.string().optional(), total: z.number(), open_count: z.number(), mrp_sum: z.number(), open_pct: z.number() })).default([]),
+  by_category_3_backlog: z.array(z.object({ category_3: z.string(), leg: z.string().optional(), total: z.number(), open_count: z.number(), closed_count: z.number().optional(), mrp_sum: z.number(), open_pct: z.number() })).default([]),
+});
+
+// ── DC Mapping ─────────────────────────────────────────────────────────────
+export const MappingResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  count: z.number().default(0),
+  mapping: z.array(z.object({ miniDCs: z.array(z.string()).optional() }).passthrough()).default([]),
+  rows: z.array(z.object({ dc_code: z.string().optional() }).passthrough()).default([]),
+});
+
+// ── Inferred Types ─────────────────────────────────────────────────────────
+export type DateRow = z.infer<typeof DateRowSchema>;
+export type FiltersMeta = z.infer<typeof FiltersResponseSchema>;
+export type SummaryKpi = z.infer<typeof SummaryKpiSchema>;
+export type RegionRow = z.infer<typeof RegionRowSchema>;
+export type CLRow = z.infer<typeof CLRowSchema>;
+export type ALRow = z.infer<typeof ALRowSchema>;
+export type SourceDCRow = z.infer<typeof SourceDCRowSchema>;
+export type DexterRow = z.infer<typeof DexterRowSchema>;
+export type Cat3Row = z.infer<typeof Cat3RowSchema>;
+export type DailyTrendRow = z.infer<typeof DailyTrendRowSchema>;
+export type WeeklyTrendRow = z.infer<typeof WeeklyTrendRowSchema>;
+export type MonthlyTrendRow = z.infer<typeof MonthlyTrendRowSchema>;
+export type RegionDailyRow = z.infer<typeof RegionDailyRowSchema>;
+export type Cat3DailyTrendRow = z.infer<typeof Cat3DailyTrendRowSchema>;
+export type EscalationSummary = z.infer<typeof EscalationSummarySchema>;
+export type MatrixResponse = z.infer<typeof MatrixResponseSchema>;
+export type ScopedTrendResponse = z.infer<typeof ScopedTrendResponseSchema>;
+export type HubWeeklyResponse = z.infer<typeof HubWeeklyResponseSchema>;
+export type WeeklyEntityRow = z.infer<typeof WeeklyEntityRowSchema>;
+export type RawTicketRow = z.infer<typeof RawTicketRowSchema>;
+export type RawSearchResponse = z.infer<typeof RawSearchResponseSchema>;
+export type HubDetailResponse = z.infer<typeof HubDetailResponseSchema>;
+export type BacklogResponse = z.infer<typeof BacklogResponseSchema>;
+export type MappingResponse = z.infer<typeof MappingResponseSchema>;

@@ -1,0 +1,311 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Search, X } from "lucide-react";
+import { useWorkspace } from "@/components/providers/WorkspaceContext";
+import { useWeeklyMatrix } from "@/lib/api/hooks";
+import { FWD_EI_THRESHOLD, REV_EI_THRESHOLD, type WeeklyEntityRow } from "@/lib/contracts/escalation";
+import { fmtInt } from "@/lib/aggregation/math";
+import { DataTable } from "@/components/data-table/DataTable";
+import { EiBadge, LoadingOverlay } from "@/components/ui/Badges";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+
+export function WeeklyView() {
+  const { startDate, endDate, filters, openHubDrawer, setFilter } = useWorkspace();
+
+  const [dimension, setDimension] = useState<"dexter" | "source_dc" | "al" | "cl">("dexter");
+  const [metric, setMetric] = useState<"fwd_ei" | "rev_ei" | "both" | "tasks">("fwd_ei");
+  const [minVol, setMinVol] = useState<0 | 100 | 500>(0);
+  const [breachChip, setBreachChip] = useState<
+    "all" | "chronic" | "new" | "recovered" | "worsening" | "high_fwd" | "high_rev"
+  >("all");
+  const [draftQuery, setDraftQuery] = useState("");
+  const [query, setQuery] = useState("");
+
+  const { data, isLoading, isFetching, error } = useWeeklyMatrix({
+    dimension,
+    start_date: startDate,
+    end_date: endDate,
+    region: filters.region || undefined,
+    cl: filters.cl || undefined,
+    al: filters.al || undefined,
+    source_dc: filters.source_dc || undefined,
+    dexter: filters.dexter || undefined,
+    min_ofd: minVol || undefined,
+  });
+
+  const weeksMeta = useMemo(() => data?.weeks || [], [data?.weeks]);
+
+  const filteredRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (data?.rows || []).filter((r) => {
+      if (minVol > 0 && r.total_ofd < minVol) return false;
+      if (breachChip === "chronic" && r.breach_status !== "chronic") return false;
+      if (breachChip === "new" && r.breach_status !== "new") return false;
+      if (breachChip === "recovered" && r.breach_status !== "recovered") return false;
+      if (breachChip === "worsening" && r.trend_dir !== "up") return false;
+      if (breachChip === "high_fwd" && (r.total_fwd_ei === null || r.total_fwd_ei <= FWD_EI_THRESHOLD)) return false;
+      if (breachChip === "high_rev" && (r.total_rev_ei === null || r.total_rev_ei <= REV_EI_THRESHOLD)) return false;
+      if (q) {
+        const hay = `${r.entity} ${r.source_dc || ""} ${r.al || ""} ${r.cl || ""} ${r.region || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [data?.rows, minVol, breachChip, query]);
+
+  const columns = useMemo<ColumnDef<WeeklyEntityRow, unknown>[]>(() => {
+    const baseCols: ColumnDef<WeeklyEntityRow, unknown>[] = [
+      {
+        accessorKey: "entity",
+        header: dimension.replace("_", " ").toUpperCase(),
+        cell: ({ row }) => (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (dimension === "dexter") openHubDrawer(row.original.entity);
+              else if (dimension === "source_dc") setFilter("source_dc", row.original.entity);
+              else if (dimension === "al") setFilter("al", row.original.entity);
+              else if (dimension === "cl") setFilter("cl", row.original.entity);
+            }}
+            className="font-bold text-[var(--accent)] hover:underline cursor-pointer text-left"
+          >
+            {row.original.entity}
+          </button>
+        ),
+      },
+      {
+        accessorKey: "total_ofd",
+        header: () => <span className="block text-right">OFD</span>,
+        meta: { numeric: true },
+        cell: ({ getValue }) => fmtInt(getValue() as number),
+      },
+      {
+        accessorKey: "total_fwd_ei",
+        header: () => <span className="block text-right">Total Fwd EI</span>,
+        meta: { numeric: true },
+        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />,
+      },
+      {
+        accessorKey: "total_rev_ei",
+        header: () => <span className="block text-right">Total Rev EI</span>,
+        meta: { numeric: true },
+        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} />,
+      },
+      {
+        accessorKey: "breach_status",
+        header: "Breach Status",
+        cell: ({ row }) => {
+          const st = row.original.breach_status;
+          const badgeCls =
+            st === "chronic"
+              ? "border-[var(--rose-border)] bg-[var(--rose-soft)] text-[var(--rose)]"
+              : st === "new" || st === "breaching"
+              ? "border-[var(--amber-border)] bg-[var(--amber-soft)] text-[var(--amber)]"
+              : st === "recovered"
+              ? "border-[var(--emerald-border)] bg-[var(--emerald-soft)] text-[var(--emerald)]"
+              : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-muted)]";
+          return (
+            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${badgeCls}`}>
+              {st}
+              {row.original.trend_dir === "up" && <ArrowUpRight className="h-3 w-3 text-[var(--rose)]" />}
+              {row.original.trend_dir === "down" && <ArrowDownRight className="h-3 w-3 text-[var(--emerald)]" />}
+              {row.original.trend_dir === "flat" && <ArrowRight className="h-2.5 w-2.5 opacity-60" />}
+            </span>
+          );
+        },
+      },
+    ];
+
+    const weekCols: ColumnDef<WeeklyEntityRow, unknown>[] = weeksMeta.map((wk) => ({
+      id: `wk_${wk.week_key}`,
+      accessorFn: (row) => {
+        const cell = row.weeks?.[wk.week_key];
+        if (!cell) return -1;
+        if (metric === "rev_ei") return cell.rev_task_per_1k ?? -1;
+        if (metric === "tasks") return cell.total_tasks;
+        return cell.fwd_task_per_1k ?? -1;
+      },
+      header: () => (
+        <div className="text-right">
+          <div>{wk.short_label || wk.week_label}</div>
+          <div className="text-[9px] font-mono-num text-[var(--ink-faint)]">
+            {wk.days_count < 7 ? `${wk.days_count}/7d` : "7/7d"}
+          </div>
+        </div>
+      ),
+      meta: { numeric: true },
+      cell: ({ row }) => {
+        const cell = row.original.weeks?.[wk.week_key];
+        if (!cell) return <span className="text-[var(--ink-faint)]">—</span>;
+        if (metric === "fwd_ei") return <EiBadge value={cell.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} />;
+        if (metric === "rev_ei") return <EiBadge value={cell.rev_task_per_1k} threshold={REV_EI_THRESHOLD} />;
+        if (metric === "tasks") return <span className="font-mono-num font-bold">{fmtInt(cell.total_tasks)}</span>;
+        return (
+          <div className="inline-flex items-center gap-1 justify-end">
+            <EiBadge value={cell.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} />
+            <span className="text-[var(--ink-faint)]">/</span>
+            <EiBadge value={cell.rev_task_per_1k} threshold={REV_EI_THRESHOLD} />
+          </div>
+        );
+      },
+    }));
+
+    return [...baseCols, ...weekCols];
+  }, [dimension, metric, weeksMeta, openHubDrawer, setFilter]);
+
+  return (
+    <div className="space-y-4">
+      <ErrorBoundary name="Weekly Controls">
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            {/* Dimension switcher */}
+            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11.5px] font-semibold">
+              {[
+                { id: "dexter", label: "Dexter Hubs" },
+                { id: "source_dc", label: "Source DCs" },
+                { id: "al", label: "Area Leads (AL)" },
+                { id: "cl", label: "Cluster Leads (CL)" },
+              ].map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setDimension(d.id as typeof dimension)}
+                  className={`rounded px-2.5 py-1 cursor-pointer ${
+                    dimension === d.id ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Metric switcher */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+                {[
+                  { id: "fwd_ei", label: "Fwd EI" },
+                  { id: "rev_ei", label: "Rev EI" },
+                  { id: "both", label: "Both EI" },
+                  { id: "tasks", label: "Tasks" },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMetric(m.id as typeof metric)}
+                    className={`rounded px-2 py-1 cursor-pointer ${
+                      metric === m.id ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Min Volume */}
+              <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+                {[
+                  { v: 0, label: "All Vol" },
+                  { v: 100, label: "≥100 OFD" },
+                  { v: 500, label: "≥500 OFD" },
+                ].map((opt) => (
+                  <button
+                    key={opt.v}
+                    type="button"
+                    onClick={() => setMinVol(opt.v as typeof minVol)}
+                    className={`rounded px-2 py-1 cursor-pointer ${
+                      minVol === opt.v ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Breach Chips + Search */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-[var(--border-soft)]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              {[
+                { id: "all", label: `All (${fmtInt((data?.rows || []).length)})` },
+                { id: "chronic", label: "Chronic" },
+                { id: "new", label: "New Breach" },
+                { id: "recovered", label: "Recovered" },
+                { id: "worsening", label: "Worsening ↑" },
+                { id: "high_fwd", label: "Fwd > 2.49" },
+                { id: "high_rev", label: "Rev > 6.1" },
+              ].map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setBreachChip(c.id as typeof breachChip)}
+                  className={`rounded-full border px-2.5 py-0.5 font-semibold cursor-pointer ${
+                    breachChip === c.id
+                      ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setQuery(draftQuery);
+              }}
+              className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px]"
+            >
+              <Search className="h-3.5 w-3.5 text-[var(--ink-muted)] mr-1.5" />
+              <input
+                type="text"
+                value={draftQuery}
+                onChange={(e) => setDraftQuery(e.target.value)}
+                placeholder="Search entity / AL (Enter)..."
+                className="w-[165px] bg-transparent text-[11.5px] focus:outline-none"
+              />
+              {draftQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftQuery("");
+                    setQuery("");
+                  }}
+                  className="text-[var(--ink-muted)] px-1 cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              <button type="submit" className="ml-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)] cursor-pointer">
+                Search
+              </button>
+            </form>
+          </div>
+        </div>
+      </ErrorBoundary>
+
+      <ErrorBoundary name="Weekly Matrix Table">
+        <div className="relative rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <LoadingOverlay active={isLoading || isFetching} message="Computing Mon–Sun weekly cohorts..." />
+          {error && (
+            <div className="mb-3 rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] p-2.5 text-[12px] text-[var(--rose)]">
+              Weekly matrix error: {String((error as Error)?.message || error)}
+            </div>
+          )}
+          <DataTable
+            data={filteredRows}
+            columns={columns}
+            stickyFirstCol
+            defaultPageSize={25}
+            maxHeightClass="max-h-[540px]"
+            emptyText="No entities match the selected weekly criteria."
+          />
+        </div>
+      </ErrorBoundary>
+    </div>
+  );
+}

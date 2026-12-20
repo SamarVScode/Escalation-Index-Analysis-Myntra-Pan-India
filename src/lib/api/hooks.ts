@@ -1,0 +1,152 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import {
+  BacklogResponseSchema,
+  DatesResponseSchema,
+  EscalationSummarySchema,
+  FiltersResponseSchema,
+  HubDetailResponseSchema,
+  HubWeeklyResponseSchema,
+  MappingResponseSchema,
+  MatrixResponseSchema,
+  RawSearchResponseSchema,
+  ScopedTrendResponseSchema,
+} from "@/lib/contracts/escalation";
+import { fetchEscJson, type QueryParams } from "./client";
+
+export function useHealthStatus() {
+  return useQuery({
+    queryKey: ["esc", "health"],
+    queryFn: async () => {
+      const res = await fetch("/api/health", { cache: "no-store" });
+      return res.json() as Promise<{
+        ok: boolean;
+        status: number;
+        upstreamUrl: string;
+        apiKeyConfigured: boolean;
+        latencyMs: number;
+        error?: string;
+      }>;
+    },
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+
+export function useIngestedDates(limit = 60) {
+  return useQuery({
+    queryKey: ["esc", "dates", limit],
+    queryFn: ({ signal }) => fetchEscJson("e2e-task/dates", DatesResponseSchema, { limit }, signal),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useFiltersMeta(startDate: string, endDate: string) {
+  return useQuery({
+    queryKey: ["esc", "filters", startDate, endDate],
+    queryFn: ({ signal }) =>
+      fetchEscJson("e2e-task/filters", FiltersResponseSchema, { start_date: startDate, end_date: endDate }, signal),
+    enabled: Boolean(startDate && endDate),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useEscalationSummary(startDate: string, endDate: string) {
+  return useQuery({
+    queryKey: ["esc", "summary", startDate, endDate],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/escalation-summary",
+        EscalationSummarySchema,
+        { start_date: startDate, end_date: endDate },
+        signal
+      ),
+    enabled: Boolean(startDate && endDate),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useEscalationMatrix(
+  dimension: string,
+  startDate: string,
+  endDate: string,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["esc", "matrix", dimension, startDate, endDate],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/escalation-matrix",
+        MatrixResponseSchema,
+        { dimension, start_date: startDate, end_date: endDate },
+        signal
+      ),
+    enabled: Boolean(enabled && dimension && startDate && endDate),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useScopedTrend(params: QueryParams, enabled = true) {
+  return useQuery({
+    queryKey: ["esc", "trend", params],
+    queryFn: ({ signal }) =>
+      fetchEscJson("e2e-task/escalation-trend", ScopedTrendResponseSchema, params, signal),
+    enabled: Boolean(enabled && params.start_date && params.end_date),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useWeeklyMatrix(params: QueryParams, enabled = true) {
+  return useQuery({
+    queryKey: ["esc", "weekly", params],
+    queryFn: ({ signal }) =>
+      fetchEscJson("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal),
+    enabled: Boolean(enabled && params.start_date && params.end_date),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useHubDetail(dexter: string, startDate: string, endDate: string) {
+  return useQuery({
+    queryKey: ["esc", "hub-detail", dexter, startDate, endDate],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/escalation-hub-detail",
+        HubDetailResponseSchema,
+        { dexter, start_date: startDate, end_date: endDate },
+        signal
+      ),
+    enabled: Boolean(dexter && startDate && endDate),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useEscalationBacklog(params: QueryParams, enabled = true) {
+  return useQuery({
+    queryKey: ["esc", "backlog", params],
+    queryFn: ({ signal }) =>
+      fetchEscJson("e2e-task/escalation-backlog", BacklogResponseSchema, params, signal),
+    enabled: Boolean(enabled && params.start_date && params.end_date),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useRawTicketSearch(params: QueryParams, enabled = false) {
+  return useQuery({
+    queryKey: ["esc", "raw-search", params],
+    queryFn: ({ signal }) =>
+      fetchEscJson("e2e-task/raw-search", RawSearchResponseSchema, { ...params, exclude_delayed: true }, signal),
+    enabled: Boolean(enabled && params.start_date && params.end_date),
+    staleTime: 60_000,
+  });
+}
+
+export function useDcMappingAudit(enabled = false) {
+  return useQuery({
+    queryKey: ["esc", "mapping"],
+    queryFn: ({ signal }) => fetchEscJson("l4d/mapping", MappingResponseSchema, undefined, signal),
+    enabled,
+    staleTime: 10 * 60_000,
+  });
+}

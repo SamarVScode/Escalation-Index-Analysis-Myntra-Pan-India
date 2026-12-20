@@ -1,0 +1,443 @@
+"use client";
+
+import React, { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useEscalationMatrix,
+  useEscalationSummary,
+  useFiltersMeta,
+  useIngestedDates,
+  useScopedTrend,
+} from "@/lib/api/hooks";
+import { downloadEscXlsx } from "@/lib/api/client";
+import {
+  applyFiltersToSummary,
+  EMPTY_FILTERS,
+  runSummaryInvariants,
+  type FilteredModel,
+  type GlobalFilters,
+} from "@/lib/aggregation/filterEngine";
+import {
+  computeDatePresetRange,
+  getDefaultD1IstYmd,
+  type DatePresetKey,
+} from "@/lib/aggregation/math";
+import type { DateRow, FiltersMeta, MatrixResponse } from "@/lib/contracts/escalation";
+import { diagnosticsStore } from "@/lib/diagnostics/store";
+import { useToast } from "./AppProviders";
+
+export interface PivotModalContext {
+  dimension: string;
+  entity: string;
+  focusCat?: string;
+}
+
+interface WorkspaceContextValue {
+  startDate: string;
+  endDate: string;
+  activePreset: DatePresetKey | "";
+  setDateRange: (start: string, end: string, preset?: DatePresetKey | "") => void;
+  applyPreset: (preset: DatePresetKey) => void;
+  datesList: string[];
+  dateRows: DateRow[];
+
+  filters: GlobalFilters;
+  setFilter: (key: keyof GlobalFilters, value: string) => void;
+  clearFilter: (key: keyof GlobalFilters | "_global") => void;
+  resetAllFilters: () => void;
+  activeFilterCount: number;
+
+  globalQuery: string;
+  setGlobalQuery: (q: string) => void;
+
+  filtersMeta: FiltersMeta | undefined;
+  cascadingOptions: {
+    regions: string[];
+    cls: string[];
+    als: string[];
+    source_dcs: string[];
+    dexters: string[];
+    data_statuses: string[];
+    categories: string[];
+  };
+
+  filteredModel: FilteredModel | null;
+  summaryLoading: boolean;
+  summaryFetching: boolean;
+  summaryError: string | null;
+
+  dexterMatrix: MatrixResponse | undefined;
+  loadingScopedTrend: boolean;
+
+  drawerDexter: string | null;
+  openHubDrawer: (dexter: string) => void;
+  closeHubDrawer: () => void;
+
+  pivotModal: PivotModalContext | null;
+  openPivotModal: (ctx: PivotModalContext) => void;
+  closePivotModal: () => void;
+
+  diagnosticsOpen: boolean;
+  setDiagnosticsOpen: (open: boolean) => void;
+
+  refreshAll: () => Promise<void>;
+  exportActiveXlsx: (overrideView?: string, extra?: Record<string, string | number | undefined>) => Promise<void>;
+  exportingXlsx: boolean;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+export function useWorkspace() {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) throw new Error("useWorkspace must be used inside WorkspaceProvider");
+  return ctx;
+}
+
+function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  // Derive date range + filters + drawer from URL cleanly with fallbacks
+  const datesQuery = useIngestedDates(60);
+  const dateRows = useMemo(() => datesQuery.data?.dates || [], [datesQuery.data?.dates]);
+  const datesList = useMemo(() => {
+    const done = dateRows.filter((d) => (d.status || "done").toLowerCase() === "done");
+    const usable = done.length ? done : dateRows;
+    return Array.from(new Set(usable.map((d) => d.report_date.slice(0, 10)).filter(Boolean))).sort();
+  }, [dateRows]);
+
+  const anchorYmd = useMemo(() => {
+    return datesList.length ? datesList[datesList.length - 1] : getDefaultD1IstYmd();
+  }, [datesList]);
+
+  const default1W = useMemo(() => computeDatePresetRange("1W", anchorYmd), [anchorYmd]);
+
+  const urlStart = searchParams.get("start") || "";
+  const urlEnd = searchParams.get("end") || "";
+  const urlPreset = (searchParams.get("preset") as DatePresetKey | null) || "";
+
+  const startDate = urlStart || default1W.start;
+  const endDate = urlEnd || default1W.end;
+  const activePreset: DatePresetKey | "" = urlPreset || (!urlStart && !urlEnd ? "1W" : "");
+
+  const filters: GlobalFilters = useMemo(
+    () => ({
+      region: searchParams.get("region") || "",
+      cl: searchParams.get("cl") || "",
+      al: searchParams.get("al") || "",
+      source_dc: searchParams.get("source_dc") || "",
+      dexter: searchParams.get("dexter") || "",
+      leg: searchParams.get("leg") || "",
+      data_status: searchParams.get("data_status") || "",
+      category_3: searchParams.get("category_3") || "",
+    }),
+    [searchParams]
+  );
+
+  const globalQuery = searchParams.get("q") || "";
+  const drawerDexter = searchParams.get("hub") || null;
+
+  const [pivotModal, setPivotModal] = useState<PivotModalContext | null>(null);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [exportingXlsx, setExportingXlsx] = useState(false);
+
+  // Global keyboard shortcut: Ctrl+Shift+D for Diagnostics
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        setDiagnosticsOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const updateUrlParams = useCallback(
+    (mutate: (sp: URLSearchParams) => void, pushHistory = false) => {
+      const sp = new URLSearchParams(searchParams.toString());
+      mutate(sp);
+      const qs = sp.toString();
+      const target = qs ? `${pathname}?${qs}` : pathname;
+      if (pushHistory) router.push(target, { scroll: false });
+      else router.replace(target, { scroll: false });
+    },
+    [pathname, router, searchParams]
+  );
+
+  const setDateRange = useCallback(
+    (start: string, end: string, preset: DatePresetKey | "" = "") => {
+      updateUrlParams((sp) => {
+        if (start) sp.set("start", start);
+        else sp.delete("start");
+        if (end) sp.set("end", end);
+        else sp.delete("end");
+        if (preset) sp.set("preset", preset);
+        else sp.delete("preset");
+      });
+    },
+    [updateUrlParams]
+  );
+
+  const applyPreset = useCallback(
+    (preset: DatePresetKey) => {
+      const r = computeDatePresetRange(preset, anchorYmd);
+      setDateRange(r.start, r.end, preset);
+    },
+    [anchorYmd, setDateRange]
+  );
+
+  const setFilter = useCallback(
+    (key: keyof GlobalFilters, value: string) => {
+      updateUrlParams((sp) => {
+        const clean = value.trim();
+        if (clean) sp.set(key, clean);
+        else sp.delete(key);
+        // Reset downstream selections cleanly when parent changes
+        if (key === "region") {
+          sp.delete("cl");
+          sp.delete("al");
+          sp.delete("source_dc");
+          sp.delete("dexter");
+        } else if (key === "cl") {
+          sp.delete("al");
+          sp.delete("source_dc");
+          sp.delete("dexter");
+        } else if (key === "al") {
+          sp.delete("source_dc");
+          sp.delete("dexter");
+        } else if (key === "source_dc") {
+          sp.delete("dexter");
+        }
+      });
+    },
+    [updateUrlParams]
+  );
+
+  const clearFilter = useCallback(
+    (key: keyof GlobalFilters | "_global") => {
+      updateUrlParams((sp) => {
+        if (key === "_global") sp.delete("q");
+        else sp.delete(key);
+      });
+    },
+    [updateUrlParams]
+  );
+
+  const resetAllFilters = useCallback(() => {
+    updateUrlParams((sp) => {
+      (Object.keys(EMPTY_FILTERS) as (keyof GlobalFilters)[]).forEach((k) => sp.delete(k));
+      sp.delete("q");
+    });
+  }, [updateUrlParams]);
+
+  const setGlobalQuery = useCallback(
+    (q: string) => {
+      updateUrlParams((sp) => {
+        const clean = q.trim();
+        if (clean) sp.set("q", clean);
+        else sp.delete("q");
+      });
+    },
+    [updateUrlParams]
+  );
+
+  const openHubDrawer = useCallback(
+    (dexter: string) => {
+      if (!dexter) return;
+      updateUrlParams((sp) => sp.set("hub", dexter), true);
+    },
+    [updateUrlParams]
+  );
+
+  const closeHubDrawer = useCallback(() => {
+    updateUrlParams((sp) => sp.delete("hub"), false);
+  }, [updateUrlParams]);
+
+  const openPivotModal = useCallback((ctx: PivotModalContext) => setPivotModal(ctx), []);
+  const closePivotModal = useCallback(() => setPivotModal(null), []);
+
+  // Core queries
+  const filtersQuery = useFiltersMeta(startDate, endDate);
+  const summaryQuery = useEscalationSummary(startDate, endDate);
+
+  // Run reconciliation invariants automatically when base summary arrives
+  useEffect(() => {
+    if (summaryQuery.data) {
+      diagnosticsStore.setInvariants(runSummaryInvariants(summaryQuery.data));
+    }
+  }, [summaryQuery.data]);
+
+  // Lazy dexter matrix when filtering by category_3 OR spatial+cat3 exactness needed
+  const hasAnySpatialFilter = Boolean(
+    filters.region || filters.cl || filters.al || filters.source_dc || filters.dexter || filters.data_status
+  );
+  const needDexterMatrix = Boolean(filters.category_3 || (hasAnySpatialFilter && !globalQuery));
+  const dexterMatrixQuery = useEscalationMatrix("dexter", startDate, endDate, needDexterMatrix && Boolean(summaryQuery.data));
+
+  // Lazy exact scoped trend whenever any filter or query is active
+  const needScopedTrend = Boolean(
+    hasAnySpatialFilter || filters.category_3 || globalQuery
+  );
+  const scopedTrendQuery = useScopedTrend(
+    {
+      start_date: startDate,
+      end_date: endDate,
+      region: filters.region,
+      cl: filters.cl,
+      al: filters.al,
+      source_dc: filters.source_dc,
+      dexter: filters.dexter,
+      category_3: filters.category_3,
+      leg: filters.leg,
+      data_status: filters.data_status,
+      include_cat3: true,
+    },
+    needScopedTrend && Boolean(summaryQuery.data)
+  );
+
+  const filteredModel = useMemo(() => {
+    return applyFiltersToSummary(summaryQuery.data, filters, globalQuery, {
+      dexterMatrix: dexterMatrixQuery.data,
+      scopedTrend: needScopedTrend ? scopedTrendQuery.data : undefined,
+    });
+  }, [summaryQuery.data, filters, globalQuery, dexterMatrixQuery.data, needScopedTrend, scopedTrendQuery.data]);
+
+  // Cascading dropdown options computed instantaneously from base summary + filters
+  const cascadingOptions = useMemo(() => {
+    const baseDex = summaryQuery.data?.by_dexter || [];
+    const meta = filtersQuery.data;
+    const regions = Array.from(new Set((meta?.regions?.length ? meta.regions : baseDex.map((h) => h.region)).filter(Boolean))).sort();
+
+    const byReg = baseDex.filter((h) => !filters.region || h.region === filters.region);
+    const cls = Array.from(new Set(byReg.map((h) => h.cl).filter(Boolean))).sort();
+
+    const byCL = byReg.filter((h) => !filters.cl || h.cl === filters.cl);
+    const als = Array.from(new Set(byCL.map((h) => h.al).filter(Boolean))).sort();
+
+    const byAL = byCL.filter((h) => !filters.al || h.al === filters.al);
+    const source_dcs = Array.from(new Set(byAL.map((h) => h.source_dc).filter(Boolean))).sort();
+
+    const byDC = byAL.filter((h) => !filters.source_dc || h.source_dc === filters.source_dc);
+    const dexters = Array.from(new Set(byDC.map((h) => h.dexter).filter(Boolean))).sort();
+
+    const data_statuses = Array.from(
+      new Set((meta?.data_statuses?.length ? meta.data_statuses : baseDex.map((h) => h.data_status)).filter(Boolean))
+    ).sort();
+
+    const baseCats = (summaryQuery.data?.by_category_3 || []).map((c) => c.category_3);
+    const categories = Array.from(new Set([...(meta?.categories || []), ...baseCats].filter(Boolean))).sort();
+
+    return { regions, cls, als, source_dcs, dexters, data_statuses, categories };
+  }, [summaryQuery.data, filtersQuery.data, filters.region, filters.cl, filters.al, filters.source_dc]);
+
+  const activeFilterCount = useMemo(() => {
+    let cnt = (Object.keys(filters) as (keyof GlobalFilters)[]).filter((k) => Boolean(filters[k])).length;
+    if (globalQuery) cnt += 1;
+    return cnt;
+  }, [filters, globalQuery]);
+
+  const refreshAll = useCallback(async () => {
+    showToast("Refreshing data from server...", "cobalt");
+    await queryClient.invalidateQueries({ queryKey: ["esc"] });
+    showToast("Fresh data synced", "emerald");
+  }, [queryClient, showToast]);
+
+  const exportActiveXlsx = useCallback(
+    async (overrideView?: string, extra?: Record<string, string | number | undefined>) => {
+      if (!startDate || !endDate) return;
+      let inferredView = overrideView || "overview";
+      if (!overrideView) {
+        if (pathname.startsWith("/hierarchy")) inferredView = "hierarchy";
+        else if (pathname.startsWith("/al")) inferredView = "al";
+        else if (pathname.startsWith("/source-dc")) inferredView = "source_dc";
+        else if (pathname.startsWith("/hubs")) inferredView = "hubs";
+        else if (pathname.startsWith("/weekly")) inferredView = "weekly";
+        else if (pathname.startsWith("/cat3")) inferredView = "cat3";
+        else if (pathname.startsWith("/audit")) {
+          inferredView = searchParams.get("tab") === "hygiene" ? "hubs" : "audit";
+        }
+      }
+
+      setExportingXlsx(true);
+      try {
+        const fname = await downloadEscXlsx({
+          view: inferredView,
+          start_date: startDate,
+          end_date: endDate,
+          region: filters.region,
+          cl: filters.cl,
+          al: filters.al,
+          source_dc: filters.source_dc,
+          dexter: filters.dexter,
+          data_status: filters.data_status,
+          category_3: filters.category_3,
+          leg: filters.leg,
+          ...extra,
+        });
+        showToast(`Downloaded ${fname}`, "emerald");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Export failed", "rose");
+      } finally {
+        setExportingXlsx(false);
+      }
+    },
+    [startDate, endDate, pathname, searchParams, filters, showToast]
+  );
+
+  const summaryError = summaryQuery.error
+    ? summaryQuery.error instanceof Error
+      ? summaryQuery.error.message
+      : String(summaryQuery.error)
+    : null;
+
+  const value: WorkspaceContextValue = {
+    startDate,
+    endDate,
+    activePreset,
+    setDateRange,
+    applyPreset,
+    datesList,
+    dateRows,
+    filters,
+    setFilter,
+    clearFilter,
+    resetAllFilters,
+    activeFilterCount,
+    globalQuery,
+    setGlobalQuery,
+    filtersMeta: filtersQuery.data,
+    cascadingOptions,
+    filteredModel,
+    summaryLoading: summaryQuery.isLoading,
+    summaryFetching: summaryQuery.isFetching,
+    summaryError,
+    dexterMatrix: dexterMatrixQuery.data,
+    loadingScopedTrend: needScopedTrend && scopedTrendQuery.isFetching,
+    drawerDexter,
+    openHubDrawer,
+    closeHubDrawer,
+    pivotModal,
+    openPivotModal,
+    closePivotModal,
+    diagnosticsOpen,
+    setDiagnosticsOpen,
+    refreshAll,
+    exportActiveXlsx,
+    exportingXlsx,
+  };
+
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+}
+
+export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className="p-6 text-xs text-slate-500">Initializing Escalation Workspace...</div>}>
+      <WorkspaceProviderInner>{children}</WorkspaceProviderInner>
+    </Suspense>
+  );
+}
