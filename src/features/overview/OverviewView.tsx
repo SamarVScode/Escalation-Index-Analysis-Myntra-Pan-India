@@ -34,6 +34,7 @@ export function OverviewView() {
   const [trendGrain, setTrendGrain] = useState<"daily" | "weekly" | "monthly">("daily");
   const [donutMode, setDonutMode] = useState<"leg" | "cat3">("leg");
   const [activeTab, setActiveTab] = useState<"watchlist" | "source_dc" | "dexters" | "periods">("watchlist");
+  const [watchBreachMode, setWatchBreachMode] = useState<"all" | "fwd" | "rev" | "both">("all");
   const [periodTabMode, setPeriodTabMode] = useState<"daily" | "weekly" | "monthly">("daily");
   const [draftQuickSearch, setDraftQuickSearch] = useState("");
   const [quickSearch, setQuickSearch] = useState("");
@@ -42,11 +43,14 @@ export function OverviewView() {
   const qLower = quickSearch.trim().toLowerCase();
 
   const watchlistRows = useMemo(() => {
-    const list = (filteredModel?.by_dexter || []).filter(
-      (h) =>
-        (h.fwd_task_per_1k !== null && h.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
-        (h.rev_task_per_1k !== null && h.rev_task_per_1k > REV_EI_THRESHOLD)
-    );
+    const list = (filteredModel?.by_dexter || []).filter((h) => {
+      const fBr = h.fwd_task_per_1k !== null && h.fwd_task_per_1k > FWD_EI_THRESHOLD;
+      const rBr = h.rev_task_per_1k !== null && h.rev_task_per_1k > REV_EI_THRESHOLD;
+      if (watchBreachMode === "fwd") return fBr;
+      if (watchBreachMode === "rev") return rBr;
+      if (watchBreachMode === "both") return fBr && rBr;
+      return fBr || rBr;
+    });
     const filtered = qLower
       ? list.filter(
           (h) =>
@@ -57,8 +61,14 @@ export function OverviewView() {
             h.region.toLowerCase().includes(qLower)
         )
       : list;
-    return [...filtered].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0));
-  }, [filteredModel?.by_dexter, qLower]);
+    return [...filtered].sort((a, b) => {
+      if (watchBreachMode === "rev") return (b.rev_task_per_1k ?? 0) - (a.rev_task_per_1k ?? 0);
+      if (watchBreachMode === "fwd") return (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0);
+      const aRatio = Math.max((a.fwd_task_per_1k ?? 0) / FWD_EI_THRESHOLD, (a.rev_task_per_1k ?? 0) / REV_EI_THRESHOLD);
+      const bRatio = Math.max((b.fwd_task_per_1k ?? 0) / FWD_EI_THRESHOLD, (b.rev_task_per_1k ?? 0) / REV_EI_THRESHOLD);
+      return bRatio - aRatio;
+    });
+  }, [filteredModel?.by_dexter, qLower, watchBreachMode]);
 
   const sourceDcRows = useMemo(() => {
     const list = filteredModel?.by_source_dc || [];
@@ -561,6 +571,27 @@ export function OverviewView() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {activeTab === "watchlist" && (
+                <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+                  {[
+                    { id: "all", label: "Any SLA" },
+                    { id: "fwd", label: "Fwd >2.49" },
+                    { id: "rev", label: "Rev >6.1" },
+                    { id: "both", label: "Both" },
+                  ].map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setWatchBreachMode(b.id as typeof watchBreachMode)}
+                      className={`rounded px-2 py-0.5 cursor-pointer ${
+                        watchBreachMode === b.id ? "bg-[var(--bg-surface)] text-[var(--rose)] shadow-2xs" : "text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {activeTab === "periods" ? (
                 <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
                   {(["daily", "weekly", "monthly"] as const).map((m) => (

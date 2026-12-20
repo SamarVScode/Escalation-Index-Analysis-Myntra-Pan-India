@@ -29,6 +29,7 @@ export function SourceDCView({ initialSourceDC = "" }: { initialSourceDC?: strin
   const dexters = useMemo(() => filteredModel?.by_dexter || [], [filteredModel?.by_dexter]);
 
   const [selectedDC, setSelectedDC] = useState<string>(initialSourceDC);
+  const [eiMetric, setEiMetric] = useState<"fwd_ei" | "rev_ei">("fwd_ei");
   const [showAllDcsInChart, setShowAllDcsInChart] = useState(false);
   const [expandedDCs, setExpandedDCs] = useState<Record<string, boolean>>({});
   const [draftLedgerSearch, setDraftLedgerSearch] = useState("");
@@ -56,11 +57,26 @@ export function SourceDCView({ initialSourceDC = "" }: { initialSourceDC?: strin
     Boolean(activeDC && startDate && endDate)
   );
 
+  const activeThresh = eiMetric === "rev_ei" ? REV_EI_THRESHOLD : FWD_EI_THRESHOLD;
   const rankedDcs = useMemo(
-    () => [...sourceDcs].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)),
-    [sourceDcs]
+    () =>
+      [...sourceDcs].sort((a, b) =>
+        eiMetric === "rev_ei"
+          ? (b.rev_task_per_1k ?? 0) - (a.rev_task_per_1k ?? 0)
+          : (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)
+      ),
+    [sourceDcs, eiMetric]
   );
   const chartDcs = useMemo(() => (showAllDcsInChart ? rankedDcs : rankedDcs.slice(0, 12)), [rankedDcs, showAllDcsInChart]);
+  const rankedChildDexters = useMemo(
+    () =>
+      [...childDexters].sort((a, b) =>
+        eiMetric === "rev_ei"
+          ? (b.rev_task_per_1k ?? 0) - (a.rev_task_per_1k ?? 0)
+          : (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)
+      ),
+    [childDexters, eiMetric]
+  );
 
   const maxChildTasks = useMemo(() => Math.max(1, ...childDexters.map((d) => d.total_tasks)), [childDexters]);
 
@@ -136,34 +152,51 @@ export function SourceDCView({ initialSourceDC = "" }: { initialSourceDC?: strin
         <ErrorBoundary name="Source DC Leaderboard">
           <div className="relative xl:col-span-5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
             <LoadingOverlay active={summaryLoading} message="Loading Source DCs..." />
-            <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div>
                 <h2 className="text-[13px] font-bold text-[var(--ink-primary)]">
-                  Source DC Leaderboard (Fwd EI)
+                  Source DC Leaderboard ({eiMetric === "rev_ei" ? "Rev EI" : "Fwd EI"})
                 </h2>
                 <p className="text-[11px] text-[var(--ink-muted)]">Click any bar to inspect child Dexters &amp; trend →</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAllDcsInChart((s) => !s)}
-                className="rounded border border-[var(--border-hairline)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-              >
-                {showAllDcsInChart ? `Top 12` : `Show All (${sourceDcs.length})`}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[10.5px] font-semibold">
+                  {(["fwd_ei", "rev_ei"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setEiMetric(m)}
+                      className={`rounded px-2 py-0.5 cursor-pointer ${
+                        eiMetric === m ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      {m === "fwd_ei" ? "Fwd" : "Rev"}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAllDcsInChart((s) => !s)}
+                  className="rounded border border-[var(--border-hairline)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                >
+                  {showAllDcsInChart ? `Top 12` : `All (${sourceDcs.length})`}
+                </button>
+              </div>
             </div>
             <HorizontalBarChart
               labels={chartDcs.map((d) => d.source_dc)}
-              data={chartDcs.map((d) => d.fwd_task_per_1k)}
-              colors={chartDcs.map((d) =>
-                d.source_dc === activeDC
+              data={chartDcs.map((d) => (eiMetric === "rev_ei" ? d.rev_task_per_1k : d.fwd_task_per_1k))}
+              colors={chartDcs.map((d) => {
+                const v = eiMetric === "rev_ei" ? d.rev_task_per_1k : d.fwd_task_per_1k;
+                return d.source_dc === activeDC
                   ? CHART_PALETTE.violet
-                  : (d.fwd_task_per_1k ?? 0) > FWD_EI_THRESHOLD
+                  : (v ?? 0) > activeThresh
                   ? CHART_PALETTE.rose
-                  : CHART_PALETTE.cobalt
-              )}
-              label="Fwd EI (/1k)"
+                  : CHART_PALETTE.cobalt;
+              })}
+              label={eiMetric === "rev_ei" ? "Rev EI (/1k)" : "Fwd EI (/1k)"}
               decimals={2}
-              xRefLines={[{ value: FWD_EI_THRESHOLD, label: "2.49", color: CHART_PALETTE.rose }]}
+              xRefLines={[{ value: activeThresh, label: String(activeThresh), color: CHART_PALETTE.rose }]}
               onBarClick={(lbl) => setSelectedDC(lbl)}
             />
           </div>
@@ -251,12 +284,15 @@ export function SourceDCView({ initialSourceDC = "" }: { initialSourceDC?: strin
           </div>
 
           <HorizontalBarChart
-            labels={childDexters.map((d) => d.dexter)}
-            data={childDexters.map((d) => d.fwd_task_per_1k)}
-            colors={childDexters.map((d) => ((d.fwd_task_per_1k ?? 0) > FWD_EI_THRESHOLD ? CHART_PALETTE.rose : CHART_PALETTE.teal))}
-            label="Fwd EI (/1k)"
+            labels={rankedChildDexters.map((d) => d.dexter)}
+            data={rankedChildDexters.map((d) => (eiMetric === "rev_ei" ? d.rev_task_per_1k : d.fwd_task_per_1k))}
+            colors={rankedChildDexters.map((d) => {
+              const v = eiMetric === "rev_ei" ? d.rev_task_per_1k : d.fwd_task_per_1k;
+              return (v ?? 0) > activeThresh ? CHART_PALETTE.rose : CHART_PALETTE.teal;
+            })}
+            label={eiMetric === "rev_ei" ? "Rev EI (/1k)" : "Fwd EI (/1k)"}
             decimals={2}
-            xRefLines={[{ value: FWD_EI_THRESHOLD, label: "2.49", color: CHART_PALETTE.rose }]}
+            xRefLines={[{ value: activeThresh, label: String(activeThresh), color: CHART_PALETTE.rose }]}
             onBarClick={(lbl) => openHubDrawer(lbl)}
           />
 

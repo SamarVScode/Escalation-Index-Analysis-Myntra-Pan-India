@@ -167,6 +167,10 @@ describe("Filter Engine & Reconciliation Invariants", () => {
     expect(filtered!.by_category_3.some((c) => isDelayedEntry(c.category_3))).toBe(false);
 
     const checks = runSummaryInvariants(filtered!);
+    expect(checks).toHaveLength(8);
     expect(checks.every((c) => c.passed)).toBe(true);
+    const revCheck = checks.find((c) => c.name.includes("Reverse EI"));
+    expect(revCheck?.detail).toContain("10.00");
+    expect(revCheck?.detail).toContain("1 hubs > 6.10");
   });
 });

@@ -15,7 +15,14 @@ export function MetricRail() {
   const fwdPct = fwdEI === null ? 0 : Math.min(100, Math.max(4, Math.round((fwdEI / FWD_EI_THRESHOLD) * 55)));
   const revPct = revEI === null ? 0 : Math.min(100, Math.max(4, Math.round((revEI / REV_EI_THRESHOLD) * 55)));
 
-  const breachingHubs = (filteredModel?.by_dexter || []).filter(
+  const dexterList = filteredModel?.by_dexter || [];
+  const fwdBreachHubs = dexterList.filter(
+    (h) => h.fwd_task_per_1k !== null && h.fwd_task_per_1k > FWD_EI_THRESHOLD
+  ).length;
+  const revBreachHubs = dexterList.filter(
+    (h) => h.rev_task_per_1k !== null && h.rev_task_per_1k > REV_EI_THRESHOLD
+  ).length;
+  const breachingHubs = dexterList.filter(
     (h) =>
       (h.fwd_task_per_1k !== null && h.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
       (h.rev_task_per_1k !== null && h.rev_task_per_1k > REV_EI_THRESHOLD)
@@ -129,9 +136,14 @@ export function MetricRail() {
           )}
         </div>
         <div className="truncate text-[10.5px] text-[var(--ink-muted)] mt-auto">
-          {filteredModel
-            ? `Source DCs: ${fmtInt(filteredModel.by_source_dc.length)} · ALs: ${fmtInt(filteredModel.by_al.length)}`
-            : "Fwd > 2.49 or Rev > 6.1"}
+          {filteredModel ? (
+            <span>
+              Fwd &gt;2.49: <strong className="text-[var(--ink-primary)]">{fmtInt(fwdBreachHubs)}</strong> · Rev &gt;6.1:{" "}
+              <strong className="text-[var(--rose)]">{fmtInt(revBreachHubs)}</strong>
+            </span>
+          ) : (
+            "Fwd > 2.49 or Rev > 6.1"
+          )}
         </div>
       </div>
 

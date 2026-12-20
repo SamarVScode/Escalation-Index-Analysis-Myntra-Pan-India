@@ -241,7 +241,7 @@ export function ComboTrendChart({
   };
 
   return (
-    <div className="h-[205px] w-full">
+    <div className="h-full min-h-[215px] w-full">
       <Bar data={data as ChartData<"bar", number[], string>} options={options} plugins={[plugin]} />
     </div>
   );
@@ -284,7 +284,7 @@ export function DonutChart({
   };
 
   return (
-    <div className="h-[205px] w-full">
+    <div className="h-full min-h-[215px] w-full">
       <Doughnut
         data={{
           labels,
@@ -492,7 +492,7 @@ export function MultiLineChart({
   if (!labels.length || !series.length) return <EmptyChart text={emptyText} />;
 
   return (
-    <div className="h-[205px] w-full">
+    <div className="h-full min-h-[215px] w-full">
       <Line
         data={{
           labels,
@@ -565,7 +565,7 @@ export function GroupedBarChart({
   if (!labels.length || !series.length) return <EmptyChart text={emptyText} />;
 
   return (
-    <div className="h-[205px] w-full">
+    <div className="h-full min-h-[215px] w-full">
       <Bar
         data={{
           labels,

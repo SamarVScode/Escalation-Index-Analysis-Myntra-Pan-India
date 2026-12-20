@@ -727,6 +727,18 @@ export function runSummaryInvariants(data: EscalationSummary): InvariantCheckRes
   const catTotal = (data.by_category_3 || []).reduce((a, r) => a + (Number(r.task_count) || 0), 0);
   const delayedLeaks = (data.by_category_3 || []).filter((c) => isDelayedEntry(c.category_3) || isDelayedEntry(c.leg));
 
+  const ofd = Number(data.summary?.total_ofd) || 0;
+  const fwd = Number(data.summary?.total_forward_task) || 0;
+  const ofp = Number(data.summary?.total_ofp) || 0;
+  const rev = Number(data.summary?.total_reverse_task) || 0;
+  const weightedFwdEI = calcWeightedEI(fwd, ofd);
+  const weightedRevEI = calcWeightedEI(rev, ofp);
+  const bogusZeroRateHubs = (data.by_dexter || []).filter(
+    (h) => (h.ofd <= 0 && h.fwd_task_per_1k !== null) || (h.ofp <= 0 && h.rev_task_per_1k !== null)
+  );
+  const revBreachHubs = (data.by_dexter || []).filter((h) => h.rev_task_per_1k !== null && h.rev_task_per_1k > 6.1).length;
+  const fwdBreachHubs = (data.by_dexter || []).filter((h) => h.fwd_task_per_1k !== null && h.fwd_task_per_1k > 2.49).length;
+
   return [
     {
       name: "Region rollup === summary.total_tasks",
@@ -752,6 +764,24 @@ export function runSummaryInvariants(data: EscalationSummary): InvariantCheckRes
       name: "Zero DELAYED_DELIVERY entries",
       passed: delayedLeaks.length === 0,
       detail: delayedLeaks.length === 0 ? "0 leaked categories" : `${delayedLeaks.length} delayed rows leaked`,
+    },
+    {
+      name: "Weighted Forward EI vs 2.49 SLA check",
+      passed: ofd === 0 || weightedFwdEI !== null,
+      detail: `Weighted Fwd EI: ${weightedFwdEI === null ? "—" : weightedFwdEI.toFixed(2)} (${fwdBreachHubs} hubs > 2.49)`,
+    },
+    {
+      name: "Weighted Reverse EI vs 6.10 SLA check",
+      passed: ofp === 0 || weightedRevEI !== null,
+      detail: `Weighted Rev EI: ${weightedRevEI === null ? "—" : weightedRevEI.toFixed(2)} (${revBreachHubs} hubs > 6.10)`,
+    },
+    {
+      name: "Zero-denominator EI safety guard (OFD/OFP = 0)",
+      passed: bogusZeroRateHubs.length === 0,
+      detail:
+        bogusZeroRateHubs.length === 0
+          ? "0 finite EI values on zero OFD/OFP hubs"
+          : `${bogusZeroRateHubs.length} hubs leaked non-null EI with 0 denominator`,
     },
   ];
 }

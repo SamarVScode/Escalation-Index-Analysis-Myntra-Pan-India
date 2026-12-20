@@ -16,6 +16,8 @@ export function HubsView() {
 
   const [minVol, setMinVol] = useState<0 | 100 | 500>(0);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [breachFilter, setBreachFilter] = useState<"all" | "any" | "fwd" | "rev" | "both">("all");
+  const [chartMetric, setChartMetric] = useState<"fwd_ei" | "rev_ei">("fwd_ei");
   const [draftQuery, setDraftQuery] = useState("");
   const [query, setQuery] = useState("");
 
@@ -35,21 +37,31 @@ export function HubsView() {
     return dexters.filter((h) => {
       if (minVol > 0 && h.ofd < minVol) return false;
       if (statusFilter !== "ALL" && (h.data_status || "OK") !== statusFilter) return false;
+      const fBr = h.fwd_task_per_1k !== null && h.fwd_task_per_1k > FWD_EI_THRESHOLD;
+      const rBr = h.rev_task_per_1k !== null && h.rev_task_per_1k > REV_EI_THRESHOLD;
+      if (breachFilter === "any" && !(fBr || rBr)) return false;
+      if (breachFilter === "fwd" && !fBr) return false;
+      if (breachFilter === "rev" && !rBr) return false;
+      if (breachFilter === "both" && !(fBr && rBr)) return false;
       if (q) {
         const hay = `${h.dexter} ${h.source_dc} ${h.al} ${h.cl} ${h.region}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [dexters, minVol, statusFilter, query]);
+  }, [dexters, minVol, statusFilter, breachFilter, query]);
 
   const topOutliers = useMemo(
     () =>
       [...filteredHubs]
-        .filter((h) => (h.fwd_task_per_1k ?? 0) > 0)
-        .sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0))
+        .filter((h) => (chartMetric === "rev_ei" ? (h.rev_task_per_1k ?? 0) > 0 : (h.fwd_task_per_1k ?? 0) > 0))
+        .sort((a, b) =>
+          chartMetric === "rev_ei"
+            ? (b.rev_task_per_1k ?? 0) - (a.rev_task_per_1k ?? 0)
+            : (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)
+        )
         .slice(0, 12),
-    [filteredHubs]
+    [filteredHubs, chartMetric]
   );
 
   const maxTasks = useMemo(() => Math.max(1, ...filteredHubs.map((h) => h.total_tasks)), [filteredHubs]);
@@ -115,19 +127,53 @@ export function HubsView() {
         <ErrorBoundary name="Top Breaching Outliers">
           <div className="relative lg:col-span-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
             <LoadingOverlay active={summaryLoading} message="Ranking hubs..." />
-            <h2 className="text-[13px] font-bold text-[var(--ink-primary)] mb-1">
-              Top Dexter Outliers by Forward EI (/1k)
-            </h2>
-            <p className="text-[11px] text-[var(--ink-muted)] mb-3">
-              Full hub names preserved — click any bar to open the Hub Ticket Drawer
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 className="text-[13px] font-bold text-[var(--ink-primary)]">
+                  Top Dexter Outliers by {chartMetric === "rev_ei" ? "Reverse EI (/1k)" : "Forward EI (/1k)"}
+                </h2>
+                <p className="text-[11px] text-[var(--ink-muted)]">
+                  Full hub names preserved — click any bar to open the Hub Ticket Drawer
+                </p>
+              </div>
+              <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setChartMetric("fwd_ei")}
+                  className={`rounded px-2 py-0.5 cursor-pointer ${
+                    chartMetric === "fwd_ei" ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  Fwd EI (&gt;2.49)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMetric("rev_ei")}
+                  className={`rounded px-2 py-0.5 cursor-pointer ${
+                    chartMetric === "rev_ei" ? "bg-[var(--bg-surface)] text-[var(--rose)] shadow-2xs" : "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  Rev EI (&gt;6.10)
+                </button>
+              </div>
+            </div>
             <HorizontalBarChart
               labels={topOutliers.map((h) => h.dexter)}
-              data={topOutliers.map((h) => h.fwd_task_per_1k)}
-              colors={topOutliers.map((h) => ((h.fwd_task_per_1k ?? 0) > FWD_EI_THRESHOLD ? CHART_PALETTE.rose : CHART_PALETTE.cobalt))}
-              label="Fwd EI (/1k)"
+              data={topOutliers.map((h) => (chartMetric === "rev_ei" ? h.rev_task_per_1k : h.fwd_task_per_1k))}
+              colors={topOutliers.map((h) => {
+                const val = chartMetric === "rev_ei" ? h.rev_task_per_1k : h.fwd_task_per_1k;
+                const thr = chartMetric === "rev_ei" ? REV_EI_THRESHOLD : FWD_EI_THRESHOLD;
+                return (val ?? 0) > thr ? CHART_PALETTE.rose : CHART_PALETTE.cobalt;
+              })}
+              label={chartMetric === "rev_ei" ? "Rev EI (/1k)" : "Fwd EI (/1k)"}
               decimals={2}
-              xRefLines={[{ value: FWD_EI_THRESHOLD, label: "2.49", color: CHART_PALETTE.rose }]}
+              xRefLines={[
+                {
+                  value: chartMetric === "rev_ei" ? REV_EI_THRESHOLD : FWD_EI_THRESHOLD,
+                  label: chartMetric === "rev_ei" ? "6.1" : "2.49",
+                  color: CHART_PALETTE.rose,
+                },
+              ]}
               onBarClick={(lbl) => openHubDrawer(lbl)}
             />
           </div>
@@ -169,6 +215,27 @@ export function HubsView() {
                     onClick={() => setMinVol(opt.v as typeof minVol)}
                     className={`rounded px-2 py-0.5 cursor-pointer ${
                       minVol === opt.v ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+                {[
+                  { id: "all", label: "All SLA" },
+                  { id: "any", label: "Any Breach" },
+                  { id: "fwd", label: "Fwd >2.49" },
+                  { id: "rev", label: "Rev >6.1" },
+                  { id: "both", label: "Both" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setBreachFilter(opt.id as typeof breachFilter)}
+                    className={`rounded px-2 py-0.5 cursor-pointer ${
+                      breachFilter === opt.id ? "bg-[var(--bg-surface)] text-[var(--rose)] shadow-2xs" : "text-[var(--ink-muted)]"
                     }`}
                   >
                     {opt.label}
