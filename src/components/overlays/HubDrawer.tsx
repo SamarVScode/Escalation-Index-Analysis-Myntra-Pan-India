@@ -121,7 +121,7 @@ export function HubDrawer() {
             <button
               type="button"
               disabled={exportingXlsx}
-              onClick={() => exportActiveXlsx("hub", { dexter: drawerDexter })}
+              onClick={() => exportActiveXlsx("hub_detail", { dexter: drawerDexter })}
               className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer disabled:opacity-50"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--emerald)]" />

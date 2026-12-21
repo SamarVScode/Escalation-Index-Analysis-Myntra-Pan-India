@@ -130,7 +130,22 @@ export function PivotModal() {
             <button
               type="button"
               disabled={exportingXlsx}
-              onClick={() => exportActiveXlsx("cat3", { entity: pivotModal.entity, dimension: pivotModal.dimension })}
+              onClick={() => {
+                const entityScope: Record<string, string | undefined> = {
+                  matrix_dimension: pivotModal.dimension,
+                  category_3: pivotModal.focusCat,
+                };
+                if (
+                  pivotModal.dimension === "region" ||
+                  pivotModal.dimension === "cl" ||
+                  pivotModal.dimension === "al" ||
+                  pivotModal.dimension === "source_dc" ||
+                  pivotModal.dimension === "dexter"
+                ) {
+                  entityScope[pivotModal.dimension] = pivotModal.entity;
+                }
+                exportActiveXlsx("pivot", entityScope);
+              }}
               className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--emerald)]" />
