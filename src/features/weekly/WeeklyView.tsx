@@ -290,7 +290,7 @@ export function WeeklyView() {
 
       <ErrorBoundary name="Weekly Matrix Table">
         <div className="relative rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-          <LoadingOverlay active={isLoading || isFetching} message="Computing Mon–Sun weekly cohorts..." />
+          <LoadingOverlay active={isLoading || isFetching} message="Computing Sun–Sat weekly cohorts..." />
           {error && (
             <div className="mb-3 rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] p-2.5 text-[12px] text-[var(--rose)]">
               Weekly matrix error: {String((error as Error)?.message || error)}

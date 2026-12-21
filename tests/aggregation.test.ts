@@ -11,23 +11,23 @@ import { applyFiltersToSummary, EMPTY_FILTERS, runSummaryInvariants } from "../s
 import { EscalationSummarySchema, type EscalationSummary, type MatrixResponse } from "../src/lib/contracts/escalation";
 
 describe("Escalation Math & Date Presets", () => {
-  it("computes 1D, 1W (Mon-Sun), 2W, 4W, MONTH, PREV_MONTH accurately", () => {
-    // 2026-12-18 is a Friday -> Monday 2026-12-14, Sunday 2026-12-20
+  it("computes 1D, 1W (Sun-Sat), 2W, 4W, MONTH, PREV_MONTH accurately", () => {
+    // 2026-12-18 is a Friday -> Sunday 2026-12-13..Saturday 2026-12-19
     expect(computeDatePresetRange("1D", "2026-12-18")).toEqual({ start: "2026-12-18", end: "2026-12-18" });
-    expect(computeDatePresetRange("1W", "2026-12-18")).toEqual({ start: "2026-12-14", end: "2026-12-20" });
-    expect(computeDatePresetRange("2W", "2026-12-18")).toEqual({ start: "2026-12-07", end: "2026-12-20" });
-    expect(computeDatePresetRange("4W", "2026-12-18")).toEqual({ start: "2026-11-23", end: "2026-12-20" });
+    expect(computeDatePresetRange("1W", "2026-12-18")).toEqual({ start: "2026-12-13", end: "2026-12-19" });
+    expect(computeDatePresetRange("2W", "2026-12-18")).toEqual({ start: "2026-12-06", end: "2026-12-19" });
+    expect(computeDatePresetRange("4W", "2026-12-18")).toEqual({ start: "2026-11-22", end: "2026-12-19" });
     expect(computeDatePresetRange("MONTH", "2026-12-18")).toEqual({ start: "2026-12-01", end: "2026-12-31" });
     expect(computeDatePresetRange("PREV_MONTH", "2026-12-18")).toEqual({ start: "2026-11-01", end: "2026-11-30" });
   });
 
-  it("handles leap-year February and Sunday/Monday week edges", () => {
+  it("handles leap-year February and Sunday/Saturday week edges", () => {
     // 2024-03-05 -> PREV_MONTH is Feb 2024 (29 days)
     expect(computeDatePresetRange("PREV_MONTH", "2024-03-05")).toEqual({ start: "2024-02-01", end: "2024-02-29" });
-    // Sunday 2026-12-20 belongs to Mon 2026-12-14..Sun 2026-12-20
-    expect(computeDatePresetRange("1W", "2026-12-20")).toEqual({ start: "2026-12-14", end: "2026-12-20" });
-    // Monday 2026-12-14 starts its own week Mon 2026-12-14..Sun 2026-12-20
-    expect(computeDatePresetRange("1W", "2026-12-14")).toEqual({ start: "2026-12-14", end: "2026-12-20" });
+    // Sunday 2026-12-20 starts its own week Sun 2026-12-20..Sat 2026-12-26
+    expect(computeDatePresetRange("1W", "2026-12-20")).toEqual({ start: "2026-12-20", end: "2026-12-26" });
+    // Saturday 2026-12-19 closes Sun 2026-12-13..Sat 2026-12-19
+    expect(computeDatePresetRange("1W", "2026-12-19")).toEqual({ start: "2026-12-13", end: "2026-12-19" });
   });
 
   it("calculates weighted EI and handles zero denominators safely", () => {
@@ -47,16 +47,21 @@ describe("Escalation Math & Date Presets", () => {
     expect(isSafetyCat3("Fake Remark")).toBe(false);
   });
 
-  it("rolls daily trends into Mon-Sun weeks and calendar months weighted by denominator", () => {
+  it("rolls daily trends into Sun-Sat weeks and calendar months weighted by denominator", () => {
     const daily = [
-      { report_date: "2026-12-14", ofd: 1000, forward_task: 3, ofp: 100, reverse_task: 1, fwd_task_per_1k: 3, rev_task_per_1k: 10, total_tasks: 4, cat3_tasks: 4 },
+      { report_date: "2026-12-12", ofd: 500, forward_task: 1, ofp: 50, reverse_task: 0, fwd_task_per_1k: 2, rev_task_per_1k: 0, total_tasks: 1, cat3_tasks: 1 },
+      { report_date: "2026-12-13", ofd: 1000, forward_task: 3, ofp: 100, reverse_task: 1, fwd_task_per_1k: 3, rev_task_per_1k: 10, total_tasks: 4, cat3_tasks: 4 },
       { report_date: "2026-12-15", ofd: 1000, forward_task: 1, ofp: 100, reverse_task: 0, fwd_task_per_1k: 1, rev_task_per_1k: 0, total_tasks: 1, cat3_tasks: 1 },
     ];
     const weekly = buildWeeklyFromDaily(daily);
-    expect(weekly).toHaveLength(1);
-    expect(weekly[0].days_count).toBe(2);
-    expect(weekly[0].fwd_task_per_1k).toBeCloseTo(2.0, 2); // Weighted (3+1)/(1000+1000)*1000 = 2.0
-    expect(weekly[0].rev_task_per_1k).toBeCloseTo(5.0, 2);
+    expect(weekly).toHaveLength(2);
+    expect(weekly[0].start_date).toBe("2026-12-06");
+    expect(weekly[0].end_date).toBe("2026-12-12");
+    expect(weekly[1].start_date).toBe("2026-12-13");
+    expect(weekly[1].end_date).toBe("2026-12-19");
+    expect(weekly[1].days_count).toBe(2);
+    expect(weekly[1].fwd_task_per_1k).toBeCloseTo(2.0, 2); // Weighted (3+1)/(1000+1000)*1000 = 2.0
+    expect(weekly[1].rev_task_per_1k).toBeCloseTo(5.0, 2);
 
     const monthly = buildMonthlyFromDaily(daily);
     expect(monthly).toHaveLength(1);

@@ -66,7 +66,7 @@ export function fmtDateSpan(startDate: string, endDate: string): string {
 }
 
 /**
- * Exact UTC Mon-Sun / calendar-month date preset range calculator.
+ * Exact UTC Sun-Sat / calendar-month date preset range calculator.
  */
 export function computeDatePresetRange(
   preset: DatePresetKey,
@@ -99,16 +99,15 @@ export function computeDatePresetRange(
     };
   }
 
-  // EI Weekly presets: Monday -> Sunday
+  // EI Weekly presets: Sunday -> Saturday (7-day week)
   const day = anchorUtc.getUTCDay(); // 0=Sun..6=Sat
-  const diffToMon = (day + 6) % 7;
-  const thisMonday = new Date(anchorUtc.getTime() - diffToMon * 86400000);
-  const thisSunday = new Date(thisMonday.getTime() + 6 * 86400000);
+  const thisSunday = new Date(anchorUtc.getTime() - day * 86400000);
+  const thisSaturday = new Date(thisSunday.getTime() + 6 * 86400000);
 
   const weeksMap: Record<"1W" | "2W" | "4W", number> = { "1W": 1, "2W": 2, "4W": 4 };
   const nWeeks = weeksMap[preset];
-  const startMon = new Date(thisMonday.getTime() - (nWeeks - 1) * 7 * 86400000);
-  return { start: iso(startMon), end: iso(thisSunday) };
+  const startSun = new Date(thisSunday.getTime() - (nWeeks - 1) * 7 * 86400000);
+  return { start: iso(startSun), end: iso(thisSaturday) };
 }
 
 export function buildWeeklyFromDaily(dailyRows: DailyTrendRow[]): WeeklyTrendRow[] {
@@ -132,27 +131,26 @@ export function buildWeeklyFromDaily(dailyRows: DailyTrendRow[]): WeeklyTrendRow
     if (!r.report_date) continue;
     const d = new Date(r.report_date + "T00:00:00Z");
     if (Number.isNaN(d.getTime())) continue;
-    const day = d.getUTCDay();
-    const diffToMon = (day + 6) % 7;
-    const mon = new Date(d.getTime() - diffToMon * 86400000);
-    const sun = new Date(mon.getTime() + 6 * 86400000);
-    const monStr = mon.toISOString().slice(0, 10);
+    const day = d.getUTCDay(); // 0=Sun..6=Sat
+    const sun = new Date(d.getTime() - day * 86400000);
+    const sat = new Date(sun.getTime() + 6 * 86400000);
     const sunStr = sun.toISOString().slice(0, 10);
+    const satStr = sat.toISOString().slice(0, 10);
 
-    // ISO week number
-    const thu = new Date(mon.getTime() + 3 * 86400000);
+    // ISO week number keyed on Sunday + 1 day (Monday)
+    const thu = new Date(sun.getTime() + 4 * 86400000);
     const yearStart = new Date(Date.UTC(thu.getUTCFullYear(), 0, 1));
     const weekNo = Math.ceil(((thu.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
     const wkKey = `${thu.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
-    const lbl = `W${String(weekNo).padStart(2, "0")} (${monStr.slice(5)}..${sunStr.slice(5)})`;
+    const lbl = `W${String(weekNo).padStart(2, "0")} (${sunStr.slice(5)}..${satStr.slice(5)})`;
 
     let bucket = map.get(wkKey);
     if (!bucket) {
       bucket = {
         week_key: wkKey,
         week_label: lbl,
-        start_date: monStr,
-        end_date: sunStr,
+        start_date: sunStr,
+        end_date: satStr,
         days_count: 0,
         ofd: 0,
         forward_task: 0,

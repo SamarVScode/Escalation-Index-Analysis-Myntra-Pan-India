@@ -47,7 +47,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: "/overview", label: "Overview & Trends", subtitle: "KPIs, Daily/Weekly/Monthly EI & Watchlist", icon: LayoutDashboard },
   { href: "/hierarchy", label: "Region · CL · AL", subtitle: "Regional benchmark, CL/AL ranking & tree", icon: GitBranch },
-  { href: "/weekly", label: "Weekly Matrix", subtitle: "Mon–Sun cohort EI grid & WoW breach tracking", icon: CalendarRange },
+  { href: "/weekly", label: "Weekly Matrix", subtitle: "Sun–Sat cohort EI grid & WoW breach tracking", icon: CalendarRange },
   { href: "/al", label: "CL / AL Hub View", subtitle: "Cluster & Area Lead Source DC + Dexter Hub View", icon: Users },
   { href: "/source-dc", label: "Source DC → Dexters", subtitle: "Source DC leaderboard, child Dexters & ledger", icon: Building2 },
   { href: "/hubs", label: "Dexter Hubs", subtitle: "Outliers, data-status audit & master hub list", icon: Warehouse },

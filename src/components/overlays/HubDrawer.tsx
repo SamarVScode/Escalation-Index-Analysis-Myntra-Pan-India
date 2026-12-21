@@ -201,7 +201,7 @@ export function HubDrawer() {
                 <div className="lg:col-span-2 rounded-lg border border-[var(--border-hairline)] p-3.5 bg-[var(--bg-surface)]">
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <h3 className="text-[12.5px] font-bold text-[var(--ink-primary)]">
-                      {trendMode === "daily" ? "Daily" : "Weekly (Mon–Sun)"} EI &amp; Volume Trend
+                      {trendMode === "daily" ? "Daily" : "Weekly (Sun–Sat)"} EI &amp; Volume Trend
                     </h3>
                     <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
                       {(["daily", "weekly"] as const).map((m) => (
