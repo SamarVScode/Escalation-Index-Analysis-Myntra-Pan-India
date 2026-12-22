@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   AgentAnalyticsResponseSchema,
+  AgentDetailResponseSchema,
   BacklogResponseSchema,
   DatesResponseSchema,
   EscalationSummarySchema,
@@ -158,6 +159,33 @@ export function useAgentAnalytics(params: QueryParams, enabled = true) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useAgentDetail(
+  casperFhrId: string,
+  agentName: string,
+  dc: string | undefined,
+  startDate: string,
+  endDate: string
+) {
+  return useQuery({
+    queryKey: ["esc", "agent-detail", casperFhrId, agentName, dc || "", startDate, endDate],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/agent-detail",
+        AgentDetailResponseSchema,
+        {
+          casper_fhr_id: casperFhrId,
+          agent_name: agentName,
+          dc: dc || undefined,
+          start_date: startDate,
+          end_date: endDate,
+        },
+        signal
+      ),
+    enabled: Boolean((casperFhrId || agentName) && startDate && endDate),
     staleTime: 5 * 60_000,
   });
 }

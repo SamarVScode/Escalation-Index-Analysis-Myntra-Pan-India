@@ -14,7 +14,7 @@ import { CopyButton, DataStatusBadge, EiBadge, LegBadge, LoadingOverlay } from "
 
 export function HubDrawer() {
   const router = useRouter();
-  const { drawerDexter, closeHubDrawer, startDate, endDate, exportActiveXlsx, exportingXlsx, setFilter } = useWorkspace();
+  const { drawerDexter, closeHubDrawer, openAgentDrawer, startDate, endDate, exportActiveXlsx, exportingXlsx, setFilter } = useWorkspace();
   const [trendMode, setTrendMode] = useState<"daily" | "weekly">("daily");
 
   const { data, isLoading, error } = useHubDetail(drawerDexter || "", startDate, endDate);
@@ -52,6 +52,34 @@ export function HubDrawer() {
         },
       },
       {
+        id: "agent_name",
+        header: "Agent",
+        accessorFn: (r) => r.agent_name || "",
+        cell: ({ row }) => {
+          const ag = String(row.original.agent_name || "").trim();
+          const fhr = String(row.original.casper_fhr_id || "").trim();
+          if (!ag || ag.toUpperCase() === "NA") {
+            return <span className="text-[var(--ink-faint)]">NA</span>;
+          }
+          return (
+            <button
+              type="button"
+              onClick={() =>
+                openAgentDrawer({
+                  casper_fhr_id: fhr && fhr.toUpperCase() !== "NA" ? fhr : undefined,
+                  agent_name: ag,
+                  dc: row.original.dexter || drawerDexter || undefined,
+                })
+              }
+              className="text-left hover:underline font-semibold text-[var(--accent)] cursor-pointer"
+              title={fhr ? `Casper ID: ${fhr} — click for Agent Profile` : "Click for Agent Profile"}
+            >
+              {ag}
+            </button>
+          );
+        },
+      },
+      {
         accessorKey: "leg_flag",
         header: "Leg",
         cell: ({ getValue }) => <LegBadge leg={String(getValue() || "")} />,
@@ -85,7 +113,7 @@ export function HubDrawer() {
         ),
       },
     ],
-    []
+    [drawerDexter, openAgentDrawer]
   );
 
   if (!drawerDexter) return null;

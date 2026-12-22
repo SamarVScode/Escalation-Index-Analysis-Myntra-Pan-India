@@ -13,7 +13,7 @@ import { CopyButton, DataStatusBadge, LegBadge, LoadingOverlay } from "@/compone
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
 export function AuditView() {
-  const { startDate, endDate, filters, filteredModel, openHubDrawer } = useWorkspace();
+  const { startDate, endDate, filters, filteredModel, openHubDrawer, openAgentDrawer } = useWorkspace();
 
   const [tab, setTab] = useState<"tickets" | "backlog" | "hygiene">("tickets");
   const [draftSearch, setDraftSearch] = useState("");
@@ -95,6 +95,34 @@ export function AuditView() {
       },
       { accessorKey: "source_dc", header: "Source DC" },
       { accessorKey: "al", header: "AL" },
+      {
+        id: "agent_name",
+        header: "Agent",
+        accessorFn: (r) => r.agent_name || "",
+        cell: ({ row }) => {
+          const ag = String(row.original.agent_name || "").trim();
+          const fhr = String(row.original.casper_fhr_id || "").trim();
+          if (!ag || ag.toUpperCase() === "NA") {
+            return <span className="text-[var(--ink-faint)]">NA</span>;
+          }
+          return (
+            <button
+              type="button"
+              onClick={() =>
+                openAgentDrawer({
+                  casper_fhr_id: fhr && fhr.toUpperCase() !== "NA" ? fhr : undefined,
+                  agent_name: ag,
+                  dc: row.original.dexter || undefined,
+                })
+              }
+              className="font-semibold text-[var(--accent)] hover:underline cursor-pointer text-left"
+              title={fhr ? `Casper ID: ${fhr}` : undefined}
+            >
+              {ag}
+            </button>
+          );
+        },
+      },
       { accessorKey: "leg_flag", header: "Leg", cell: ({ getValue }) => <LegBadge leg={String(getValue() || "")} /> },
       {
         accessorKey: "category_3",
@@ -114,7 +142,7 @@ export function AuditView() {
         cell: ({ getValue }) => fmtMrp(getValue() as number | null),
       },
     ],
-    [openHubDrawer]
+    [openHubDrawer, openAgentDrawer]
   );
 
   const nonOkHubs = useMemo(

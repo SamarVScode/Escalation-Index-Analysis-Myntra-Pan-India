@@ -33,6 +33,12 @@ export interface PivotModalContext {
   focusCat?: string;
 }
 
+export interface AgentDrawerTarget {
+  casper_fhr_id?: string;
+  agent_name?: string;
+  dc?: string;
+}
+
 interface WorkspaceContextValue {
   startDate: string;
   endDate: string;
@@ -73,6 +79,10 @@ interface WorkspaceContextValue {
   drawerDexter: string | null;
   openHubDrawer: (dexter: string) => void;
   closeHubDrawer: () => void;
+
+  drawerAgent: AgentDrawerTarget | null;
+  openAgentDrawer: (agent: AgentDrawerTarget) => void;
+  closeAgentDrawer: () => void;
 
   pivotModal: PivotModalContext | null;
   openPivotModal: (ctx: PivotModalContext) => void;
@@ -140,6 +150,20 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
 
   const globalQuery = searchParams.get("q") || "";
   const drawerDexter = searchParams.get("hub") || null;
+  const agentIdParam = searchParams.get("agent_id") || "";
+  const agentNameParam = searchParams.get("agent_name") || "";
+  const agentDcParam = searchParams.get("agent_dc") || "";
+  const drawerAgent: AgentDrawerTarget | null = useMemo(
+    () =>
+      agentIdParam || agentNameParam
+        ? {
+            casper_fhr_id: agentIdParam || undefined,
+            agent_name: agentNameParam || undefined,
+            dc: agentDcParam || undefined,
+          }
+        : null,
+    [agentIdParam, agentNameParam, agentDcParam]
+  );
 
   const [pivotModal, setPivotModal] = useState<PivotModalContext | null>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -249,13 +273,44 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const openHubDrawer = useCallback(
     (dexter: string) => {
       if (!dexter) return;
-      updateUrlParams((sp) => sp.set("hub", dexter), true);
+      updateUrlParams((sp) => {
+        sp.delete("agent_id");
+        sp.delete("agent_name");
+        sp.delete("agent_dc");
+        sp.set("hub", dexter);
+      }, true);
     },
     [updateUrlParams]
   );
 
   const closeHubDrawer = useCallback(() => {
     updateUrlParams((sp) => sp.delete("hub"), false);
+  }, [updateUrlParams]);
+
+  const openAgentDrawer = useCallback(
+    (agent: AgentDrawerTarget) => {
+      const cid = (agent.casper_fhr_id || "").trim();
+      const aname = (agent.agent_name || "").trim();
+      if (!cid && !aname) return;
+      updateUrlParams((sp) => {
+        sp.delete("hub");
+        if (cid && cid.toUpperCase() !== "NA") sp.set("agent_id", cid);
+        else sp.delete("agent_id");
+        if (aname && aname.toUpperCase() !== "NA") sp.set("agent_name", aname);
+        else sp.delete("agent_name");
+        if (agent.dc) sp.set("agent_dc", agent.dc.trim());
+        else sp.delete("agent_dc");
+      }, true);
+    },
+    [updateUrlParams]
+  );
+
+  const closeAgentDrawer = useCallback(() => {
+    updateUrlParams((sp) => {
+      sp.delete("agent_id");
+      sp.delete("agent_name");
+      sp.delete("agent_dc");
+    }, false);
   }, [updateUrlParams]);
 
   const openPivotModal = useCallback((ctx: PivotModalContext) => setPivotModal(ctx), []);
@@ -422,6 +477,9 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     drawerDexter,
     openHubDrawer,
     closeHubDrawer,
+    drawerAgent,
+    openAgentDrawer,
+    closeAgentDrawer,
     pivotModal,
     openPivotModal,
     closePivotModal,

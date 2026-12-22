@@ -321,6 +321,8 @@ export const RawTicketRowSchema = z.object({
   item_mrp_value: z.number().nullable().optional(),
   dexter: z.string().nullable().optional(),
   city: z.string().nullable().optional(),
+  agent_name: z.string().nullable().optional(),
+  casper_fhr_id: z.string().nullable().optional(),
 });
 
 export const RawSearchResponseSchema = z.object({
@@ -466,6 +468,37 @@ export const AgentAnalyticsResponseSchema = z.object({
   agents: z.array(AgentEntityRowSchema).default([]),
 });
 
+export const AgentDetailResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  agent: z.object({
+    casper_fhr_id: z.string().default("NA"),
+    agent_name: z.string().default("Unknown"),
+    dexter: z.string().default(""),
+    source_dc: z.string().default(""),
+    region: z.string().default(""),
+    city: z.string().nullable().optional().default(""),
+    al: z.string().default("Unassigned"),
+    cl: z.string().default("Unassigned"),
+  }),
+  summary: z.object({
+    total_ofd: z.number().default(0),
+    total_forward_task: z.number().default(0),
+    fwd_task_per_1k: z.number().nullable().default(null),
+    total_ofp: z.number().default(0),
+    total_reverse_task: z.number().default(0),
+    rev_task_per_1k: z.number().nullable().default(null),
+    total_tasks: z.number().default(0),
+    total_cat3_tasks: z.number().optional().default(0),
+    active_days: z.number().optional().default(0),
+    dates_count: z.number().optional().default(0),
+  }),
+  daily_trend: z.array(DailyTrendRowSchema).default([]),
+  weekly_trend: z.array(WeeklyTrendRowSchema).default([]),
+  by_category_3: z.array(Cat3RowSchema).default([]),
+  raw_rows: z.array(RawTicketRowSchema).default([]),
+  raw_count: z.number().optional().default(0),
+});
+
 // ── DC Mapping ─────────────────────────────────────────────────────────────
 export const MappingResponseSchema = z.object({
   success: z.boolean().optional().default(true),
@@ -504,3 +537,4 @@ export type AgentHierarchyNode = z.infer<typeof AgentHierarchyNodeSchema>;
 export type AgentCat3Summary = z.infer<typeof AgentCat3SummarySchema>;
 export type AgentEntityRow = z.infer<typeof AgentEntityRowSchema>;
 export type AgentAnalyticsResponse = z.infer<typeof AgentAnalyticsResponseSchema>;
+export type AgentDetailResponse = z.infer<typeof AgentDetailResponseSchema>;

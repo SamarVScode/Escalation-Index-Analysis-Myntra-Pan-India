@@ -35,6 +35,7 @@ import type { GlobalFilters } from "@/lib/aggregation/filterEngine";
 import type { DatePresetKey } from "@/lib/aggregation/math";
 import { MetricRail } from "./MetricRail";
 import { HubDrawer } from "@/components/overlays/HubDrawer";
+import { AgentDrawer } from "@/components/overlays/AgentDrawer";
 import { PivotModal } from "@/components/overlays/PivotModal";
 import { DiagnosticsDrawer } from "@/components/diagnostics/DiagnosticsDrawer";
 
@@ -600,6 +601,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Global Overlays */}
       <HubDrawer />
+      <AgentDrawer />
       <PivotModal />
       <DiagnosticsDrawer />
     </div>
