@@ -32,7 +32,6 @@ export function WeeklyView() {
     al: filters.al || undefined,
     source_dc: filters.source_dc || undefined,
     dexter: filters.dexter || undefined,
-    min_ofd: minVol || undefined,
   });
 
   const weeksMeta = useMemo(() => data?.weeks || [], [data?.weeks]);
@@ -40,7 +39,15 @@ export function WeeklyView() {
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data?.rows || []).filter((r) => {
-      if (minVol > 0 && r.total_ofd < minVol) return false;
+      if (minVol > 0) {
+        const vol =
+          metric === "rev_ei"
+            ? r.total_ofp || 0
+            : metric === "fwd_ei"
+            ? r.total_ofd || 0
+            : Math.max(r.total_ofd || 0, r.total_ofp || 0);
+        if (vol < minVol) return false;
+      }
       if (breachChip === "chronic" && r.breach_status !== "chronic") return false;
       if (breachChip === "new" && r.breach_status !== "new") return false;
       if (breachChip === "recovered" && r.breach_status !== "recovered") return false;
@@ -53,7 +60,7 @@ export function WeeklyView() {
       }
       return true;
     });
-  }, [data?.rows, minVol, breachChip, query]);
+  }, [data?.rows, minVol, metric, breachChip, query]);
 
   const columns = useMemo<ColumnDef<WeeklyEntityRow, unknown>[]>(() => {
     const baseCols: ColumnDef<WeeklyEntityRow, unknown>[] = [
@@ -78,19 +85,25 @@ export function WeeklyView() {
       },
       {
         accessorKey: "total_ofd",
-        header: () => <span className="block text-right">OFD</span>,
+        header: () => <span className="block text-right">OFD (Fwd)</span>,
         meta: { numeric: true },
         cell: ({ getValue }) => fmtInt(getValue() as number),
       },
       {
         accessorKey: "total_fwd_ei",
-        header: () => <span className="block text-right">Total Fwd EI</span>,
+        header: () => <span className="block text-right">Fwd EI (/1k)</span>,
         meta: { numeric: true },
         cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />,
       },
       {
+        accessorKey: "total_ofp",
+        header: () => <span className="block text-right">OFP (Rev)</span>,
+        meta: { numeric: true },
+        cell: ({ getValue }) => fmtInt(getValue() as number),
+      },
+      {
         accessorKey: "total_rev_ei",
-        header: () => <span className="block text-right">Total Rev EI</span>,
+        header: () => <span className="block text-right">Rev EI (/1k)</span>,
         meta: { numeric: true },
         cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} />,
       },
@@ -204,12 +217,12 @@ export function WeeklyView() {
                 ))}
               </div>
 
-              {/* Min Volume */}
+              {/* Min Volume (OFD for Forward, OFP for Reverse) */}
               <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
                 {[
                   { v: 0, label: "All Vol" },
-                  { v: 100, label: "≥100 OFD" },
-                  { v: 500, label: "≥500 OFD" },
+                  { v: 100, label: metric === "rev_ei" ? "≥100 OFP" : metric === "fwd_ei" ? "≥100 OFD" : "≥100 Vol" },
+                  { v: 500, label: metric === "rev_ei" ? "≥500 OFP" : metric === "fwd_ei" ? "≥500 OFD" : "≥500 Vol" },
                 ].map((opt) => (
                   <button
                     key={opt.v}

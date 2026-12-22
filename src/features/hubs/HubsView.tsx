@@ -35,7 +35,10 @@ export function HubsView() {
   const filteredHubs = useMemo(() => {
     const q = query.trim().toLowerCase();
     return dexters.filter((h) => {
-      if (minVol > 0 && h.ofd < minVol) return false;
+      if (minVol > 0) {
+        const vol = chartMetric === "rev_ei" ? h.ofp || 0 : h.ofd || 0;
+        if (vol < minVol) return false;
+      }
       if (statusFilter !== "ALL" && (h.data_status || "OK") !== statusFilter) return false;
       const fBr = h.fwd_task_per_1k !== null && h.fwd_task_per_1k > FWD_EI_THRESHOLD;
       const rBr = h.rev_task_per_1k !== null && h.rev_task_per_1k > REV_EI_THRESHOLD;
@@ -49,7 +52,7 @@ export function HubsView() {
       }
       return true;
     });
-  }, [dexters, minVol, statusFilter, breachFilter, query]);
+  }, [dexters, minVol, chartMetric, statusFilter, breachFilter, query]);
 
   const topOutliers = useMemo(
     () =>
@@ -205,9 +208,9 @@ export function HubsView() {
               </h3>
               <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
                 {[
-                  { v: 0, label: "All OFD" },
-                  { v: 100, label: "≥100 OFD" },
-                  { v: 500, label: "≥500 OFD" },
+                  { v: 0, label: "All Vol" },
+                  { v: 100, label: chartMetric === "rev_ei" ? "≥100 OFP" : "≥100 OFD" },
+                  { v: 500, label: chartMetric === "rev_ei" ? "≥500 OFP" : "≥500 OFD" },
                 ].map((opt) => (
                   <button
                     key={opt.v}

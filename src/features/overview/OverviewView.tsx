@@ -18,6 +18,7 @@ import { CHART_PALETTE, ComboTrendChart, DonutChart } from "@/components/charts/
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, EiBadge, LoadingOverlay, TaskMagCell } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { MetricRail } from "@/components/shell/MetricRail";
 
 export function OverviewView() {
   const {
@@ -445,6 +446,9 @@ export function OverviewView() {
 
   return (
     <div className="space-y-4">
+      {/* Page-scoped Pan-India EI KPIs (only on Overview) */}
+      <MetricRail />
+
       {/* Row 1: Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <ErrorBoundary name="EI Trend Chart">

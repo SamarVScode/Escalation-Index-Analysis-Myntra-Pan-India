@@ -4,13 +4,20 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowLeft, ArrowUpRight, ExternalLink, FileSpreadsheet, UserCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Download, ExternalLink, FileSpreadsheet, UserCheck, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useAgentDetail } from "@/lib/api/hooks";
 import { FWD_EI_THRESHOLD, REV_EI_THRESHOLD, type Cat3Row, type RawTicketRow } from "@/lib/contracts/escalation";
 import { fmtDateSpan, fmtInt, fmtMrp } from "@/lib/aggregation/math";
+import { DonutChart } from "@/components/charts/Charts";
 import { DataTable } from "@/components/data-table/DataTable";
 import { CopyButton, EiBadge, LegBadge, LoadingOverlay } from "@/components/ui/Badges";
+
+function csvCell(val: unknown): string {
+  const s = val === null || val === undefined ? "" : String(val);
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
 
 function AgentProfileBody({
   casperFhrId,
@@ -38,10 +45,12 @@ function AgentProfileBody({
 
   const [periodTab, setPeriodTab] = useState<"daily" | "weekly">("daily");
 
+  const hasValidCasper = Boolean(casperFhrId && casperFhrId.toUpperCase() !== "NA");
   const { data, isLoading, error } = useAgentDetail(
     casperFhrId,
     agentName,
-    dc,
+    // Omit dc when casper_fhr_id is known so multi-DC agents reflect all shipments, OFD, OFP, and EI.
+    hasValidCasper ? undefined : dc,
     startDate,
     endDate
   );
@@ -135,6 +144,41 @@ function AgentProfileBody({
   const cats: Cat3Row[] = data?.by_category_3 || [];
   const periodRows = periodTab === "weekly" ? data?.weekly_trend || [] : data?.daily_trend || [];
 
+  const rawRows = useMemo(() => data?.raw_rows || [], [data?.raw_rows]);
+
+  const handleDownloadRawCsv = () => {
+    if (!rawRows.length) return;
+    const headers = [
+      "report_date",
+      "final_tracking_no",
+      "fwd_tracking_no",
+      "rev_tracking_no",
+      "leg_flag",
+      "category_3",
+      "status_status",
+      "source_dc",
+      "dexter",
+      "cts_cohort",
+      "item_mrp_value",
+      "agent_name",
+      "casper_fhr_id",
+    ] as const;
+    const lines = [
+      headers.join(","),
+      ...rawRows.map((row) => headers.map((h) => csvCell(row[h])).join(",")),
+    ];
+    const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const safeId = (displayId || displayName || "agent").replace(/[^a-zA-Z0-9_-]+/g, "_");
+    a.href = url;
+    a.download = `agent_${safeId}_${startDate}_${endDate}_raw.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const qsClean = useMemo(() => {
     const sp = new URLSearchParams(searchParams.toString());
     sp.delete("agent_id");
@@ -179,6 +223,17 @@ function AgentProfileBody({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {rawRows.length > 0 && (
+            <button
+              type="button"
+              onClick={handleDownloadRawCsv}
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              title="Download raw ticket rows as CSV"
+            >
+              <Download className="h-3.5 w-3.5 text-[var(--accent)]" />
+              Raw CSV
+            </button>
+          )}
           {displayId && displayId !== "NA" && (
             <button
               type="button"
@@ -251,34 +306,46 @@ function AgentProfileBody({
 
         {s && (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-4 rounded-lg border border-[var(--border-hairline)] overflow-hidden bg-[var(--bg-surface)]">
-              <div className="border-r border-b sm:border-b-0 border-[var(--border-soft)] p-3">
-                <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Forward Tasks &amp; EI</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 rounded-lg border border-[var(--border-hairline)] overflow-hidden bg-[var(--bg-surface)]">
+              <div className="border-r border-b lg:border-b-0 border-[var(--border-soft)] p-3">
+                <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Total OFD (Fwd)</div>
+                <div className="mt-1 font-mono-num text-[17px] font-bold text-[var(--ink-primary)]">
+                  {fmtInt(s.total_ofd)}
+                </div>
+                <div className="mt-1 font-mono-num text-[10px] text-[var(--ink-muted)]">
+                  Out for delivery
+                </div>
+              </div>
+              <div className="sm:border-r border-b lg:border-b-0 border-[var(--border-soft)] p-3">
+                <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Forward EI (/1k)</div>
                 <div className="mt-1 flex items-center gap-2">
-                  <span className="font-mono-num text-[17px] font-bold text-[var(--accent)]">
-                    {fmtInt(s.total_forward_task)}
-                  </span>
                   <EiBadge value={s.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} />
                 </div>
-                <div className="mt-1 font-mono-num text-[10.5px] text-[var(--ink-muted)]">
-                  OFD: {fmtInt(s.total_ofd)}
+                <div className="mt-1 font-mono-num text-[10.5px] text-[var(--accent)]">
+                  {fmtInt(s.total_forward_task)} Fwd tasks
+                </div>
+              </div>
+              <div className="border-r border-b lg:border-b-0 border-[var(--border-soft)] p-3">
+                <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Total OFP (Rev)</div>
+                <div className="mt-1 font-mono-num text-[17px] font-bold text-[var(--ink-primary)]">
+                  {fmtInt(s.total_ofp)}
+                </div>
+                <div className="mt-1 font-mono-num text-[10px] text-[var(--ink-muted)]">
+                  Out for pickup
                 </div>
               </div>
               <div className="sm:border-r border-b sm:border-b-0 border-[var(--border-soft)] p-3">
-                <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Reverse Tasks &amp; EI</div>
+                <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Reverse EI (/1k)</div>
                 <div className="mt-1 flex items-center gap-2">
-                  <span className="font-mono-num text-[17px] font-bold text-[var(--teal)]">
-                    {fmtInt(s.total_reverse_task)}
-                  </span>
                   <EiBadge value={s.rev_task_per_1k} threshold={REV_EI_THRESHOLD} />
                 </div>
-                <div className="mt-1 font-mono-num text-[10.5px] text-[var(--ink-muted)]">
-                  OFP: {fmtInt(s.total_ofp)}
+                <div className="mt-1 font-mono-num text-[10.5px] text-[var(--teal)]">
+                  {fmtInt(s.total_reverse_task)} Rev tasks
                 </div>
               </div>
               <div className="border-r border-[var(--border-soft)] p-3">
                 <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Total Escalations</div>
-                <div className="mt-1 font-mono-num text-[18px] font-bold text-[var(--ink-primary)]">
+                <div className="mt-1 font-mono-num text-[17px] font-bold text-[var(--ink-primary)]">
                   {fmtInt(s.total_tasks)}
                 </div>
                 <div className="mt-1 text-[10.5px] text-[var(--ink-muted)]">
@@ -288,7 +355,7 @@ function AgentProfileBody({
               <div className="p-3">
                 <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Top Category 3</div>
                 <div
-                  className="mt-1 truncate text-[12px] font-bold text-[var(--ink-primary)]"
+                  className="mt-1 truncate text-[11.5px] font-bold text-[var(--ink-primary)]"
                   title={cats[0]?.category_3 || "None"}
                 >
                   {cats[0]?.category_3 || "None"}
@@ -299,17 +366,36 @@ function AgentProfileBody({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="rounded-lg border border-[var(--border-hairline)] p-3.5 bg-[var(--bg-surface)]">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+                    Category 3 Chart
+                  </h3>
+                  <span className="font-mono-num text-[10.5px] text-[var(--ink-muted)]">
+                    Top {Math.min(6, cats.length)}
+                  </span>
+                </div>
+                <div className="h-[225px]">
+                  <DonutChart
+                    labels={cats.slice(0, 6).map((c) => c.category_3)}
+                    data={cats.slice(0, 6).map((c) => c.task_count)}
+                    centerText={fmtInt(s.total_cat3_tasks || s.total_tasks)}
+                    emptyText="No Category 3 counts"
+                  />
+                </div>
+              </div>
+
               <div className="rounded-lg border border-[var(--border-hairline)] p-3.5 bg-[var(--bg-surface)]">
                 <div className="flex items-center justify-between mb-2.5">
                   <h3 className="text-[12.5px] font-bold text-[var(--ink-primary)]">
-                    Category 3 Breakdown ({cats.length})
+                    Category 3 List ({cats.length})
                   </h3>
                   <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">
-                    {fmtInt(s.total_cat3_tasks || s.total_tasks)} tagged tasks
+                    {fmtInt(s.total_cat3_tasks || s.total_tasks)} tagged
                   </span>
                 </div>
-                <div className="max-h-[240px] overflow-y-auto space-y-1.5 pr-1">
+                <div className="max-h-[225px] overflow-y-auto space-y-1.5 pr-1">
                   {cats.map((c) => (
                     <div
                       key={c.category_3}
@@ -338,7 +424,7 @@ function AgentProfileBody({
               <div className="rounded-lg border border-[var(--border-hairline)] p-3.5 bg-[var(--bg-surface)]">
                 <div className="flex items-center justify-between gap-2 mb-2.5">
                   <h3 className="text-[12.5px] font-bold text-[var(--ink-primary)]">
-                    {periodTab === "daily" ? "Daily" : "Weekly (Sun–Sat)"} Task Split
+                    {periodTab === "daily" ? "Daily" : "Weekly (Sun–Sat)"} Split
                   </h3>
                   <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
                     {(["daily", "weekly"] as const).map((m) => (
@@ -355,22 +441,25 @@ function AgentProfileBody({
                     ))}
                   </div>
                 </div>
-                <div className="max-h-[240px] overflow-y-auto space-y-1.5 pr-1">
+                <div className="max-h-[225px] overflow-y-auto space-y-1.5 pr-1">
                   {[...periodRows].reverse().map((r) => {
                     const label = "week_label" in r ? r.week_label : r.report_date;
                     return (
                       <div
                         key={label}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 px-2.5 py-1.5 text-[11.5px]"
+                        className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 px-2.5 py-1.5 text-[11px]"
                       >
                         <span className="font-semibold text-[var(--ink-primary)] font-mono-num">{label}</span>
-                        <div className="flex items-center gap-3 font-mono-num text-[11px]">
-                          <span className="text-[var(--accent)]">Fwd <b>{r.forward_task}</b></span>
-                          <span className="text-[var(--teal)]">Rev <b>{r.reverse_task}</b></span>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num text-[10.5px]">
+                          <span className="text-[var(--accent)]">
+                            Fwd <b>{r.forward_task}</b>
+                            <span className="text-[var(--ink-muted)]">/{fmtInt(r.ofd)} OFD</span>
+                          </span>
+                          <span className="text-[var(--teal)]">
+                            Rev <b>{r.reverse_task}</b>
+                            <span className="text-[var(--ink-muted)]">/{fmtInt(r.ofp)} OFP</span>
+                          </span>
                           <span className="text-[var(--ink-primary)]">Tot <b>{r.total_tasks}</b></span>
-                          {r.ofd > 0 && (
-                            <span className="text-[var(--ink-muted)]">OFD {fmtInt(r.ofd)}</span>
-                          )}
                         </div>
                       </div>
                     );

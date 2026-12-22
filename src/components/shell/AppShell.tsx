@@ -15,14 +15,12 @@ import {
   FileSearch,
   FileSpreadsheet,
   Filter,
-  GitBranch,
   Globe2,
   LayoutDashboard,
   Menu,
   Moon,
   RefreshCw,
   RotateCcw,
-  Search,
   ShieldCheck,
   Sun,
   Tags,
@@ -36,8 +34,9 @@ import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useHealthStatus } from "@/lib/api/hooks";
 import type { GlobalFilters } from "@/lib/aggregation/filterEngine";
 import type { DatePresetKey } from "@/lib/aggregation/math";
-import { MetricRail } from "./MetricRail";
+import { GlobalOmniSearch } from "./GlobalOmniSearch";
 import { ServerWarmupOverlay } from "./ServerWarmupOverlay";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { HubDrawer } from "@/components/overlays/HubDrawer";
 import { AgentDrawer } from "@/components/overlays/AgentDrawer";
 import { PivotModal } from "@/components/overlays/PivotModal";
@@ -60,34 +59,28 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "Escalation Index",
     items: [
-      { href: "/overview", label: "Overview & Trends", subtitle: "KPIs, Daily/Weekly/Monthly EI & Watchlist", icon: LayoutDashboard },
-      { href: "/regions", label: "Region View", subtitle: "Regional EI benchmark, daily trend & child CLs", icon: Globe2 },
+      { href: "/overview", label: "Overview", subtitle: "KPIs, Daily/Weekly/Monthly EI & Watchlist", icon: LayoutDashboard },
+      { href: "/regions", label: "Regions", subtitle: "Regional EI benchmark, daily trend & child CLs", icon: Globe2 },
       { href: "/cl", label: "CL View", subtitle: "Cluster Lead Source DC + Dexter Hub View", icon: Users },
       { href: "/al", label: "AL View", subtitle: "Area Lead Source DC + Dexter Hub View", icon: Users },
-      { href: "/source-dc", label: "Source DC View", subtitle: "Source DC leaderboard, child Dexters & ledger", icon: Building2 },
+      { href: "/source-dc", label: "Source DC", subtitle: "Source DC leaderboard, child Dexters & ledger", icon: Building2 },
       { href: "/hubs", label: "Dexter Hubs", subtitle: "Outliers, master hub list & Hub Profile pages", icon: Warehouse },
       { href: "/weekly", label: "Weekly Matrix", subtitle: "Sun–Sat cohort EI grid & WoW breach tracking", icon: CalendarRange },
       { href: "/cat3", label: "Category 3", subtitle: "Pareto mix, Safety filter & cross-pivot heatmap", icon: Tags },
-      { href: "/hierarchy", label: "Full Tree", subtitle: "Combined 5-level hierarchy comparison", icon: GitBranch },
     ],
   },
   {
-    title: "Agents (60d Rollup)",
+    title: "Agents",
     items: [
-      { href: "/agents", label: "All Agents", subtitle: "Pan-India matched agent leaderboard & profiles", icon: UserCheck, exact: true },
-      { href: "/agents/region", label: "Agent · Region", subtitle: "Region-wise agent task breakdown", icon: Globe2 },
-      { href: "/agents/cl", label: "Agent · CL", subtitle: "CL-wise agent task breakdown", icon: Users },
-      { href: "/agents/al", label: "Agent · AL", subtitle: "AL-wise agent task breakdown", icon: Users },
-      { href: "/agents/source-dc", label: "Agent · Source DC", subtitle: "Source DC-wise agent task breakdown", icon: Building2 },
-      { href: "/agents/dexter", label: "Agent · Dexter", subtitle: "Dexter-wise agent task breakdown", icon: Warehouse },
+      { href: "/agents", label: "Agents", subtitle: "Region, CL, AL, DC & Dexter agent rollups + profiles", icon: UserCheck },
     ],
   },
   {
     title: "Tickets & Audit",
     items: [
-      { href: "/tickets", label: "Ticket Search", subtitle: "Raw tracking ID search, agent & leg audit", icon: FileSearch },
-      { href: "/backlog", label: "CTS Backlog", subtitle: "Open tickets, aging cohorts & MRP risk", icon: Clock },
-      { href: "/hygiene", label: "Data Hygiene", subtitle: "OFD/OFP anomalies & DC mapping audit", icon: ShieldCheck },
+      { href: "/tickets", label: "Tickets", subtitle: "Raw tracking ID search, agent & leg audit", icon: FileSearch },
+      { href: "/backlog", label: "Backlog", subtitle: "Open tickets, aging cohorts & MRP risk", icon: Clock },
+      { href: "/hygiene", label: "Hygiene", subtitle: "OFD/OFP anomalies & DC mapping audit", icon: ShieldCheck },
     ],
   },
 ];
@@ -132,7 +125,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     resetAllFilters,
     activeFilterCount,
     globalQuery,
-    setGlobalQuery,
     cascadingOptions,
     filteredModel,
     summaryFetching,
@@ -182,13 +174,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith("/agents/profile/")) {
       return {
         label: "Agent Profile",
-        subtitle: "Forward & Reverse EI, Category 3 breakdown & tracking numbers",
+        subtitle: "Total OFD & OFP, Forward/Reverse EI, Category 3 chart & raw CSV",
       };
     }
     if (pathname.startsWith("/hubs/") && pathname !== "/hubs") {
       return {
         label: "Dexter Hub Profile",
         subtitle: "Hub EI scorecard, Category 3 split, trend & tracking tickets",
+      };
+    }
+    if (pathname.startsWith("/hierarchy")) {
+      return {
+        label: "Full Hierarchy Tree",
+        subtitle: "Combined 5-level hierarchy comparison",
       };
     }
     if (pathname.startsWith("/audit")) {
@@ -217,11 +215,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const currentSearchString = searchParams.toString();
   const buildNavHref = (base: string) => (currentSearchString ? `${base}?${currentSearchString}` : base);
-
-  const submitSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    setGlobalQuery(draftSearch.trim());
-  };
 
   const activePills = useMemo(() => {
     const pills: { key: keyof GlobalFilters | "_global"; label: string; value: string }[] = [];
@@ -434,37 +427,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
 
-              {/* Global Search (Enter or Search btn only) */}
-              <form onSubmit={submitSearch} className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px] focus-within:border-[var(--accent)]">
-                <Search className="h-3.5 w-3.5 text-[var(--ink-muted)] mr-1.5 shrink-0" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={draftSearch}
-                  onChange={(e) => setDraftSearch(e.target.value)}
-                  placeholder="Search hub / AL / Cat3 ( / )"
-                  className="w-[155px] sm:w-[190px] bg-transparent text-[11.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-faint)] focus:outline-none"
-                />
-                {draftSearch && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraftSearch("");
-                      setGlobalQuery("");
-                    }}
-                    className="text-[var(--ink-muted)] hover:text-[var(--ink-primary)] px-1 cursor-pointer"
-                    title="Clear search"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  className="ml-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--accent)] hover:opacity-90 cursor-pointer"
-                >
-                  Go
-                </button>
-              </form>
+              {/* Global Omni-Search (DC / Dexter / Region / CL / AL / Agent) */}
+              <GlobalOmniSearch
+                draftSearch={draftSearch}
+                setDraftSearch={setDraftSearch}
+                inputRef={searchInputRef}
+              />
 
               {/* Filters Toggle */}
               <button
@@ -566,26 +534,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   { key: "al" as const, label: "AL", opts: cascadingOptions.als },
                   { key: "source_dc" as const, label: "Source DC", opts: cascadingOptions.source_dcs },
                   { key: "dexter" as const, label: "Dexter Hub", opts: cascadingOptions.dexters },
-                  { key: "leg" as const, label: "Leg", opts: ["FORWARD", "REVERSE"] },
-                  { key: "data_status" as const, label: "Data Status", opts: cascadingOptions.data_statuses },
-                  { key: "category_3" as const, label: "Category 3", opts: cascadingOptions.categories },
                 ].map((f) => (
-                  <label key={f.key} className="flex flex-col gap-1 text-[10.5px] font-semibold text-[var(--ink-muted)]">
-                    <span>{f.label}</span>
-                    <select
-                      value={filters[f.key]}
-                      onChange={(e) => setFilter(f.key, e.target.value)}
-                      className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11.5px] font-medium text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
-                    >
-                      <option value="">All ({f.opts.length})</option>
-                      {f.opts.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SearchableSelect
+                    key={f.key}
+                    label={f.label}
+                    value={filters[f.key]}
+                    options={f.opts}
+                    onChange={(val) => setFilter(f.key, val)}
+                  />
                 ))}
+                <label className="flex flex-col gap-1 text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                  <span>Leg</span>
+                  <select
+                    value={filters.leg}
+                    onChange={(e) => setFilter("leg", e.target.value)}
+                    className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11.5px] font-medium text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    <option value="">All (2)</option>
+                    <option value="FORWARD">FORWARD</option>
+                    <option value="REVERSE">REVERSE</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                  <span>Data Status</span>
+                  <select
+                    value={filters.data_status}
+                    onChange={(e) => setFilter("data_status", e.target.value)}
+                    className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11.5px] font-medium text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    <option value="">All ({cascadingOptions.data_statuses.length})</option>
+                    {cascadingOptions.data_statuses.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <SearchableSelect
+                  label="Category 3"
+                  value={filters.category_3}
+                  options={cascadingOptions.categories}
+                  onChange={(val) => setFilter("category_3", val)}
+                />
               </div>
               <div className="mt-2.5 flex items-center justify-end gap-2">
                 <button
@@ -667,8 +657,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
             </div>
           )}
-
-          {!pathname.startsWith("/diagnostics") && <MetricRail />}
 
           {children}
         </main>

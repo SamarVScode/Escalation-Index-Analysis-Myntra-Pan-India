@@ -32,13 +32,13 @@ export function MetricRail() {
 
   return (
     <section
-      aria-label="Key Escalation Metrics"
-      className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-xs"
+      aria-label="Pan-India Escalation KPIs"
+      className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-xs"
     >
-      {/* 1. Forward EI */}
+      {/* 1. Forward EI (strictly Fwd / OFD) */}
       <div className="border-r border-b xl:border-b-0 border-[var(--border-soft)] px-3.5 py-2.5 flex flex-col gap-1 min-w-0 hover:bg-[var(--bg-subtle)]/30 transition-colors">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[10.5px] font-semibold text-[var(--ink-muted)] truncate">Forward EI (/1k)</span>
+          <span className="text-[10.5px] font-semibold text-[var(--ink-muted)] truncate">Forward EI (/1k OFD)</span>
           <span
             className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-bold border ${
               fwdEI === null
@@ -67,10 +67,10 @@ export function MetricRail() {
         </div>
       </div>
 
-      {/* 2. Reverse EI */}
+      {/* 2. Reverse EI (strictly Rev / OFP) */}
       <div className="border-r-0 sm:border-r border-b xl:border-b-0 border-[var(--border-soft)] px-3.5 py-2.5 flex flex-col gap-1 min-w-0 hover:bg-[var(--bg-subtle)]/30 transition-colors">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[10.5px] font-semibold text-[var(--ink-muted)] truncate">Reverse EI (/1k)</span>
+          <span className="text-[10.5px] font-semibold text-[var(--ink-muted)] truncate">Reverse EI (/1k OFP)</span>
           <span
             className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-bold border ${
               revEI === null
@@ -110,22 +110,7 @@ export function MetricRail() {
         </div>
       </div>
 
-      {/* 4. Self Volume */}
-      <div className="border-r-0 sm:border-r border-b xl:border-b-0 border-[var(--border-soft)] px-3.5 py-2.5 flex flex-col gap-1 min-w-0 hover:bg-[var(--bg-subtle)]/30 transition-colors">
-        <span className="text-[10.5px] font-semibold text-[var(--ink-muted)] truncate">Self Volume (OFD + OFP)</span>
-        <div className="font-mono-num text-[21px] font-bold leading-tight tracking-tight text-[var(--ink-primary)]">
-          {summaryLoading ? (
-            <div className="h-6 w-24 animate-pulse rounded bg-[var(--bg-subtle)]" />
-          ) : (
-            fmtInt((Number(s?.total_ofd) || 0) + (Number(s?.total_ofp) || 0))
-          )}
-        </div>
-        <div className="truncate text-[10.5px] text-[var(--ink-muted)] mt-auto">
-          {s ? `OFD: ${fmtInt(s.total_ofd)} · OFP: ${fmtInt(s.total_ofp)}` : "Denominator"}
-        </div>
-      </div>
-
-      {/* 5. Breaching Hubs */}
+      {/* 4. Breaching Hubs */}
       <div className="border-r border-[var(--border-soft)] px-3.5 py-2.5 flex flex-col gap-1 min-w-0 hover:bg-[var(--bg-subtle)]/30 transition-colors">
         <span className="text-[10.5px] font-semibold text-[var(--ink-muted)] truncate">Breaching Hubs / Network</span>
         <div className="font-mono-num text-[21px] font-bold leading-tight tracking-tight text-[var(--ink-primary)]">
@@ -147,7 +132,7 @@ export function MetricRail() {
         </div>
       </div>
 
-      {/* 6. Top Category 3 */}
+      {/* 5. Top Category 3 */}
       <div className="px-3.5 py-2.5 flex flex-col gap-1 min-w-0 hover:bg-[var(--bg-subtle)]/30 transition-colors">
         <span className="text-[10.5px] font-semibold text-[var(--ink-muted)] truncate">Top Category 3 Driver</span>
         <div

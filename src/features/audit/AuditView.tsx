@@ -415,7 +415,10 @@ export function AuditView({
                   },
                   { accessorKey: "source_dc", header: "Source DC" },
                   { accessorKey: "al", header: "AL" },
-                  { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
+                  { accessorKey: "ofd", header: () => <span className="block text-right">OFD (Fwd)</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
+                  { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
+                  { accessorKey: "ofp", header: () => <span className="block text-right">OFP (Rev)</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
+                  { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
                   { accessorKey: "total_tasks", header: () => <span className="block text-right">Tasks</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
                   { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue())} /> },
                 ]}
