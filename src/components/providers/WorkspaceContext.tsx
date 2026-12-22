@@ -357,6 +357,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
         else if (pathname.startsWith("/source-dc")) inferredView = "source_dc";
         else if (pathname.startsWith("/hubs")) inferredView = "hubs";
         else if (pathname.startsWith("/weekly")) inferredView = "weekly";
+        else if (pathname.startsWith("/agents")) inferredView = "agents";
         else if (pathname.startsWith("/cat3")) inferredView = "cat3";
         else if (pathname.startsWith("/audit")) {
           inferredView = searchParams.get("tab") === "hygiene" ? "hubs" : "audit";

@@ -23,6 +23,7 @@ import {
   Search,
   Sun,
   Tags,
+  UserCheck,
   Users,
   Warehouse,
   X,
@@ -51,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/al", label: "CL / AL Hub View", subtitle: "Cluster & Area Lead Source DC + Dexter Hub View", icon: Users },
   { href: "/source-dc", label: "Source DC → Dexters", subtitle: "Source DC leaderboard, child Dexters & ledger", icon: Building2 },
   { href: "/hubs", label: "Dexter Hubs", subtitle: "Outliers, data-status audit & master hub list", icon: Warehouse },
+  { href: "/agents", label: "Agents", subtitle: "Pan-India → Region → CL → AL → DC → Dexter + Cat3", icon: UserCheck },
   { href: "/cat3", label: "Category 3", subtitle: "Pareto mix, Safety filter & cross-pivot heatmap", icon: Tags },
   { href: "/audit", label: "Tickets & Backlog", subtitle: "Ticket explorer, CTS backlog MRP & DC mapping", icon: FileSearch },
 ];

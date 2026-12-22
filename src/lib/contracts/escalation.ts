@@ -364,6 +364,108 @@ export const BacklogResponseSchema = z.object({
   by_category_3_backlog: z.array(z.object({ category_3: z.string(), leg: z.string().optional(), total: z.number(), open_count: z.number(), closed_count: z.number().optional(), mrp_sum: z.number(), open_pct: z.number() })).default([]),
 });
 
+// ── Agents (60d Rollup) ────────────────────────────────────────────────────
+export const AgentPeriodStatSchema = z.object({
+  forward_task: z.number().default(0),
+  reverse_task: z.number().default(0),
+  total_task: z.number().default(0),
+});
+
+export const AgentPeriodMetaSchema = z.object({
+  period_key: z.string(),
+  period_label: z.string(),
+  short_label: z.string(),
+  start_date: z.string(),
+  end_date: z.string(),
+  days_count: z.number().default(1),
+  forward_task: z.number().default(0),
+  reverse_task: z.number().default(0),
+  total_task: z.number().default(0),
+  agent_count: z.number().default(0),
+});
+
+export const AgentHierarchyNodeSchema = z.object({
+  name: z.string().optional(),
+  region: z.string().optional(),
+  regions: z.array(z.string()).optional().default([]),
+  cl: z.string().optional(),
+  al: z.string().optional(),
+  source_dc: z.string().optional(),
+  dexter: z.string().optional(),
+  city: z.string().optional(),
+  cl_count: z.number().optional().default(0),
+  al_count: z.number().optional().default(0),
+  source_dc_count: z.number().optional().default(0),
+  dexter_count: z.number().optional().default(0),
+  agent_count: z.number().default(0),
+  forward_task: z.number().default(0),
+  reverse_task: z.number().default(0),
+  total_task: z.number().default(0),
+  avg_per_agent: z.number().default(0),
+  top_category_3: z.string().nullable().optional(),
+  top_category_count: z.number().optional().default(0),
+  cat3_counts: z.record(z.number()).optional().default({}),
+  periods: z.record(AgentPeriodStatSchema).optional().default({}),
+});
+
+export const AgentCat3SummarySchema = z.object({
+  category_3: z.string(),
+  leg: z.string().default("FORWARD"),
+  task_count: z.number().default(0),
+  share_pct: z.number().default(0),
+  agent_count: z.number().optional().default(0),
+  dexter_count: z.number().optional().default(0),
+  source_dc_count: z.number().optional().default(0),
+});
+
+export const AgentEntityRowSchema = z.object({
+  casper_fhr_id: z.string(),
+  agent_name: z.string(),
+  region: z.string().default("Unassigned"),
+  cl: z.string().default("Unassigned"),
+  al: z.string().default("Unassigned"),
+  source_dc: z.string().default("Unassigned"),
+  dc: z.string().default("Unassigned"),
+  active_days: z.number().default(1),
+  forward_task: z.number().default(0),
+  reverse_task: z.number().default(0),
+  total_task: z.number().default(0),
+  top_category_3: z.string().nullable().optional(),
+  top_category_count: z.number().optional().default(0),
+  cat3_counts: z.record(z.number()).optional().default({}),
+  periods: z.record(AgentPeriodStatSchema).optional().default({}),
+});
+
+export const AgentAnalyticsResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  granularity: z.enum(["daily", "weekly"]).default("daily"),
+  summary: z.object({
+    total_agents: z.number().default(0),
+    total_unique_agents: z.number().optional().default(0),
+    total_forward_task: z.number().default(0),
+    total_reverse_task: z.number().default(0),
+    total_tasks: z.number().default(0),
+    avg_tasks_per_agent: z.number().default(0),
+    unique_regions: z.number().optional().default(0),
+    unique_cls: z.number().optional().default(0),
+    unique_als: z.number().optional().default(0),
+    unique_source_dcs: z.number().optional().default(0),
+    unique_dexters: z.number().optional().default(0),
+    dates_count: z.number().optional().default(0),
+    start_date: z.string().nullable().optional(),
+    end_date: z.string().nullable().optional(),
+  }),
+  periods: z.array(AgentPeriodMetaSchema).default([]),
+  pan_india: AgentHierarchyNodeSchema.nullable().optional(),
+  by_region: z.array(AgentHierarchyNodeSchema).default([]),
+  by_cl: z.array(AgentHierarchyNodeSchema).default([]),
+  by_al: z.array(AgentHierarchyNodeSchema).default([]),
+  by_source_dc: z.array(AgentHierarchyNodeSchema).default([]),
+  by_dexter: z.array(AgentHierarchyNodeSchema).default([]),
+  by_category_3: z.array(AgentCat3SummarySchema).default([]),
+  agents: z.array(AgentEntityRowSchema).default([]),
+});
+
 // ── DC Mapping ─────────────────────────────────────────────────────────────
 export const MappingResponseSchema = z.object({
   success: z.boolean().optional().default(true),
@@ -397,3 +499,8 @@ export type RawSearchResponse = z.infer<typeof RawSearchResponseSchema>;
 export type HubDetailResponse = z.infer<typeof HubDetailResponseSchema>;
 export type BacklogResponse = z.infer<typeof BacklogResponseSchema>;
 export type MappingResponse = z.infer<typeof MappingResponseSchema>;
+export type AgentPeriodMeta = z.infer<typeof AgentPeriodMetaSchema>;
+export type AgentHierarchyNode = z.infer<typeof AgentHierarchyNodeSchema>;
+export type AgentCat3Summary = z.infer<typeof AgentCat3SummarySchema>;
+export type AgentEntityRow = z.infer<typeof AgentEntityRowSchema>;
+export type AgentAnalyticsResponse = z.infer<typeof AgentAnalyticsResponseSchema>;

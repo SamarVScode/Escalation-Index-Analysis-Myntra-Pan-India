@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
+  AgentAnalyticsResponseSchema,
   BacklogResponseSchema,
   DatesResponseSchema,
   EscalationSummarySchema,
@@ -148,5 +149,15 @@ export function useDcMappingAudit(enabled = false) {
     queryFn: ({ signal }) => fetchEscJson("l4d/mapping", MappingResponseSchema, undefined, signal),
     enabled,
     staleTime: 10 * 60_000,
+  });
+}
+
+export function useAgentAnalytics(params: QueryParams, enabled = true) {
+  return useQuery({
+    queryKey: ["esc", "agent-analytics", params],
+    queryFn: ({ signal }) =>
+      fetchEscJson("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
+    enabled: Boolean(enabled && params.start_date && params.end_date),
+    staleTime: 5 * 60_000,
   });
 }
