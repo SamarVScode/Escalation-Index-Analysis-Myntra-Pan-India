@@ -17,22 +17,38 @@ import {
 } from "@/lib/contracts/escalation";
 import { fetchEscJson, type QueryParams } from "./client";
 
+export interface HealthStatusPayload {
+  ok: boolean;
+  sleeping?: boolean;
+  status: number;
+  upstreamUrl: string;
+  apiKeyConfigured: boolean;
+  latencyMs: number;
+  error?: string;
+}
+
 export function useHealthStatus() {
-  return useQuery({
+  return useQuery<HealthStatusPayload>({
     queryKey: ["esc", "health"],
     queryFn: async () => {
-      const res = await fetch("/api/health", { cache: "no-store" });
-      return res.json() as Promise<{
-        ok: boolean;
-        status: number;
-        upstreamUrl: string;
-        apiKeyConfigured: boolean;
-        latencyMs: number;
-        error?: string;
-      }>;
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        return (await res.json()) as HealthStatusPayload;
+      } catch (err) {
+        return {
+          ok: false,
+          sleeping: true,
+          status: 0,
+          upstreamUrl: "",
+          apiKeyConfigured: false,
+          latencyMs: 0,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
     },
-    staleTime: 60_000,
-    retry: 1,
+    staleTime: 10_000,
+    refetchInterval: (query) => (query.state.data?.ok ? 60_000 : 3_000),
+    retry: false,
   });
 }
 

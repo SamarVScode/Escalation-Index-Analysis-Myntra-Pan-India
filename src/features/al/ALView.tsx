@@ -19,7 +19,7 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, EiBadge, LoadingOverlay, TaskMagCell } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
-export function ALView({ initialAL = "" }: { initialAL?: string }) {
+export function ALView({ initialAL = "", lockedScope }: { initialAL?: string; lockedScope?: "al" | "cl" }) {
   const searchParams = useSearchParams();
   const {
     filteredModel,
@@ -40,9 +40,10 @@ export function ALView({ initialAL = "" }: { initialAL?: string }) {
   const als = useMemo(() => filteredModel?.by_al || [], [filteredModel?.by_al]);
   const cls = useMemo(() => filteredModel?.by_cl || [], [filteredModel?.by_cl]);
 
-  const [scopeMode, setScopeMode] = useState<"al" | "cl">(paramScope || "al");
+  const [scopeMode, setScopeMode] = useState<"al" | "cl">(lockedScope || paramScope || "al");
+  const effectiveScope = lockedScope || scopeMode;
   const [selectedEntity, setSelectedEntity] = useState<string>(
-    paramScope === "cl" ? paramCl : initialAL || paramAl
+    effectiveScope === "cl" ? (initialAL || paramCl) : (initialAL || paramAl)
   );
   const [draftRailSearch, setDraftRailSearch] = useState("");
   const [railSearch, setRailSearch] = useState("");
@@ -298,24 +299,30 @@ export function ALView({ initialAL = "" }: { initialAL?: string }) {
       {/* Left Rail: CL or AL Roster */}
       <ErrorBoundary name="CL / AL Roster Rail">
         <div className="lg:col-span-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2.5 lg:sticky lg:top-16">
-          {/* Scope Mode Switcher: AL | CL */}
-          <div className="grid grid-cols-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-bold">
-            {(["al", "cl"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setScopeMode(m);
-                  setSelectedEntity("");
-                }}
-                className={`rounded py-1 uppercase cursor-pointer ${
-                  scopeMode === m ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
-                }`}
-              >
-                {m === "al" ? `Area Leads (${als.length})` : `Cluster Leads (${cls.length})`}
-              </button>
-            ))}
-          </div>
+          {/* Scope Mode Switcher: AL | CL (hidden when dedicated /cl or /al route locks scope) */}
+          {!lockedScope ? (
+            <div className="grid grid-cols-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-bold">
+              {(["al", "cl"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    setScopeMode(m);
+                    setSelectedEntity("");
+                  }}
+                  className={`rounded py-1 uppercase cursor-pointer ${
+                    scopeMode === m ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {m === "al" ? `Area Leads (${als.length})` : `Cluster Leads (${cls.length})`}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--accent)]">
+              {lockedScope === "cl" ? `Cluster Leads (${cls.length})` : `Area Leads (${als.length})`}
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-[var(--ink-muted)]">

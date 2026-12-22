@@ -407,13 +407,20 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       if (!startDate || !endDate) return;
       let inferredView = overrideView || "overview";
       if (!overrideView) {
-        if (pathname.startsWith("/hierarchy")) inferredView = "hierarchy";
-        else if (pathname.startsWith("/al")) inferredView = "al";
+        if (pathname.startsWith("/hierarchy") || pathname.startsWith("/regions")) inferredView = "hierarchy";
+        else if (pathname.startsWith("/al") || pathname.startsWith("/cl")) inferredView = "al";
         else if (pathname.startsWith("/source-dc")) inferredView = "source_dc";
-        else if (pathname.startsWith("/hubs")) inferredView = "hubs";
+        else if (pathname.startsWith("/hubs/") && pathname !== "/hubs") {
+          inferredView = "hub_detail";
+          extra = { dexter: decodeURIComponent(pathname.slice("/hubs/".length)), ...extra };
+        } else if (pathname.startsWith("/hubs") || pathname.startsWith("/hygiene")) inferredView = "hubs";
         else if (pathname.startsWith("/weekly")) inferredView = "weekly";
-        else if (pathname.startsWith("/agents")) inferredView = "agents";
+        else if (pathname.startsWith("/agents/profile/")) {
+          inferredView = "agents";
+          extra = { casper_fhr_id: decodeURIComponent(pathname.slice("/agents/profile/".length)), ...extra };
+        } else if (pathname.startsWith("/agents")) inferredView = "agents";
         else if (pathname.startsWith("/cat3")) inferredView = "cat3";
+        else if (pathname.startsWith("/tickets") || pathname.startsWith("/backlog")) inferredView = "audit";
         else if (pathname.startsWith("/audit")) {
           inferredView = searchParams.get("tab") === "hygiene" ? "hubs" : "audit";
         }

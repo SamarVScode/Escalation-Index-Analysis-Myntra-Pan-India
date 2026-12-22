@@ -12,10 +12,16 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { CopyButton, DataStatusBadge, LegBadge, LoadingOverlay } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
-export function AuditView() {
+export function AuditView({
+  initialTab = "tickets",
+  lockTab = false,
+}: {
+  initialTab?: "tickets" | "backlog" | "hygiene";
+  lockTab?: boolean;
+}) {
   const { startDate, endDate, filters, filteredModel, openHubDrawer, openAgentDrawer } = useWorkspace();
 
-  const [tab, setTab] = useState<"tickets" | "backlog" | "hygiene">("tickets");
+  const [tab, setTab] = useState<"tickets" | "backlog" | "hygiene">(initialTab);
   const [draftSearch, setDraftSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [ticketStatus, setTicketStatus] = useState("");
@@ -154,28 +160,30 @@ export function AuditView() {
 
   return (
     <div className="space-y-4">
-      {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5">
-        <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[12px] font-semibold">
-          {[
-            { id: "tickets", label: "Ticket Explorer (Raw Audit)" },
-            { id: "backlog", label: "Backlog & CTS Risk" },
-            { id: "hygiene", label: `Data Hygiene & DC Mapping (${fmtInt(nonOkHubs.length)})` },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id as typeof tab)}
-              className={`rounded px-3 py-1 cursor-pointer ${
-                tab === t.id ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+      {/* Sub-navigation Tabs (hidden on dedicated /tickets, /backlog, /hygiene routes) */}
+      {!lockTab && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5">
+          <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[12px] font-semibold">
+            {[
+              { id: "tickets", label: "Ticket Explorer (Raw Audit)" },
+              { id: "backlog", label: "Backlog & CTS Risk" },
+              { id: "hygiene", label: `Data Hygiene & DC Mapping (${fmtInt(nonOkHubs.length)})` },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id as typeof tab)}
+                className={`rounded px-3 py-1 cursor-pointer ${
+                  tab === t.id ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-[var(--ink-muted)]">DELAYED_DELIVERY excluded globally</span>
         </div>
-        <span className="text-[11px] text-[var(--ink-muted)]">DELAYED_DELIVERY excluded globally</span>
-      </div>
+      )}
 
       {/* TAB 1: Ticket Explorer */}
       {tab === "tickets" && (

@@ -11,13 +11,14 @@ export async function GET() {
     const res = await fetch(`${UPSTREAM}/health`, {
       headers: API_KEY ? { "X-API-KEY": API_KEY } : {},
       cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(20_000),
     });
     const ms = Date.now() - t0;
     const data = await res.json().catch(() => ({}));
     return NextResponse.json(
       {
         ok: res.ok,
+        sleeping: !res.ok && (res.status === 502 || res.status === 503 || res.status === 504),
         status: res.status,
         upstreamUrl: UPSTREAM,
         apiKeyConfigured: Boolean(API_KEY),
@@ -30,6 +31,7 @@ export async function GET() {
     return NextResponse.json(
       {
         ok: false,
+        sleeping: true,
         status: 502,
         upstreamUrl: UPSTREAM,
         apiKeyConfigured: Boolean(API_KEY),

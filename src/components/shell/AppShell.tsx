@@ -11,16 +11,19 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   FileSearch,
   FileSpreadsheet,
   Filter,
   GitBranch,
+  Globe2,
   LayoutDashboard,
   Menu,
   Moon,
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldCheck,
   Sun,
   Tags,
   UserCheck,
@@ -34,6 +37,7 @@ import { useHealthStatus } from "@/lib/api/hooks";
 import type { GlobalFilters } from "@/lib/aggregation/filterEngine";
 import type { DatePresetKey } from "@/lib/aggregation/math";
 import { MetricRail } from "./MetricRail";
+import { ServerWarmupOverlay } from "./ServerWarmupOverlay";
 import { HubDrawer } from "@/components/overlays/HubDrawer";
 import { AgentDrawer } from "@/components/overlays/AgentDrawer";
 import { PivotModal } from "@/components/overlays/PivotModal";
@@ -44,19 +48,51 @@ interface NavItem {
   label: string;
   subtitle: string;
   icon: React.ComponentType<{ className?: string }>;
+  exact?: boolean;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { href: "/overview", label: "Overview & Trends", subtitle: "KPIs, Daily/Weekly/Monthly EI & Watchlist", icon: LayoutDashboard },
-  { href: "/hierarchy", label: "Region · CL · AL", subtitle: "Regional benchmark, CL/AL ranking & tree", icon: GitBranch },
-  { href: "/weekly", label: "Weekly Matrix", subtitle: "Sun–Sat cohort EI grid & WoW breach tracking", icon: CalendarRange },
-  { href: "/al", label: "CL / AL Hub View", subtitle: "Cluster & Area Lead Source DC + Dexter Hub View", icon: Users },
-  { href: "/source-dc", label: "Source DC → Dexters", subtitle: "Source DC leaderboard, child Dexters & ledger", icon: Building2 },
-  { href: "/hubs", label: "Dexter Hubs", subtitle: "Outliers, data-status audit & master hub list", icon: Warehouse },
-  { href: "/agents", label: "Agents", subtitle: "Pan-India → Region → CL → AL → DC → Dexter + Cat3", icon: UserCheck },
-  { href: "/cat3", label: "Category 3", subtitle: "Pareto mix, Safety filter & cross-pivot heatmap", icon: Tags },
-  { href: "/audit", label: "Tickets & Backlog", subtitle: "Ticket explorer, CTS backlog MRP & DC mapping", icon: FileSearch },
+interface NavSection {
+  title: string;
+  items: NavItem[];
+}
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    title: "Escalation Index",
+    items: [
+      { href: "/overview", label: "Overview & Trends", subtitle: "KPIs, Daily/Weekly/Monthly EI & Watchlist", icon: LayoutDashboard },
+      { href: "/regions", label: "Region View", subtitle: "Regional EI benchmark, daily trend & child CLs", icon: Globe2 },
+      { href: "/cl", label: "CL View", subtitle: "Cluster Lead Source DC + Dexter Hub View", icon: Users },
+      { href: "/al", label: "AL View", subtitle: "Area Lead Source DC + Dexter Hub View", icon: Users },
+      { href: "/source-dc", label: "Source DC View", subtitle: "Source DC leaderboard, child Dexters & ledger", icon: Building2 },
+      { href: "/hubs", label: "Dexter Hubs", subtitle: "Outliers, master hub list & Hub Profile pages", icon: Warehouse },
+      { href: "/weekly", label: "Weekly Matrix", subtitle: "Sun–Sat cohort EI grid & WoW breach tracking", icon: CalendarRange },
+      { href: "/cat3", label: "Category 3", subtitle: "Pareto mix, Safety filter & cross-pivot heatmap", icon: Tags },
+      { href: "/hierarchy", label: "Full Tree", subtitle: "Combined 5-level hierarchy comparison", icon: GitBranch },
+    ],
+  },
+  {
+    title: "Agents (60d Rollup)",
+    items: [
+      { href: "/agents", label: "All Agents", subtitle: "Pan-India matched agent leaderboard & profiles", icon: UserCheck, exact: true },
+      { href: "/agents/region", label: "Agent · Region", subtitle: "Region-wise agent task breakdown", icon: Globe2 },
+      { href: "/agents/cl", label: "Agent · CL", subtitle: "CL-wise agent task breakdown", icon: Users },
+      { href: "/agents/al", label: "Agent · AL", subtitle: "AL-wise agent task breakdown", icon: Users },
+      { href: "/agents/source-dc", label: "Agent · Source DC", subtitle: "Source DC-wise agent task breakdown", icon: Building2 },
+      { href: "/agents/dexter", label: "Agent · Dexter", subtitle: "Dexter-wise agent task breakdown", icon: Warehouse },
+    ],
+  },
+  {
+    title: "Tickets & Audit",
+    items: [
+      { href: "/tickets", label: "Ticket Search", subtitle: "Raw tracking ID search, agent & leg audit", icon: FileSearch },
+      { href: "/backlog", label: "CTS Backlog", subtitle: "Open tickets, aging cohorts & MRP risk", icon: Clock },
+      { href: "/hygiene", label: "Data Hygiene", subtitle: "OFD/OFP anomalies & DC mapping audit", icon: ShieldCheck },
+    ],
+  },
 ];
+
+const ALL_NAV_ITEMS: NavItem[] = NAV_SECTIONS.flatMap((s) => s.items);
 
 const PRESETS: { id: DatePresetKey; label: string }[] = [
   { id: "1D", label: "1D" },
@@ -143,7 +179,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         subtitle: "Upstream health, API latency traces, Zod contracts & mathematical invariants",
       };
     }
-    return NAV_ITEMS.find((n) => pathname.startsWith(n.href)) || NAV_ITEMS[0];
+    if (pathname.startsWith("/agents/profile/")) {
+      return {
+        label: "Agent Profile",
+        subtitle: "Forward & Reverse EI, Category 3 breakdown & tracking numbers",
+      };
+    }
+    if (pathname.startsWith("/hubs/") && pathname !== "/hubs") {
+      return {
+        label: "Dexter Hub Profile",
+        subtitle: "Hub EI scorecard, Category 3 split, trend & tracking tickets",
+      };
+    }
+    if (pathname.startsWith("/audit")) {
+      return {
+        label: "Tickets & Backlog Audit",
+        subtitle: "Ticket explorer, CTS backlog MRP & DC mapping",
+      };
+    }
+    const exactMatch = ALL_NAV_ITEMS.find((n) => pathname === n.href);
+    if (exactMatch) return exactMatch;
+    return (
+      ALL_NAV_ITEMS.filter((n) => !n.exact && pathname.startsWith(`${n.href}/`)).sort(
+        (a, b) => b.href.length - a.href.length
+      )[0] || ALL_NAV_ITEMS[0]
+    );
   }, [pathname]);
 
   const coverageInfo = useMemo(() => {
@@ -207,27 +267,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Navigation Links */}
-      <nav className="flex-1 overflow-y-auto p-2 space-y-0.5" aria-label="Main Navigation">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
-            <Link
-              key={item.href}
-              href={buildNavHref(item.href)}
-              onClick={() => setMobileMenuOpen(false)}
-              title={sidebarCollapsed ? item.label : undefined}
-              className={`group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[12.5px] font-semibold transition-colors ${
-                active
-                  ? "bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]"
-                  : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] border border-transparent"
-              }`}
-            >
-              <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[var(--accent)]" : "text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)]"}`} />
-              {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto p-2 space-y-3" aria-label="Main Navigation">
+        {NAV_SECTIONS.map((sec) => (
+          <div key={sec.title} className="space-y-0.5">
+            {!sidebarCollapsed && (
+              <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-[var(--ink-faint)]">
+                {sec.title}
+              </div>
+            )}
+            {sec.items.map((item) => {
+              const Icon = item.icon;
+              const active = item.exact
+                ? pathname === item.href || pathname.startsWith("/agents/profile/")
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={buildNavHref(item.href)}
+                  onClick={() => setMobileMenuOpen(false)}
+                  title={sidebarCollapsed ? item.label : item.subtitle}
+                  className={`group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                    active
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] border border-transparent"
+                  }`}
+                >
+                  <Icon
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      active ? "text-[var(--accent)]" : "text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)]"
+                    }`}
+                  />
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
 
         <div className="my-2 border-t border-[var(--border-soft)]" />
 
@@ -235,13 +310,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           href={buildNavHref("/diagnostics")}
           onClick={() => setMobileMenuOpen(false)}
           title={sidebarCollapsed ? "Diagnostics" : undefined}
-          className={`group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[12px] font-semibold transition-colors ${
+          className={`group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
             pathname.startsWith("/diagnostics")
               ? "bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]"
               : "text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] border border-transparent"
           }`}
         >
-          <Activity className="h-4 w-4 shrink-0" />
+          <Activity className="h-3.5 w-3.5 shrink-0" />
           {!sidebarCollapsed && <span className="truncate">Diagnostics &amp; Logs</span>}
         </Link>
       </nav>
@@ -600,6 +675,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Global Overlays */}
+      <ServerWarmupOverlay
+        healthData={health.data}
+        isLoading={health.isLoading}
+        onRetry={() => {
+          void health.refetch();
+        }}
+      />
       <HubDrawer />
       <AgentDrawer />
       <PivotModal />

@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ChevronRight, FileSpreadsheet, Layers, Search, UserCheck, Users, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -11,19 +13,20 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { LoadingOverlay, TaskMagCell } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
-type HierLevel = "pan_india" | "region" | "cl" | "al" | "source_dc" | "dexter" | "agents";
+export type AgentHierLevel = "pan_india" | "region" | "cl" | "al" | "source_dc" | "dexter" | "agents";
 
-const HIER_TABS: { id: HierLevel; label: string }[] = [
-  { id: "pan_india", label: "Pan India" },
-  { id: "region", label: "Region" },
-  { id: "cl", label: "CL" },
-  { id: "al", label: "AL" },
-  { id: "source_dc", label: "Source DC" },
-  { id: "dexter", label: "Dexter" },
-  { id: "agents", label: "All Agents" },
+const HIER_ROUTES: { id: AgentHierLevel; label: string; href: string }[] = [
+  { id: "agents", label: "All Agents", href: "/agents" },
+  { id: "region", label: "Region", href: "/agents/region" },
+  { id: "cl", label: "CL", href: "/agents/cl" },
+  { id: "al", label: "AL", href: "/agents/al" },
+  { id: "source_dc", label: "Source DC", href: "/agents/source-dc" },
+  { id: "dexter", label: "Dexter", href: "/agents/dexter" },
 ];
 
-export function AgentsView() {
+export function AgentsView({ initialLevel = "agents" }: { initialLevel?: AgentHierLevel }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const {
     startDate,
     endDate,
@@ -38,7 +41,7 @@ export function AgentsView() {
   } = useWorkspace();
 
   const [granularity, setGranularity] = useState<"daily" | "weekly">("daily");
-  const [level, setLevel] = useState<HierLevel>("region");
+  const level = initialLevel;
   const [draftQuery, setDraftQuery] = useState("");
   const [localQuery, setLocalQuery] = useState("");
 
@@ -82,29 +85,64 @@ export function AgentsView() {
     [agents]
   );
 
+  const buildScopedHref = (basePath: string, overrides?: Record<string, string | null>) => {
+    const sp = new URLSearchParams(searchParams.toString());
+    if (overrides) {
+      Object.entries(overrides).forEach(([k, v]) => {
+        if (v) sp.set(k, v);
+        else sp.delete(k);
+      });
+    }
+    const qs = sp.toString();
+    return qs ? `${basePath}?${qs}` : basePath;
+  };
+
   const handleDrillNode = (node: AgentHierarchyNode) => {
-    if (level === "pan_india") {
-      setLevel("region");
-    } else if (level === "region" && node.region) {
-      setFilter("region", node.region);
-      setLevel("cl");
+    if (level === "region" && node.region) {
+      router.push(
+        buildScopedHref("/agents/cl", {
+          region: node.region,
+          cl: null,
+          al: null,
+          source_dc: null,
+          dexter: null,
+        })
+      );
     } else if (level === "cl" && node.cl) {
-      setFilter("cl", node.cl);
-      setLevel("al");
+      router.push(
+        buildScopedHref("/agents/al", {
+          cl: node.cl,
+          al: null,
+          source_dc: null,
+          dexter: null,
+        })
+      );
     } else if (level === "al" && node.al) {
-      setFilter("al", node.al);
-      setLevel("source_dc");
+      router.push(
+        buildScopedHref("/agents/source-dc", {
+          al: node.al,
+          source_dc: null,
+          dexter: null,
+        })
+      );
     } else if (level === "source_dc" && node.source_dc) {
-      setFilter("source_dc", node.source_dc);
-      setLevel("dexter");
+      router.push(
+        buildScopedHref("/agents/dexter", {
+          source_dc: node.source_dc,
+          dexter: null,
+        })
+      );
     } else if (level === "dexter" && node.dexter) {
-      setFilter("dexter", node.dexter);
-      setLevel("agents");
+      router.push(
+        buildScopedHref("/agents", {
+          dexter: node.dexter,
+        })
+      );
     }
   };
 
   const hierColumns = useMemo<ColumnDef<AgentHierarchyNode, unknown>[]>(() => {
-    const labelMap: Record<HierLevel, string> = {
+    const labelMap: Record<AgentHierLevel, string> = {
       pan_india: "Scope",
       region: "Region",
       cl: "Cluster Lead (CL)",
@@ -133,7 +171,7 @@ export function AgentsView() {
                   handleDrillNode(row.original);
                 }}
                 className="font-bold text-[var(--accent)] hover:underline cursor-pointer text-left"
-                title={level === "dexter" ? "Filter Dexter & view Agents" : "Click to drill down"}
+                title={level === "dexter" ? "Filter Dexter & view Agents" : "Click to navigate to next level"}
               >
                 {name}
               </button>
@@ -232,7 +270,7 @@ export function AgentsView() {
 
     return cols;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level, periods, maxHierTasks]);
+  }, [level, periods, maxHierTasks, searchParams]);
 
   const agentColumns = useMemo<ColumnDef<AgentEntityRow, unknown>[]>(() => {
     const openAgent = (a: AgentEntityRow) =>
@@ -254,7 +292,7 @@ export function AgentsView() {
               openAgent(row.original);
             }}
             className="text-left group cursor-pointer"
-            title="Open Agent Profile (Category 3, Daily/Weekly, EI & Tracking Numbers)"
+            title="Open Agent Profile (EI, Category 3 breakdown & Tracking Numbers)"
           >
             <div className="font-bold text-[var(--accent)] group-hover:underline">
               {row.original.agent_name}
@@ -353,27 +391,26 @@ export function AgentsView() {
 
   return (
     <div className="space-y-4">
-      {/* Control Toolbar + Hierarchy Breadcrumb */}
+      {/* Control Toolbar + Route Switcher */}
       <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--ink-faint)] mr-1">
-              <Layers className="h-3.5 w-3.5" /> Hierarchy
+              <Layers className="h-3.5 w-3.5" /> View
             </span>
             <div className="inline-flex flex-wrap rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5">
-              {HIER_TABS.map((t) => (
-                <button
+              {HIER_ROUTES.map((t) => (
+                <Link
                   key={t.id}
-                  type="button"
-                  onClick={() => setLevel(t.id)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                  href={buildScopedHref(t.href)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                     level === t.id
                       ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs"
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   {t.label}
-                </button>
+                </Link>
               ))}
             </div>
           </div>
@@ -456,7 +493,13 @@ export function AgentsView() {
               clearFilter("al");
               clearFilter("source_dc");
               clearFilter("dexter");
-              setLevel("region");
+              router.push(buildScopedHref("/agents/region", {
+                region: null,
+                cl: null,
+                al: null,
+                source_dc: null,
+                dexter: null,
+              }));
             }}
             className={`font-semibold hover:text-[var(--accent)] cursor-pointer ${
               !filters.region && !filters.cl && !filters.al && !filters.source_dc && !filters.dexter
@@ -469,67 +512,57 @@ export function AgentsView() {
           {filters.region && (
             <>
               <ChevronRight className="h-3 w-3 opacity-50" />
-              <button
-                type="button"
-                onClick={() => {
-                  clearFilter("cl");
-                  clearFilter("al");
-                  clearFilter("source_dc");
-                  clearFilter("dexter");
-                  setLevel("cl");
-                }}
-                className="font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)] cursor-pointer"
+              <Link
+                href={buildScopedHref("/agents/cl", {
+                  cl: null,
+                  al: null,
+                  source_dc: null,
+                  dexter: null,
+                })}
+                className="font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)]"
               >
                 Region: {filters.region}
-              </button>
+              </Link>
             </>
           )}
           {filters.cl && (
             <>
               <ChevronRight className="h-3 w-3 opacity-50" />
-              <button
-                type="button"
-                onClick={() => {
-                  clearFilter("al");
-                  clearFilter("source_dc");
-                  clearFilter("dexter");
-                  setLevel("al");
-                }}
-                className="font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)] cursor-pointer"
+              <Link
+                href={buildScopedHref("/agents/al", {
+                  al: null,
+                  source_dc: null,
+                  dexter: null,
+                })}
+                className="font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)]"
               >
                 CL: {filters.cl}
-              </button>
+              </Link>
             </>
           )}
           {filters.al && (
             <>
               <ChevronRight className="h-3 w-3 opacity-50" />
-              <button
-                type="button"
-                onClick={() => {
-                  clearFilter("source_dc");
-                  clearFilter("dexter");
-                  setLevel("source_dc");
-                }}
-                className="font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)] cursor-pointer"
+              <Link
+                href={buildScopedHref("/agents/source-dc", {
+                  source_dc: null,
+                  dexter: null,
+                })}
+                className="font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)]"
               >
                 AL: {filters.al}
-              </button>
+              </Link>
             </>
           )}
           {filters.source_dc && (
             <>
               <ChevronRight className="h-3 w-3 opacity-50" />
-              <button
-                type="button"
-                onClick={() => {
-                  clearFilter("dexter");
-                  setLevel("dexter");
-                }}
-                className="font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)] cursor-pointer"
+              <Link
+                href={buildScopedHref("/agents/dexter", { dexter: null })}
+                className="font-semibold text-[var(--ink-primary)] hover:text-[var(--accent)]"
               >
                 Source DC: {filters.source_dc}
-              </button>
+              </Link>
             </>
           )}
           {filters.dexter && (
@@ -592,21 +625,21 @@ export function AgentsView() {
         </div>
       </div>
 
-      {/* Hierarchical Rollup Table (Pan India / Region / CL / AL / Source DC / Dexter) */}
+      {/* Hierarchical Rollup Table (Region / CL / AL / Source DC / Dexter pages) */}
       {level !== "agents" && (
         <div className="relative overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
           <LoadingOverlay active={isLoading || isFetching} message="Aggregating agent hierarchy..." />
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2.5">
             <div>
               <h3 className="text-[13.5px] font-bold text-[var(--ink-primary)]">
-                Agent Breakdown · {HIER_TABS.find((t) => t.id === level)?.label} ({granularity === "weekly" ? "Weekly" : "Daily"})
+                Agent Breakdown · {HIER_ROUTES.find((t) => t.id === level)?.label || "Pan India"} ({granularity === "weekly" ? "Weekly" : "Daily"})
               </h3>
               <p className="text-[11px] text-[var(--ink-muted)]">
-                Click any row name to drill down through Region → CL → AL → Source DC → Dexter → Agents
+                Click any row name to drill down to the next view
               </p>
             </div>
             <span className="font-mono-num text-[11px] text-[var(--ink-faint)]">
-              {fmtInt(activeHierRows.length)} {level === "pan_india" ? "scope" : "groups"}
+              {fmtInt(activeHierRows.length)} groups
             </span>
           </div>
           {error ? (
@@ -621,14 +654,14 @@ export function AgentsView() {
                 initialSorting={[{ id: "total_task", desc: true }]}
                 defaultPageSize={25}
                 stickyFirstCol
-                maxHeightClass="max-h-[380px]"
+                maxHeightClass="max-h-[400px]"
               />
             </ErrorBoundary>
           )}
         </div>
       )}
 
-      {/* Agent Leaderboard (Click any Agent to open full Agent Profile Drawer) */}
+      {/* Agent Leaderboard (Click any Agent to open full Agent Profile Drawer / Page) */}
       <div className="relative overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
         <LoadingOverlay active={isLoading || isFetching} message="Loading agents..." />
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2.5">
