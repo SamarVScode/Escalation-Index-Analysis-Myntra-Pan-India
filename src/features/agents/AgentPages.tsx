@@ -163,6 +163,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
     <div className="space-y-5">
       <PageHeader
         title={agent?.agent_name || agentName || agentId}
+        profileType="Agent Profile"
         subtitle={`Agent profile${agent?.dexter ? ` · ${agent.dexter}` : ""}${agent?.source_dc ? ` · ${agent.source_dc}` : ""}${agent?.al ? ` · AL ${agent.al}` : ""}${agent?.cl ? ` · CL ${agent.cl}` : ""}`}
         breadcrumbs={[
           { label: "Agents", href: "/agents" },

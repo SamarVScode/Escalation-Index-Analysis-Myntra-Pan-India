@@ -171,6 +171,7 @@ export function RegionProfileView({ region }: { region: string }) {
     <div className="space-y-5">
       <PageHeader
         title={region}
+        profileType="Region Profile"
         subtitle="Region profile — KPIs, trend, CLs and Dexter hubs"
         breadcrumbs={[{ label: "Regions", href: "/regions" }, { label: region }]}
       />
@@ -253,6 +254,7 @@ export function CLProfileView({ cl }: { cl: string }) {
     <div className="space-y-5">
       <PageHeader
         title={cl}
+        profileType="CL Profile"
         subtitle="CL profile — KPIs, trend, ALs and Dexter hubs"
         breadcrumbs={[{ label: "CL", href: "/cl" }, { label: cl }]}
       />
@@ -337,6 +339,7 @@ export function ALProfileView({ al }: { al: string }) {
     <div className="space-y-5">
       <PageHeader
         title={al}
+        profileType="AL Profile"
         subtitle="AL profile — KPIs, trend, Source DCs and Dexter hubs"
         breadcrumbs={[{ label: "AL", href: "/al" }, { label: al }]}
       />

@@ -169,23 +169,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith("/diagnostics")) {
       return { label: "Diagnostics", subtitle: "Upstream health, API traces and data contracts" };
     }
+    const pathEntity = (prefix: string) => {
+      const raw = pathname.slice(prefix.length).split("/")[0] || "";
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
+    };
     if (pathname.startsWith("/agents/")) {
-      return { label: "Agent Profile", subtitle: "Escalation KPIs, trend, category 3 and recent tickets" };
+      return { label: `Agent Profile · ${pathEntity("/agents/")}`, subtitle: "Escalation KPIs, trend, category 3 and recent tickets" };
     }
     if (pathname.startsWith("/dexters/") && pathname !== "/dexters") {
-      return { label: "Dexter Profile", subtitle: "Hub KPIs, trend, top agents and recent tickets" };
+      return { label: `Dexter Profile · ${pathEntity("/dexters/")}`, subtitle: "Hub KPIs, trend, top agents and recent tickets" };
     }
     if (pathname.startsWith("/source-dc/") && pathname !== "/source-dc") {
-      return { label: "Source DC Profile", subtitle: "Source DC KPIs, trend, top agents and recent tickets" };
+      return { label: `Source DC Profile · ${pathEntity("/source-dc/")}`, subtitle: "Source DC KPIs, trend, top agents and recent tickets" };
     }
     if (pathname.startsWith("/regions/") && pathname !== "/regions") {
-      return { label: "Region Profile", subtitle: "Region KPIs, trend, CLs and Dexter hubs" };
+      return { label: `Region Profile · ${pathEntity("/regions/")}`, subtitle: "Region KPIs, trend, CLs and Dexter hubs" };
     }
     if (pathname.startsWith("/cl/") && pathname !== "/cl") {
-      return { label: "CL Profile", subtitle: "CL KPIs, trend, ALs and Dexter hubs" };
+      return { label: `CL Profile · ${pathEntity("/cl/")}`, subtitle: "CL KPIs, trend, ALs and Dexter hubs" };
     }
     if (pathname.startsWith("/al/") && pathname !== "/al") {
-      return { label: "AL Profile", subtitle: "AL KPIs, trend, Source DCs and Dexter hubs" };
+      return { label: `AL Profile · ${pathEntity("/al/")}`, subtitle: "AL KPIs, trend, Source DCs and Dexter hubs" };
     }
     const match = ALL_NAV_ITEMS.find((n) => pathname === n.href);
     if (match) return match;

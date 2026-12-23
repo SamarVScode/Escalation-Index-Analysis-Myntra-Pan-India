@@ -135,9 +135,11 @@ function EmptyChart({ text }: { text: string }) {
 export function ComboTrendChart({
   labels,
   bars,
+  bars2,
   line1,
   line2,
   barLabel = "Tasks",
+  bar2Label = "Reverse tasks",
   line1Label = "Fwd EI (/1k)",
   line2Label = "Rev EI (/1k)",
   yRefLines,
@@ -145,9 +147,11 @@ export function ComboTrendChart({
 }: {
   labels: string[];
   bars: number[];
+  bars2?: number[];
   line1: (number | null)[];
   line2: (number | null)[];
   barLabel?: string;
+  bar2Label?: string;
   line1Label?: string;
   line2Label?: string;
   yRefLines?: RefLine[];
@@ -165,13 +169,30 @@ export function ComboTrendChart({
         type: "bar" as const,
         label: barLabel,
         data: bars,
-        backgroundColor: th.isDark ? "rgba(59,130,246,0.28)" : "rgba(37,99,235,0.16)",
-        borderColor: th.isDark ? "rgba(96,165,250,0.5)" : "rgba(37,99,235,0.35)",
+        backgroundColor: th.isDark ? "rgba(59,130,246,0.42)" : "rgba(37,99,235,0.35)",
+        borderColor: th.isDark ? "rgba(96,165,250,0.65)" : "rgba(37,99,235,0.55)",
         borderWidth: 1,
-        borderRadius: 4,
+        borderRadius: 3,
+        stack: "tasks",
         yAxisID: "y",
         order: 3,
       },
+      ...(bars2
+        ? [
+            {
+              type: "bar" as const,
+              label: bar2Label,
+              data: bars2,
+              backgroundColor: th.isDark ? "rgba(245,158,11,0.42)" : "rgba(217,119,6,0.35)",
+              borderColor: th.isDark ? "rgba(251,191,36,0.65)" : "rgba(217,119,6,0.55)",
+              borderWidth: 1,
+              borderRadius: 3,
+              stack: "tasks",
+              yAxisID: "y",
+              order: 4,
+            },
+          ]
+        : []),
       {
         type: "line" as const,
         label: line1Label,
@@ -222,9 +243,10 @@ export function ComboTrendChart({
       },
     },
     scales: {
-      x: { grid: { display: false }, ticks: { color: th.tickColor, font: { size: 10 } } },
+      x: { stacked: true, grid: { display: false }, ticks: { color: th.tickColor, font: { size: 10 } } },
       y: {
         position: "left",
+        stacked: true,
         beginAtZero: true,
         grid: { color: th.gridColor },
         border: { display: false },

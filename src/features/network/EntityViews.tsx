@@ -142,6 +142,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
     <div className="space-y-5">
       <PageHeader
         title={sourceDc}
+        profileType="Source DC Profile"
         subtitle={`Source DC profile${meta?.region ? ` · ${meta.region}` : ""}${meta?.al ? ` · AL ${meta.al}` : ""}${meta?.cl ? ` · CL ${meta.cl}` : ""}`}
         breadcrumbs={[
           { label: "Source DC", href: "/source-dc" },
@@ -215,6 +216,7 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
     <div className="space-y-5">
       <PageHeader
         title={dexter}
+        profileType="Dexter Profile"
         subtitle={`Dexter hub profile${hub?.source_dc ? ` · ${hub.source_dc}` : ""}${hub?.al ? ` · AL ${hub.al}` : ""}${hub?.cl ? ` · CL ${hub.cl}` : ""}${hub?.data_status ? ` · ${hub.data_status}` : ""}`}
         breadcrumbs={[
           { label: "Dexters", href: "/dexters" },

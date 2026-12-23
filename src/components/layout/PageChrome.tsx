@@ -17,14 +17,16 @@ export function PageHeader({
   subtitle,
   breadcrumbs = [],
   actions,
+  profileType,
 }: {
   title: string;
   subtitle?: string;
   breadcrumbs?: Crumb[];
   actions?: React.ReactNode;
+  profileType?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className={`flex flex-wrap items-end justify-between gap-3 ${profileType ? "rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3" : ""}`}>
       <div className="min-w-0">
         {breadcrumbs.length > 0 && (
           <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1 text-[12px] text-[var(--ink-muted)]">
@@ -42,8 +44,15 @@ export function PageHeader({
             ))}
           </nav>
         )}
-        <h2 className="truncate text-[20px] font-extrabold tracking-tight text-[var(--ink-primary)]">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">{subtitle}</p>}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {profileType && (
+            <span className="inline-flex shrink-0 items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[var(--accent)]">
+              {profileType}
+            </span>
+          )}
+          <h2 className="truncate text-[22px] font-extrabold tracking-tight text-[var(--ink-primary)]">{title}</h2>
+        </div>
+        {subtitle && <p className="mt-1 text-[12.5px] text-[var(--ink-muted)]">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

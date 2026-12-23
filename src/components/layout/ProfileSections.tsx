@@ -8,9 +8,8 @@ import {
   type DailyTrendRow,
 } from "@/lib/contracts/escalation";
 import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
-import { CHART_PALETTE, ComboTrendChart } from "@/components/charts/Charts";
+import { CHART_PALETTE, ComboTrendChart, DonutChart } from "@/components/charts/Charts";
 import { SectionCard } from "@/components/layout/PageChrome";
-import { LegBadge } from "@/components/ui/Badges";
 
 export function ProfileTrendCard({
   title = "Daily Trend",
@@ -22,7 +21,8 @@ export function ProfileTrendCard({
   loading?: boolean;
 }) {
   const labels = dailyTrend.map((d) => String(d.report_date).slice(5));
-  const bars = dailyTrend.map((d) => Number(d.total_tasks ?? (Number(d.forward_task) + Number(d.reverse_task))) || 0);
+  const bars = dailyTrend.map((d) => Number(d.forward_task) || 0);
+  const bars2 = dailyTrend.map((d) => Number(d.reverse_task) || 0);
   const line1 = dailyTrend.map((d) => (d.fwd_task_per_1k ?? calcWeightedEI(d.forward_task, d.ofd)));
   const line2 = dailyTrend.map((d) => (d.rev_task_per_1k ?? calcWeightedEI(d.reverse_task, d.ofp)));
 
@@ -35,9 +35,11 @@ export function ProfileTrendCard({
           <ComboTrendChart
             labels={labels}
             bars={bars}
+            bars2={bars2}
             line1={line1}
             line2={line2}
-            barLabel="Total tasks"
+            barLabel="Forward (incl. Delayed)"
+            bar2Label="Reverse"
             line1Label="Fwd EI (incl. Delayed)"
             line2Label="Rev EI"
             yRefLines={[
@@ -60,39 +62,62 @@ export function Category3Card({
   title?: string;
   loading?: boolean;
 }) {
-  const top = rows.slice(0, 15);
+  const top = rows.slice(0, 6);
+  const restCount = rows.slice(6).reduce((a, c) => a + (Number(c.task_count) || 0), 0);
+  const total = rows.reduce((a, c) => a + (Number(c.task_count) || 0), 0);
+
+  const labels = top.map((c) => c.category_3);
+  const data = top.map((c) => Number(c.task_count) || 0);
+  if (restCount > 0) {
+    labels.push("Other categories");
+    data.push(restCount);
+  }
+  const colors = top.map((c) =>
+    c.is_delayed ? CHART_PALETTE.amber : c.leg === "REVERSE" ? CHART_PALETTE.teal : CHART_PALETTE.cobalt
+  );
+  if (restCount > 0) colors.push(CHART_PALETTE.slate);
+
   return (
-    <SectionCard title={title} subtitle="Delayed Delivery categories are counted in Forward" bodyClassName="p-0">
+    <SectionCard title={title} subtitle="Delayed Delivery counts as Forward" bodyClassName="p-3">
       {loading ? (
-        <div className="px-4 py-8 text-center text-[12.5px] text-[var(--ink-muted)]">Loading categories...</div>
-      ) : top.length === 0 ? (
-        <div className="px-4 py-8 text-center text-[12.5px] text-[var(--ink-muted)]">No Category 3 tasks.</div>
+        <div className="flex h-[230px] items-center justify-center text-[12.5px] text-[var(--ink-muted)]">
+          Loading categories...
+        </div>
+      ) : total <= 0 ? (
+        <div className="flex h-[230px] items-center justify-center text-[12.5px] text-[var(--ink-muted)]">
+          No Category 3 tasks.
+        </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-[13px]">
-            <thead>
-              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 text-[12px] text-[var(--ink-muted)]">
-                <th className="px-4 py-2 text-left font-semibold">Category 3</th>
-                <th className="px-4 py-2 text-left font-semibold">Leg</th>
-                <th className="px-4 py-2 text-right font-semibold">Tasks</th>
-                <th className="px-4 py-2 text-right font-semibold">Share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {top.map((c) => (
-                <tr key={`${c.category_3}-${c.leg}`} className="border-b border-[var(--border-soft)] last:border-b-0">
-                  <td className="px-4 py-2 font-medium text-[var(--ink-primary)]">{c.category_3}</td>
-                  <td className="px-4 py-2">
-                    {c.is_delayed ? <LegBadge leg="DELAYED_DELIVERY" /> : <LegBadge leg={c.leg} />}
-                  </td>
-                  <td className="px-4 py-2 text-right font-mono-num">{fmtInt(c.task_count)}</td>
-                  <td className="px-4 py-2 text-right font-mono-num text-[var(--ink-muted)]">
-                    {Number(c.share_pct || 0).toFixed(1)}%
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="flex flex-col gap-2">
+          <div className="relative h-[175px] w-full">
+            <DonutChart labels={labels} data={data} colors={colors} centerText={fmtInt(total)} />
+          </div>
+          <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 sm:grid-cols-2">
+            {labels.map((label, i) => {
+              const pct = total > 0 ? ((data[i] / total) * 100).toFixed(1) : "0.0";
+              return (
+                <div key={label} className="flex min-w-0 items-center justify-between gap-2 text-[11.5px]">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className="inline-block h-2 w-2 shrink-0 rounded-full"
+                      style={{ background: colors[i] }}
+                    />
+                    <span className="truncate text-[var(--ink-secondary)]" title={label}>
+                      {label}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono-num font-semibold text-[var(--ink-primary)]">
+                    {fmtInt(data[i])} <span className="font-normal text-[var(--ink-muted)]">· {pct}%</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {top.some((c) => c.is_delayed) && (
+            <div className="text-[10.5px] text-[var(--ink-muted)]">
+              Amber slices are delayed-delivery categories counted in Forward.
+            </div>
+          )}
         </div>
       )}
     </SectionCard>
