@@ -1,6 +1,6 @@
-import { HubProfileView } from "@/components/overlays/HubDrawer";
+import { redirect } from "next/navigation";
 
-export default async function HubProfilePage({ params }: { params: Promise<{ dexterName: string }> }) {
+export default async function HubProfileRedirectPage({ params }: { params: Promise<{ dexterName: string }> }) {
   const { dexterName } = await params;
-  return <HubProfileView dexter={decodeURIComponent(dexterName)} />;
+  redirect(`/dexters/${dexterName}`);
 }

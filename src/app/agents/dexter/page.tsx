@@ -1,5 +1,5 @@
-import { AgentsView } from "@/features/agents/AgentsView";
+import { redirect } from "next/navigation";
 
-export default function AgentsDexterPage() {
-  return <AgentsView initialLevel="dexter" />;
+export default function AgentsLevelRedirectPage() {
+  redirect("/agents");
 }

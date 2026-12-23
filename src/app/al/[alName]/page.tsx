@@ -1,6 +1,6 @@
-import { ALView } from "@/features/al/ALView";
+import { ALProfileView } from "@/features/network/NetworkViews";
 
-export default async function ALDetailPage({ params }: { params: Promise<{ alName: string }> }) {
+export default async function ALProfilePage({ params }: { params: Promise<{ alName: string }> }) {
   const { alName } = await params;
-  return <ALView initialAL={decodeURIComponent(alName)} />;
+  return <ALProfileView al={decodeURIComponent(alName)} />;
 }

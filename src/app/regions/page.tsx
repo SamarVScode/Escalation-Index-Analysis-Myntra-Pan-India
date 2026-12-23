@@ -1,5 +1,5 @@
-import { RegionView } from "@/features/regions/RegionView";
+import { RegionsListView } from "@/features/network/NetworkViews";
 
 export default function RegionsPage() {
-  return <RegionView />;
+  return <RegionsListView />;
 }

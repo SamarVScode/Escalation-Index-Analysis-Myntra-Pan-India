@@ -14,6 +14,8 @@ import {
   MatrixResponseSchema,
   RawSearchResponseSchema,
   ScopedTrendResponseSchema,
+  SourceDCDetailResponseSchema,
+  TopAgentsResponseSchema,
 } from "@/lib/contracts/escalation";
 import { fetchEscJson, type QueryParams } from "./client";
 
@@ -140,6 +142,31 @@ export function useHubDetail(dexter: string, startDate: string, endDate: string)
   });
 }
 
+export function useSourceDcDetail(sourceDc: string, startDate: string, endDate: string) {
+  return useQuery({
+    queryKey: ["esc", "source-dc-detail", sourceDc, startDate, endDate],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/source-dc-detail",
+        SourceDCDetailResponseSchema,
+        { source_dc: sourceDc, start_date: startDate, end_date: endDate },
+        signal
+      ),
+    enabled: Boolean(sourceDc && startDate && endDate),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useTopAgents(params: QueryParams, enabled = true) {
+  return useQuery({
+    queryKey: ["esc", "top-agents", params],
+    queryFn: ({ signal }) =>
+      fetchEscJson("e2e-task/top-agents", TopAgentsResponseSchema, params, signal),
+    enabled: Boolean(enabled && (params.source_dc || params.dexter) && params.start_date && params.end_date),
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function useEscalationBacklog(params: QueryParams, enabled = true) {
   return useQuery({
     queryKey: ["esc", "backlog", params],
@@ -154,7 +181,7 @@ export function useRawTicketSearch(params: QueryParams, enabled = false) {
   return useQuery({
     queryKey: ["esc", "raw-search", params],
     queryFn: ({ signal }) =>
-      fetchEscJson("e2e-task/raw-search", RawSearchResponseSchema, { ...params, exclude_delayed: true }, signal),
+      fetchEscJson("e2e-task/raw-search", RawSearchResponseSchema, { ...params, exclude_delayed: false }, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     staleTime: 60_000,
   });

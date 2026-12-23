@@ -1,6 +1,6 @@
-import { ALView } from "@/features/al/ALView";
+import { CLProfileView } from "@/features/network/NetworkViews";
 
-export default async function CLDetailPage({ params }: { params: Promise<{ clName: string }> }) {
+export default async function CLProfilePage({ params }: { params: Promise<{ clName: string }> }) {
   const { clName } = await params;
-  return <ALView lockedScope="cl" initialAL={decodeURIComponent(clName)} />;
+  return <CLProfileView cl={decodeURIComponent(clName)} />;
 }

@@ -91,22 +91,32 @@ export function DataStatusBadge({ status }: { status?: string | null }) {
 
 export function LegBadge({ leg }: { leg?: string | null }) {
   const u = String(leg || "").trim().toUpperCase();
+  if (u === "DELAYED_DELIVERY" || u === "DELAYED DELIVERY") {
+    return (
+      <span
+        className="inline-flex items-center rounded-full border border-[var(--amber-border)] bg-[var(--amber-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--amber)]"
+        title="Delayed Delivery counts toward Forward"
+      >
+        DELAYED
+      </span>
+    );
+  }
   if (u === "FORWARD" || u === "FWD") {
     return (
-      <span className="inline-flex items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+      <span className="inline-flex items-center rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent)]">
         FORWARD
       </span>
     );
   }
   if (u === "REVERSE" || u === "REV") {
     return (
-      <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--teal)]">
+      <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--teal)]">
         REVERSE
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
+    <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]">
       {leg || "—"}
     </span>
   );

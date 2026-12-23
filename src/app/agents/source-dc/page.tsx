@@ -1,5 +1,5 @@
-import { AgentsView } from "@/features/agents/AgentsView";
+import { redirect } from "next/navigation";
 
-export default function AgentsSourceDCPage() {
-  return <AgentsView initialLevel="source_dc" />;
+export default function AgentsLevelRedirectPage() {
+  redirect("/agents");
 }

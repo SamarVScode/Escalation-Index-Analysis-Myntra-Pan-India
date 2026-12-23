@@ -38,7 +38,7 @@ export function MetricRail() {
       {/* 1. Forward EI (strictly Fwd / OFD) */}
       <div className="border-r border-b xl:border-b-0 border-[var(--border-soft)] px-3.5 py-2.5 flex flex-col gap-1 min-w-0 hover:bg-[var(--bg-subtle)]/30 transition-colors">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[10.5px] font-semibold text-[var(--ink-muted)] truncate">Forward EI (/1k OFD)</span>
+          <span className="text-[11px] font-semibold text-[var(--ink-muted)] truncate">Forward EI (/1k OFD · incl. Delayed)</span>
           <span
             className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-bold border ${
               fwdEI === null
@@ -106,7 +106,7 @@ export function MetricRail() {
           {summaryLoading ? <div className="h-6 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" /> : fmtInt(s?.total_tasks)}
         </div>
         <div className="truncate text-[10.5px] text-[var(--ink-muted)] mt-auto">
-          {s ? `Fwd: ${fmtInt(s.total_forward_task)} · Rev: ${fmtInt(s.total_reverse_task)}` : "Forward + Reverse"}
+          {s ? `Fwd (incl. Delayed): ${fmtInt(s.total_forward_task)} · Rev: ${fmtInt(s.total_reverse_task)}` : "Forward (incl. Delayed) + Reverse"}
         </div>
       </div>
 

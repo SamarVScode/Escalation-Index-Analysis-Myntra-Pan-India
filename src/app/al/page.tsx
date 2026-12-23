@@ -1,5 +1,5 @@
-import { ALView } from "@/features/al/ALView";
+import { ALListView } from "@/features/network/NetworkViews";
 
 export default function ALPage() {
-  return <ALView />;
+  return <ALListView />;
 }

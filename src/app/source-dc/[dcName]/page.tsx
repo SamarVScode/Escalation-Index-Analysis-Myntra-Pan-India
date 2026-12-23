@@ -1,6 +1,6 @@
-import { SourceDCView } from "@/features/source-dc/SourceDCView";
+import { SourceDCProfileView } from "@/features/network/EntityViews";
 
-export default async function SourceDCDetailPage({ params }: { params: Promise<{ dcName: string }> }) {
+export default async function SourceDCProfilePage({ params }: { params: Promise<{ dcName: string }> }) {
   const { dcName } = await params;
-  return <SourceDCView initialSourceDC={decodeURIComponent(dcName)} />;
+  return <SourceDCProfileView sourceDc={decodeURIComponent(dcName)} />;
 }

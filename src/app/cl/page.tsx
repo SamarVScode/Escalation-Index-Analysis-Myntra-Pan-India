@@ -1,5 +1,5 @@
-import { ALView } from "@/features/al/ALView";
+import { CLListView } from "@/features/network/NetworkViews";
 
 export default function CLPage() {
-  return <ALView lockedScope="cl" />;
+  return <CLListView />;
 }

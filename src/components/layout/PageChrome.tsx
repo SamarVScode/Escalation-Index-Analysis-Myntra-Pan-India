@@ -1,0 +1,167 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { FWD_EI_THRESHOLD, REV_EI_THRESHOLD, type SummaryKpi } from "@/lib/contracts/escalation";
+import { calcWeightedEI, fmtEI, fmtInt } from "@/lib/aggregation/math";
+import { EiBadge } from "@/components/ui/Badges";
+
+export interface Crumb {
+  label: string;
+  href?: string;
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  breadcrumbs = [],
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  breadcrumbs?: Crumb[];
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        {breadcrumbs.length > 0 && (
+          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1 text-[12px] text-[var(--ink-muted)]">
+            {breadcrumbs.map((b, i) => (
+              <React.Fragment key={`${b.label}-${i}`}>
+                {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-[var(--ink-faint)]" />}
+                {b.href ? (
+                  <Link href={b.href} className="hover:text-[var(--accent)] hover:underline">
+                    {b.label}
+                  </Link>
+                ) : (
+                  <span className="text-[var(--ink-secondary)]">{b.label}</span>
+                )}
+              </React.Fragment>
+            ))}
+          </nav>
+        )}
+        <h2 className="truncate text-[20px] font-extrabold tracking-tight text-[var(--ink-primary)]">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function SectionCard({
+  title,
+  subtitle,
+  actions,
+  children,
+  className = "",
+  bodyClassName = "",
+}: {
+  title?: string;
+  subtitle?: string;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  bodyClassName?: string;
+}) {
+  return (
+    <section
+      className={`rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${className}`}
+    >
+      {(title || actions) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] px-4 py-3">
+          <div className="min-w-0">
+            {title && <h3 className="text-[14px] font-bold text-[var(--ink-primary)]">{title}</h3>}
+            {subtitle && <p className="mt-0.5 text-[12px] text-[var(--ink-muted)]">{subtitle}</p>}
+          </div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+      )}
+      <div className={bodyClassName || "p-4"}>{children}</div>
+    </section>
+  );
+}
+
+function KpiCell({
+  label,
+  value,
+  sub,
+  badge,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  badge?: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-[12px] font-semibold text-[var(--ink-muted)]">{label}</span>
+        {badge}
+      </div>
+      <div className="font-mono-num text-[22px] font-bold leading-tight tracking-tight text-[var(--ink-primary)]">
+        {value}
+      </div>
+      {sub !== undefined && <div className="truncate text-[12px] text-[var(--ink-muted)]">{sub}</div>}
+    </div>
+  );
+}
+
+export function SummaryKpiStrip({
+  summary,
+  loading,
+  contextLabel = "Pan-India",
+}: {
+  summary?: Partial<SummaryKpi>;
+  loading?: boolean;
+  contextLabel?: string;
+}) {
+  const fwdEI = summary ? calcWeightedEI(summary.total_forward_task, summary.total_ofd) : null;
+  const revEI = summary ? calcWeightedEI(summary.total_reverse_task, summary.total_ofp) : null;
+
+  const placeholder = <div className="h-6 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />;
+
+  return (
+    <section
+      aria-label={`${contextLabel} escalation KPIs`}
+      className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:grid-cols-2 xl:grid-cols-4"
+    >
+      <KpiCell
+        label="Forward EI (/1k OFD)"
+        value={loading ? placeholder : fmtEI(fwdEI)}
+        badge={<EiBadge value={fwdEI} threshold={FWD_EI_THRESHOLD} />}
+        sub={summary ? `${fmtInt(summary.total_forward_task)} Fwd (incl. Delayed) / ${fmtInt(summary.total_ofd)} OFD` : "Loading..."}
+      />
+      <KpiCell
+        label="Reverse EI (/1k OFP)"
+        value={loading ? placeholder : fmtEI(revEI)}
+        badge={<EiBadge value={revEI} threshold={REV_EI_THRESHOLD} />}
+        sub={summary ? `${fmtInt(summary.total_reverse_task)} Rev / ${fmtInt(summary.total_ofp)} OFP` : "Loading..."}
+      />
+      <KpiCell
+        label="Total Escalation Tasks"
+        value={loading ? placeholder : fmtInt(summary?.total_tasks)}
+        sub={summary ? `Fwd ${fmtInt(summary.total_forward_task)} · Rev ${fmtInt(summary.total_reverse_task)}` : "Forward + Reverse"}
+      />
+      <KpiCell
+        label="Category 3 Tagged Tasks"
+        value={loading ? placeholder : fmtInt(summary?.total_cat3_tasks)}
+        sub={
+          summary
+            ? summary.unique_dexters || summary.unique_source_dcs
+              ? `${fmtInt(summary.unique_dexters)} Dexters · ${fmtInt(summary.unique_source_dcs)} Source DCs`
+              : "Delayed Delivery counted as Forward"
+            : "—"
+        }
+      />
+    </section>
+  );
+}
+
+export function fmtDateShort(ymd?: string | null): string {
+  if (!ymd) return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);
+  if (!m) return ymd;
+  return `${m[3]}/${m[2]}`;
+}

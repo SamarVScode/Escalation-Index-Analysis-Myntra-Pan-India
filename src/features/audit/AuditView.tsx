@@ -181,7 +181,7 @@ export function AuditView({
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-[var(--ink-muted)]">DELAYED_DELIVERY excluded globally</span>
+          <span className="text-[12px] text-[var(--ink-muted)]">Delayed Delivery counts in Forward</span>
         </div>
       )}
 

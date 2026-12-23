@@ -1,5 +1,5 @@
-import { AgentsView } from "@/features/agents/AgentsView";
+import { AgentsListView } from "@/features/agents/AgentPages";
 
 export default function AgentsPage() {
-  return <AgentsView initialLevel="agents" />;
+  return <AgentsListView />;
 }

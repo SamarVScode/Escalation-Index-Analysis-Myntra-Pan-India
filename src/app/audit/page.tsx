@@ -1,5 +1,5 @@
-import { AuditView } from "@/features/audit/AuditView";
+import { redirect } from "next/navigation";
 
-export default function AuditPage() {
-  return <AuditView />;
+export default function AuditRedirectPage() {
+  redirect("/tickets");
 }

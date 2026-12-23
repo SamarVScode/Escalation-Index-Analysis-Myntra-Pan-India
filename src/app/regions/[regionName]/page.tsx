@@ -1,6 +1,6 @@
-import { RegionView } from "@/features/regions/RegionView";
+import { RegionProfileView } from "@/features/network/NetworkViews";
 
-export default async function RegionDetailPage({ params }: { params: Promise<{ regionName: string }> }) {
+export default async function RegionProfilePage({ params }: { params: Promise<{ regionName: string }> }) {
   const { regionName } = await params;
-  return <RegionView initialRegion={decodeURIComponent(regionName)} />;
+  return <RegionProfileView region={decodeURIComponent(regionName)} />;
 }

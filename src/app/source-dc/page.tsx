@@ -1,5 +1,5 @@
-import { SourceDCView } from "@/features/source-dc/SourceDCView";
+import { SourceDCListView } from "@/features/network/EntityViews";
 
 export default function SourceDCPage() {
-  return <SourceDCView />;
+  return <SourceDCListView />;
 }

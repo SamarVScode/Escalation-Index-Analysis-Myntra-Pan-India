@@ -273,45 +273,34 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const openHubDrawer = useCallback(
     (dexter: string) => {
       if (!dexter) return;
-      updateUrlParams((sp) => {
-        sp.delete("agent_id");
-        sp.delete("agent_name");
-        sp.delete("agent_dc");
-        sp.set("hub", dexter);
-      }, true);
+      const sp = new URLSearchParams(searchParams.toString());
+      ["hub", "agent_id", "agent_name", "agent_dc"].forEach((k) => sp.delete(k));
+      const qs = sp.toString();
+      router.push(`/dexters/${encodeURIComponent(dexter)}${qs ? `?${qs}` : ""}`);
     },
-    [updateUrlParams]
+    [router, searchParams]
   );
 
-  const closeHubDrawer = useCallback(() => {
-    updateUrlParams((sp) => sp.delete("hub"), false);
-  }, [updateUrlParams]);
+  const closeHubDrawer = useCallback(() => undefined, []);
 
   const openAgentDrawer = useCallback(
     (agent: AgentDrawerTarget) => {
       const cid = (agent.casper_fhr_id || "").trim();
       const aname = (agent.agent_name || "").trim();
       if (!cid && !aname) return;
-      updateUrlParams((sp) => {
-        sp.delete("hub");
-        if (cid && cid.toUpperCase() !== "NA") sp.set("agent_id", cid);
-        else sp.delete("agent_id");
-        if (aname && aname.toUpperCase() !== "NA") sp.set("agent_name", aname);
-        else sp.delete("agent_name");
-        if (agent.dc) sp.set("agent_dc", agent.dc.trim());
-        else sp.delete("agent_dc");
-      }, true);
+      const id = cid && cid.toUpperCase() !== "NA" ? cid : aname;
+      const sp = new URLSearchParams(searchParams.toString());
+      ["hub", "agent_id", "agent_dc"].forEach((k) => sp.delete(k));
+      sp.delete("agent_name");
+      if (aname && aname.toUpperCase() !== "NA") sp.set("name", aname);
+      if (agent.dc) sp.set("dc", agent.dc.trim());
+      const qs = sp.toString();
+      router.push(`/agents/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`);
     },
-    [updateUrlParams]
+    [router, searchParams]
   );
 
-  const closeAgentDrawer = useCallback(() => {
-    updateUrlParams((sp) => {
-      sp.delete("agent_id");
-      sp.delete("agent_name");
-      sp.delete("agent_dc");
-    }, false);
-  }, [updateUrlParams]);
+  const closeAgentDrawer = useCallback(() => undefined, []);
 
   const openPivotModal = useCallback((ctx: PivotModalContext) => setPivotModal(ctx), []);
   const closePivotModal = useCallback(() => setPivotModal(null), []);
@@ -407,23 +396,20 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       if (!startDate || !endDate) return;
       let inferredView = overrideView || "overview";
       if (!overrideView) {
-        if (pathname.startsWith("/hierarchy") || pathname.startsWith("/regions")) inferredView = "hierarchy";
+        if (pathname.startsWith("/regions")) inferredView = "hierarchy";
         else if (pathname.startsWith("/al") || pathname.startsWith("/cl")) inferredView = "al";
         else if (pathname.startsWith("/source-dc")) inferredView = "source_dc";
-        else if (pathname.startsWith("/hubs/") && pathname !== "/hubs") {
+        else if (pathname.startsWith("/dexters/") && pathname !== "/dexters") {
           inferredView = "hub_detail";
-          extra = { dexter: decodeURIComponent(pathname.slice("/hubs/".length)), ...extra };
-        } else if (pathname.startsWith("/hubs") || pathname.startsWith("/hygiene")) inferredView = "hubs";
+          extra = { dexter: decodeURIComponent(pathname.slice("/dexters/".length)), ...extra };
+        } else if (pathname.startsWith("/dexters") || pathname.startsWith("/hygiene")) inferredView = "hubs";
         else if (pathname.startsWith("/weekly")) inferredView = "weekly";
-        else if (pathname.startsWith("/agents/profile/")) {
+        else if (pathname.startsWith("/agents/")) {
           inferredView = "agents";
-          extra = { casper_fhr_id: decodeURIComponent(pathname.slice("/agents/profile/".length)), ...extra };
+          extra = { casper_fhr_id: decodeURIComponent(pathname.slice("/agents/".length)), ...extra };
         } else if (pathname.startsWith("/agents")) inferredView = "agents";
         else if (pathname.startsWith("/cat3")) inferredView = "cat3";
         else if (pathname.startsWith("/tickets") || pathname.startsWith("/backlog")) inferredView = "audit";
-        else if (pathname.startsWith("/audit")) {
-          inferredView = searchParams.get("tab") === "hygiene" ? "hubs" : "audit";
-        }
       }
 
       setExportingXlsx(true);

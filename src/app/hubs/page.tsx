@@ -1,5 +1,5 @@
-import { HubsView } from "@/features/hubs/HubsView";
+import { redirect } from "next/navigation";
 
-export default function HubsPage() {
-  return <HubsView />;
+export default function HubsRedirectPage() {
+  redirect("/dexters");
 }

@@ -12,6 +12,8 @@ const ALLOWED_PREFIXES = [
   "e2e-task/escalation-summary",
   "e2e-task/escalation-matrix",
   "e2e-task/escalation-hub-detail",
+  "e2e-task/source-dc-detail",
+  "e2e-task/top-agents",
   "e2e-task/escalation-trend",
   "e2e-task/escalation-hub-weekly",
   "e2e-task/escalation-backlog",

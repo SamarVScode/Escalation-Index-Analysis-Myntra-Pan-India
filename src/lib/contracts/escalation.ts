@@ -143,9 +143,30 @@ export const DexterRowSchema = z.object({
 export const Cat3RowSchema = z.object({
   category_3: z.string(),
   leg: z.string().default("FORWARD"),
+  is_delayed: z.boolean().optional(),
   task_count: z.number().default(0),
   share_pct: z.number().default(0),
   dexter_count: z.number().optional().default(0),
+});
+
+export const TopAgentRowSchema = z.object({
+  rank: z.number().default(0),
+  casper_fhr_id: z.string().default("NA"),
+  agent_name: z.string(),
+  source_dc: z.string().optional().default(""),
+  dexter: z.string().optional().default(""),
+  forward_task: z.number().default(0),
+  reverse_task: z.number().default(0),
+  total_task: z.number().default(0),
+  share_pct: z.number().default(0),
+  top_category_3: z.string().nullable().optional(),
+  top_category_count: z.number().optional().default(0),
+});
+
+export const TopAgentsResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  count: z.number().default(0),
+  rows: z.array(TopAgentRowSchema).default([]),
 });
 
 export const DailyTrendRowSchema = z.object({
@@ -346,8 +367,44 @@ export const HubDetailResponseSchema = z.object({
   }),
   summary: SummaryKpiSchema,
   daily_trend: z.array(DailyTrendRowSchema).default([]),
+  weekly_trend: z.array(WeeklyTrendRowSchema).optional().default([]),
   by_category_3: z.array(Cat3RowSchema).default([]),
+  top_agents: z.array(TopAgentRowSchema).default([]),
   raw_rows: z.array(RawTicketRowSchema).default([]),
+  raw_count: z.number().optional().default(0),
+});
+
+export const SourceDCDetailResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  source_dc: z.string(),
+  meta: z.object({
+    source_dc: z.string().default(""),
+    region: z.string().optional().default(""),
+    city: z.string().nullable().optional().default(""),
+    al: z.string().optional().default("Unassigned"),
+    cl: z.string().optional().default("Unassigned"),
+  }),
+  summary: SummaryKpiSchema,
+  daily_trend: z.array(DailyTrendRowSchema).default([]),
+  weekly_trend: z.array(WeeklyTrendRowSchema).default([]),
+  by_category_3: z.array(Cat3RowSchema).default([]),
+  dexters: z.array(z.object({
+    dexter: z.string(),
+    source_dc: z.string().default(""),
+    region: z.string().optional().default(""),
+    city: z.string().nullable().optional().default(""),
+    data_status: z.string().optional().default("OK"),
+    ofd: z.number().default(0),
+    forward_task: z.number().default(0),
+    fwd_task_per_1k: z.number().nullable().default(null),
+    ofp: z.number().default(0),
+    reverse_task: z.number().default(0),
+    rev_task_per_1k: z.number().nullable().default(null),
+    total_tasks: z.number().default(0),
+  })).default([]),
+  top_agents: z.array(TopAgentRowSchema).default([]),
+  raw_rows: z.array(RawTicketRowSchema).default([]),
+  raw_count: z.number().optional().default(0),
 });
 
 // ── Backlog ────────────────────────────────────────────────────────────────
@@ -517,6 +574,8 @@ export type ALRow = z.infer<typeof ALRowSchema>;
 export type SourceDCRow = z.infer<typeof SourceDCRowSchema>;
 export type DexterRow = z.infer<typeof DexterRowSchema>;
 export type Cat3Row = z.infer<typeof Cat3RowSchema>;
+export type TopAgentRow = z.infer<typeof TopAgentRowSchema>;
+export type SourceDCDetailResponse = z.infer<typeof SourceDCDetailResponseSchema>;
 export type DailyTrendRow = z.infer<typeof DailyTrendRowSchema>;
 export type WeeklyTrendRow = z.infer<typeof WeeklyTrendRowSchema>;
 export type MonthlyTrendRow = z.infer<typeof MonthlyTrendRowSchema>;

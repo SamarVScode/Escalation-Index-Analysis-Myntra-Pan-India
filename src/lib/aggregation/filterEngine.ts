@@ -503,7 +503,7 @@ export function applyFiltersToSummary(
       (base.by_category_3 || []).forEach((c) => legCat.set(c.category_3, c.leg || ""));
       by_category_3 = recomputeCat3Shares(
         scopedTrend.by_category_3.filter((c) => {
-          if (!c || isDelayedEntry(c.category_3) || isDelayedEntry(c.leg)) return false;
+          if (!c) return false;
           if (catF && c.category_3 !== catF) return false;
           const lc = String(c.leg || legCat.get(c.category_3) || "").toUpperCase();
           if (legF && lc && lc !== legF) return false;
@@ -520,7 +520,7 @@ export function applyFiltersToSummary(
     if (!hasAnySpatialFilter && !gQuery) {
       by_category_3 = recomputeCat3Shares(
         (base.by_category_3 || []).filter((c) => {
-          if (!c || isDelayedEntry(c.category_3) || isDelayedEntry(c.leg)) return false;
+          if (!c) return false;
           if (catF && c.category_3 !== catF) return false;
           if (legF && String(c.leg || "").toUpperCase() !== legF) return false;
           return true;
@@ -534,7 +534,7 @@ export function applyFiltersToSummary(
       for (const mr of options.dexterMatrix.rows) {
         if (!allowedDex.has(mr.entity)) continue;
         Object.entries(mr.counts || {}).forEach(([catName, cnt]) => {
-          if (isDelayedEntry(catName) || (catF && catName !== catF)) return;
+          if (catF && catName !== catF) return;
           const n = Number(cnt) || 0;
           if (n <= 0) return;
           const legVal = catLegLookup.get(catName) || "FORWARD";
@@ -561,7 +561,7 @@ export function applyFiltersToSummary(
       for (const h of dexRows) {
         const cn = h.top_category_3;
         const cnt = Number(h.top_category_count) || 0;
-        if (!cn || cnt <= 0 || isDelayedEntry(cn)) continue;
+        if (!cn || cnt <= 0) continue;
         if (catF && cn !== catF) continue;
         const legVal = catLegLookup.get(cn) || "FORWARD";
         if (legF && legVal.toUpperCase() !== legF) continue;
@@ -725,7 +725,11 @@ export function runSummaryInvariants(data: EscalationSummary): InvariantCheckRes
   const dcTotal = (data.by_source_dc || []).reduce((a, r) => a + (Number(r.total_tasks) || 0), 0);
   const dexTotal = (data.by_dexter || []).reduce((a, r) => a + (Number(r.total_tasks) || 0), 0);
   const catTotal = (data.by_category_3 || []).reduce((a, r) => a + (Number(r.task_count) || 0), 0);
-  const delayedLeaks = (data.by_category_3 || []).filter((c) => isDelayedEntry(c.category_3) || isDelayedEntry(c.leg));
+  const delayedCats = (data.by_category_3 || []).filter(
+    (c) => c.is_delayed || isDelayedEntry(c.category_3)
+  );
+  const delayedBadLeg = delayedCats.filter((c) => String(c.leg || "").toUpperCase() !== "FORWARD");
+  const delayedCount = delayedCats.reduce((a, c) => a + (Number(c.task_count) || 0), 0);
 
   const ofd = Number(data.summary?.total_ofd) || 0;
   const fwd = Number(data.summary?.total_forward_task) || 0;
@@ -761,9 +765,12 @@ export function runSummaryInvariants(data: EscalationSummary): InvariantCheckRes
       detail: `${catTotal.toLocaleString()} vs ${sumTotal.toLocaleString()}`,
     },
     {
-      name: "Zero DELAYED_DELIVERY entries",
-      passed: delayedLeaks.length === 0,
-      detail: delayedLeaks.length === 0 ? "0 leaked categories" : `${delayedLeaks.length} delayed rows leaked`,
+      name: "Delayed Delivery counted in Forward",
+      passed: delayedBadLeg.length === 0,
+      detail:
+        delayedBadLeg.length === 0
+          ? `${delayedCount.toLocaleString()} delayed tasks included in Forward`
+          : `${delayedBadLeg.length} delayed categories not mapped to FORWARD`,
     },
     {
       name: "Weighted Forward EI vs 2.49 SLA check",

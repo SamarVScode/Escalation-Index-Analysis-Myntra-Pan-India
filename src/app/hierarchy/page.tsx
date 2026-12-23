@@ -1,5 +1,5 @@
-import { HierarchyView } from "@/features/hierarchy/HierarchyView";
+import { redirect } from "next/navigation";
 
-export default function HierarchyPage() {
-  return <HierarchyView />;
+export default function HierarchyRedirectPage() {
+  redirect("/overview");
 }
