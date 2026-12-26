@@ -10,7 +10,7 @@ import {
   useIngestedDates,
   useScopedTrend,
 } from "@/lib/api/hooks";
-import { downloadEscXlsx } from "@/lib/api/client";
+import { downloadEscXlsx, type ExportQueueProgress } from "@/lib/api/client";
 import {
   applyFiltersToSummary,
   EMPTY_FILTERS,
@@ -95,6 +95,7 @@ interface WorkspaceContextValue {
   refreshAll: () => Promise<void>;
   exportActiveXlsx: (overrideView?: string, extra?: Record<string, string | number | undefined>) => Promise<void>;
   exportingXlsx: boolean;
+  exportQueueProgress: ExportQueueProgress | null;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -169,6 +170,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const [pivotModal, setPivotModal] = useState<PivotModalContext | null>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [exportingXlsx, setExportingXlsx] = useState(false);
+  const [exportQueueProgress, setExportQueueProgress] = useState<ExportQueueProgress | null>(null);
 
   // Global keyboard shortcut: Ctrl+Shift+D for Diagnostics
   useEffect(() => {
@@ -479,6 +481,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       }
 
       setExportingXlsx(true);
+      setExportQueueProgress({ status: "queued", position: 1, ahead: 0, queueLength: 1 });
       try {
         const baseFilters = isProfileExport
           ? {}
@@ -492,19 +495,23 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
               category_3: filters.category_3,
               leg: filters.leg,
             };
-        const fname = await downloadEscXlsx({
-          view: inferredView,
-          start_date: startDate,
-          end_date: endDate,
-          ...baseFilters,
-          ...scopedExtra,
-          ...extra,
-        });
+        const fname = await downloadEscXlsx(
+          {
+            view: inferredView,
+            start_date: startDate,
+            end_date: endDate,
+            ...baseFilters,
+            ...scopedExtra,
+            ...extra,
+          },
+          (progress) => setExportQueueProgress(progress)
+        );
         showToast(`Downloaded ${fname}`, "emerald");
       } catch (err) {
         showToast(err instanceof Error ? err.message : "Export failed", "rose");
       } finally {
         setExportingXlsx(false);
+        setExportQueueProgress(null);
       }
     },
     [startDate, endDate, pathname, searchParams, filters, showToast]
@@ -554,6 +561,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     refreshAll,
     exportActiveXlsx,
     exportingXlsx,
+    exportQueueProgress,
   };
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

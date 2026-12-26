@@ -92,34 +92,27 @@ export async function fetchEscJson<T>(
   }
 }
 
-export async function downloadEscXlsx(params: QueryParams): Promise<string> {
-  const qs = buildQs(params);
-  const t0 = performance.now();
-  const res = await fetch(`/api/esc/e2e-task/export-xlsx${qs}`, { cache: "no-store" });
+export interface ExportQueueProgress {
+  status: "queued" | "running" | "downloading";
+  position: number;
+  ahead: number;
+  queueLength: number;
+}
+
+async function triggerBlobDownload(
+  res: Response,
+  fallbackName: string,
+  t0: number,
+  endpoint: string,
+  qs: string
+): Promise<string> {
   const durationMs = Math.round(performance.now() - t0);
   const requestId = res.headers.get("X-Request-Id") || undefined;
   const upMsHdr = res.headers.get("X-Upstream-Ms");
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    const msg = (body && (body.detail || body.error)) || `Excel export failed (HTTP ${res.status})`;
-    diagnosticsStore.recordTrace({
-      endpoint: "e2e-task/export-xlsx",
-      query: qs,
-      status: res.status,
-      ok: false,
-      durationMs,
-      upstreamMs: upMsHdr ? Number(upMsHdr) : undefined,
-      requestId,
-      error: msg,
-    });
-    throw new Error(msg);
-  }
-
   const blob = await res.blob();
   const disp = res.headers.get("Content-Disposition") || "";
   const match = /filename="?([^";]+)"?/i.exec(disp);
-  const filename = match ? match[1] : `Escalation_${String(params.view || "overview")}.xlsx`;
+  const filename = match ? match[1] : fallbackName;
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -131,7 +124,7 @@ export async function downloadEscXlsx(params: QueryParams): Promise<string> {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 
   diagnosticsStore.recordTrace({
-    endpoint: "e2e-task/export-xlsx",
+    endpoint,
     query: qs,
     status: res.status,
     ok: true,
@@ -140,4 +133,80 @@ export async function downloadEscXlsx(params: QueryParams): Promise<string> {
     requestId,
   });
   return filename;
+}
+
+export async function downloadEscXlsx(
+  params: QueryParams,
+  onProgress?: (progress: ExportQueueProgress) => void
+): Promise<string> {
+  const qs = buildQs(params);
+  const t0 = performance.now();
+  const fallbackName = `Escalation_${String(params.view || "overview")}.xlsx`;
+
+  // 1. Try FIFO queue enqueue first
+  const enqueueRes = await fetch(`/api/esc/e2e-task/export-xlsx/enqueue${qs}`, {
+    method: "POST",
+    cache: "no-store",
+  });
+
+  // Fallback to direct download if server hasn't deployed queue endpoints yet
+  if (enqueueRes.status === 404 || enqueueRes.status === 405) {
+    onProgress?.({ status: "running", position: 0, ahead: 0, queueLength: 1 });
+    const res = await fetch(`/api/esc/e2e-task/export-xlsx${qs}`, { cache: "no-store" });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error((body && (body.detail || body.error)) || `Excel export failed (HTTP ${res.status})`);
+    }
+    onProgress?.({ status: "downloading", position: 0, ahead: 0, queueLength: 1 });
+    return triggerBlobDownload(res, fallbackName, t0, "e2e-task/export-xlsx", qs);
+  }
+
+  const enqJson = await enqueueRes.json().catch(() => null);
+  if (!enqueueRes.ok || !enqJson?.job_id) {
+    const msg = (enqJson && (enqJson.detail || enqJson.error)) || `Excel queue failed (HTTP ${enqueueRes.status})`;
+    throw new Error(msg);
+  }
+
+  const jobId = String(enqJson.job_id);
+  onProgress?.({
+    status: enqJson.status === "running" ? "running" : "queued",
+    position: Number(enqJson.position || 1),
+    ahead: Number(enqJson.ahead || 0),
+    queueLength: Number(enqJson.queue_length || 1),
+  });
+
+  // 2. Poll queue status until done/error (up to 6 minutes)
+  const maxPolls = 300;
+  for (let i = 0; i < maxPolls; i++) {
+    await new Promise((r) => setTimeout(r, 1200));
+    const stRes = await fetch(`/api/esc/e2e-task/export-xlsx/status/${encodeURIComponent(jobId)}`, {
+      cache: "no-store",
+    });
+    const stJson = await stRes.json().catch(() => null);
+    if (!stRes.ok || !stJson) {
+      throw new Error((stJson && (stJson.detail || stJson.error)) || `Queue status check failed (HTTP ${stRes.status})`);
+    }
+    if (stJson.status === "error") {
+      throw new Error(stJson.error || "Excel export failed on server");
+    }
+    if (stJson.status === "done") {
+      onProgress?.({ status: "downloading", position: 0, ahead: 0, queueLength: Number(stJson.queue_length || 0) });
+      const dlRes = await fetch(`/api/esc/e2e-task/export-xlsx/download/${encodeURIComponent(jobId)}`, {
+        cache: "no-store",
+      });
+      if (!dlRes.ok) {
+        const body = await dlRes.json().catch(() => null);
+        throw new Error((body && (body.detail || body.error)) || `Excel download failed (HTTP ${dlRes.status})`);
+      }
+      return triggerBlobDownload(dlRes, String(stJson.filename || fallbackName), t0, "e2e-task/export-xlsx/download", qs);
+    }
+    onProgress?.({
+      status: stJson.status === "running" ? "running" : "queued",
+      position: Number(stJson.position || 0),
+      ahead: Number(stJson.ahead || 0),
+      queueLength: Number(stJson.queue_length || 1),
+    });
+  }
+
+  throw new Error("Excel export timed out in queue. Please try again.");
 }

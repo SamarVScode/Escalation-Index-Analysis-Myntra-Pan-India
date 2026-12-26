@@ -148,6 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     refreshAll,
     exportActiveXlsx,
     exportingXlsx,
+    exportQueueProgress,
   } = useWorkspace();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -537,11 +538,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 disabled={exportingXlsx}
                 onClick={() => exportActiveXlsx()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--emerald-border)] bg-[var(--emerald-soft)]/70 px-2.5 py-1.5 text-[12px] font-bold text-[var(--emerald)] transition-colors hover:bg-[var(--emerald-soft)] disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--emerald-border)] bg-[var(--emerald-soft)]/70 px-2.5 py-1.5 text-[12px] font-bold text-[var(--emerald)] transition-colors hover:bg-[var(--emerald-soft)] disabled:opacity-70"
                 title="Download Excel report (.xlsx) for this page"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
-                <span>{exportingXlsx ? "Exporting..." : "XLSX"}</span>
+                <FileSpreadsheet className={`h-3.5 w-3.5 shrink-0 ${exportingXlsx ? "animate-pulse" : ""}`} />
+                <span>
+                  {!exportingXlsx
+                    ? "XLSX"
+                    : exportQueueProgress?.status === "queued" && exportQueueProgress.ahead > 0
+                    ? `Queue #${exportQueueProgress.position}`
+                    : exportQueueProgress?.status === "downloading"
+                    ? "Downloading..."
+                    : "Building..."}
+                </span>
               </button>
 
               <button
@@ -703,6 +712,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       />
       <PivotModal />
       <DiagnosticsDrawer />
+      {exportingXlsx && exportQueueProgress && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 left-4 z-[1200] flex items-center gap-2.5 rounded-lg border border-[var(--emerald-border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[12px] shadow-xl"
+        >
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[var(--border-strong)] border-t-[var(--emerald)]" />
+          <div className="leading-tight">
+            <div className="font-bold text-[var(--ink-primary)]">
+              {exportQueueProgress.status === "queued" && exportQueueProgress.ahead > 0
+                ? `In Excel Queue (#${exportQueueProgress.position} of ${exportQueueProgress.queueLength})`
+                : exportQueueProgress.status === "downloading"
+                ? "Downloading Excel file..."
+                : "Generating your Excel file..."}
+            </div>
+            <div className="text-[11px] text-[var(--ink-muted)]">
+              {exportQueueProgress.status === "queued" && exportQueueProgress.ahead > 0
+                ? `${exportQueueProgress.ahead} ${exportQueueProgress.ahead === 1 ? "user" : "users"} ahead — you can keep browsing`
+                : "Preparing formatted workbook with Agent Defaulters & Tickets"}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

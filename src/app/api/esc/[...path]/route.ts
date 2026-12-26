@@ -30,9 +30,10 @@ function isAllowedPath(joined: string): boolean {
   return ALLOWED_PREFIXES.some((prefix) => joined === prefix || joined.startsWith(prefix + "/"));
 }
 
-export async function GET(
+async function handleProxy(
   req: NextRequest,
-  context: { params: Promise<{ path: string[] }> }
+  context: { params: Promise<{ path: string[] }> },
+  method: "GET" | "POST"
 ) {
   const { path } = await context.params;
   const joined = (path || []).join("/").replace(/^\/+/, "");
@@ -48,13 +49,19 @@ export async function GET(
       { status: 403, headers: { "X-Request-Id": requestId } }
     );
   }
+  if (method === "POST" && joined !== "e2e-task/export-xlsx/enqueue") {
+    return NextResponse.json(
+      { success: false, error: `POST not allowed on: ${joined}`, requestId },
+      { status: 405, headers: { "X-Request-Id": requestId } }
+    );
+  }
 
   const targetUrl = `${UPSTREAM}/${joined}${req.nextUrl.search}`;
   const t0 = Date.now();
 
   try {
     const upstreamResp = await fetch(targetUrl, {
-      method: "GET",
+      method,
       headers: {
         ...(API_KEY ? { "X-API-KEY": API_KEY } : {}),
         "ngrok-skip-browser-warning": "69420",
@@ -67,11 +74,12 @@ export async function GET(
     const contentType = upstreamResp.headers.get("content-type") || "application/json";
     const disp = upstreamResp.headers.get("content-disposition");
 
-    // Binary stream passthrough (e.g. .xlsx exports)
+    // Binary stream passthrough (e.g. .xlsx exports & queued downloads)
     if (
       contentType.includes("spreadsheetml") ||
       contentType.includes("octet-stream") ||
-      joined === "e2e-task/export-xlsx"
+      joined === "e2e-task/export-xlsx" ||
+      joined.startsWith("e2e-task/export-xlsx/download/")
     ) {
       if (!upstreamResp.ok) {
         const errText = await upstreamResp.text().catch(() => "");
@@ -155,4 +163,18 @@ export async function GET(
       }
     );
   }
+}
+
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ path: string[] }> }
+) {
+  return handleProxy(req, context, "GET");
+}
+
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ path: string[] }> }
+) {
+  return handleProxy(req, context, "POST");
 }
