@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -77,6 +78,8 @@ function TopBarCard({
   values: (number | null)[];
   onClickHref?: (label: string) => string;
 }) {
+  const router = useRouter();
+  const sp = useSearchParams();
   return (
     <SectionCard title={title} subtitle="Top 10 by Forward EI (/1k OFD)" bodyClassName="p-3">
       <div className="h-[280px]">
@@ -86,7 +89,15 @@ function TopBarCard({
           xRefLines={[{ value: FWD_EI_THRESHOLD, label: "2.49", color: CHART_PALETTE.rose }]}
           label="Fwd EI"
           decimals={2}
-          onBarClick={onClickHref ? () => undefined : undefined}
+          onBarClick={
+            onClickHref
+              ? (lbl) => {
+                  const base = onClickHref(lbl);
+                  const qs = sp.toString();
+                  router.push(qs ? `${base}?${qs}` : base);
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -132,7 +143,12 @@ export function RegionsListView() {
         <SectionCard title="All Regions" bodyClassName="p-0" className="xl:col-span-2">
           <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[420px]" />
         </SectionCard>
-        <TopBarCard title="Highest Forward EI Regions" labels={ranked.map((r) => r.region)} values={ranked.map((r) => r.fwd_task_per_1k)} />
+        <TopBarCard
+          title="Highest Forward EI Regions"
+          labels={ranked.map((r) => r.region)}
+          values={ranked.map((r) => r.fwd_task_per_1k)}
+          onClickHref={(region) => `/regions/${encodeURIComponent(region)}`}
+        />
       </div>
     </div>
   );

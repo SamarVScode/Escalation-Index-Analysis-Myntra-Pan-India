@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { FWD_EI_THRESHOLD, REV_EI_THRESHOLD, type SummaryKpi } from "@/lib/contracts/escalation";
 import { calcWeightedEI, fmtEI, fmtInt } from "@/lib/aggregation/math";
 import { EiBadge } from "@/components/ui/Badges";
@@ -34,9 +34,9 @@ export function PageHeader({
               <React.Fragment key={`${b.label}-${i}`}>
                 {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-[var(--ink-faint)]" />}
                 {b.href ? (
-                  <Link href={b.href} className="hover:text-[var(--accent)] hover:underline">
+                  <AppLink href={b.href} className="hover:text-[var(--accent)] hover:underline">
                     {b.label}
-                  </Link>
+                  </AppLink>
                 ) : (
                   <span className="text-[var(--ink-secondary)]">{b.label}</span>
                 )}

@@ -280,24 +280,63 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
 
-      {!sidebarCollapsed && (
-        <div className="space-y-1 border-t border-[var(--border-hairline)] p-3 text-[11px] text-[var(--ink-muted)]">
-          <div className="flex items-center justify-between">
-            <span>Thresholds</span>
-            <span className="font-mono-num font-bold text-[var(--ink-secondary)]">2.49 / 6.10</span>
+      <div className="border-t border-[var(--border-hairline)] p-2.5 text-[11px] text-[var(--ink-muted)]">
+        {!sidebarCollapsed && (
+          <div className="mb-2 space-y-1 px-1">
+            <div className="flex items-center justify-between">
+              <span>Thresholds</span>
+              <span className="font-mono-num font-bold text-[var(--ink-secondary)]">2.49 / 6.10</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Delayed Delivery</span>
+              <span className="font-semibold text-[var(--emerald)]">Counts in Forward</span>
+            </div>
           </div>
-          <div className="flex items-center justify-between">
-            <span>Delayed Delivery</span>
-            <span className="font-semibold text-[var(--emerald)]">Counts in Forward</span>
-          </div>
+        )}
+        <div className={`flex items-center gap-1 ${sidebarCollapsed ? "flex-col" : "justify-between"}`}>
           <Link
             href="/diagnostics"
-            className="mt-2 flex items-center gap-1.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11.5px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+            title="Diagnostics"
           >
-            <Activity className="h-3.5 w-3.5" /> Diagnostics
+            <Activity className="h-3.5 w-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>Diagnostics</span>}
           </Link>
+          <div className={`flex items-center gap-1 ${sidebarCollapsed ? "flex-col" : ""}`}>
+            <button
+              type="button"
+              onClick={() => refreshAll()}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              title="Refresh server data"
+              aria-label="Refresh server data"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${summaryFetching ? "animate-spin text-[var(--accent)]" : ""}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDiagnosticsOpen(true)}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              title="Open Diagnostics Console (Ctrl+Shift+D)"
+              aria-label="Server health status"
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  health.data?.ok ? "bg-[var(--emerald)]" : health.isLoading ? "bg-[var(--amber)]" : "bg-[var(--rose)]"
+                }`}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              title={theme === "dark" ? "Switch to Light mode" : "Switch to Dark mode"}
+              aria-label="Toggle color theme"
+            >
+              {theme === "dark" ? <Sun className="h-3.5 w-3.5 text-[var(--amber)]" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 
@@ -402,30 +441,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               <button
                 type="button"
-                onClick={() => refreshAll()}
-                className="inline-flex cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                title="Refresh server data"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${summaryFetching ? "animate-spin text-[var(--accent)]" : ""}`} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDiagnosticsOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                title="Open Diagnostics Console (Ctrl+Shift+D)"
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    health.data?.ok ? "bg-[var(--emerald)]" : health.isLoading ? "bg-[var(--amber)]" : "bg-[var(--rose)]"
-                  }`}
-                />
-              </button>
-
-              <button
-                type="button"
                 onClick={toggleTheme}
-                className="inline-flex cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                className="inline-flex cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] lg:hidden"
                 title={theme === "dark" ? "Switch to Light mode" : "Switch to Dark mode"}
                 aria-label="Toggle color theme"
               >

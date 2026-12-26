@@ -8,11 +8,21 @@ import { useWeeklyMatrix } from "@/lib/api/hooks";
 import { FWD_EI_THRESHOLD, REV_EI_THRESHOLD, type WeeklyEntityRow } from "@/lib/contracts/escalation";
 import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
+import { AppLink } from "@/components/layout/PreserveQueryLink";
+import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
 import { EiBadge, LoadingOverlay } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
+function weeklyEntityHref(dimension: "dexter" | "source_dc" | "al" | "cl", entity: string): string {
+  const enc = encodeURIComponent(entity);
+  if (dimension === "dexter") return `/dexters/${enc}`;
+  if (dimension === "source_dc") return `/source-dc/${enc}`;
+  if (dimension === "al") return `/al/${enc}`;
+  return `/cl/${enc}`;
+}
+
 export function WeeklyView() {
-  const { startDate, endDate, filters, openHubDrawer, setFilter } = useWorkspace();
+  const { startDate, endDate, filters } = useWorkspace();
 
   const [dimension, setDimension] = useState<"dexter" | "source_dc" | "al" | "cl">("dexter");
   const [metric, setMetric] = useState<"fwd_ei" | "rev_ei" | "both" | "tasks">("fwd_ei");
@@ -68,19 +78,12 @@ export function WeeklyView() {
         accessorKey: "entity",
         header: dimension.replace("_", " ").toUpperCase(),
         cell: ({ row }) => (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (dimension === "dexter") openHubDrawer(row.original.entity);
-              else if (dimension === "source_dc") setFilter("source_dc", row.original.entity);
-              else if (dimension === "al") setFilter("al", row.original.entity);
-              else if (dimension === "cl") setFilter("cl", row.original.entity);
-            }}
-            className="font-bold text-[var(--accent)] hover:underline cursor-pointer text-left"
+          <AppLink
+            href={weeklyEntityHref(dimension, row.original.entity)}
+            className="font-bold text-[var(--accent)] hover:underline"
           >
             {row.original.entity}
-          </button>
+          </AppLink>
         ),
       },
       {
@@ -136,11 +139,12 @@ export function WeeklyView() {
       id: `wk_${wk.week_key}`,
       accessorFn: (row) => {
         const cell = row.weeks?.[wk.week_key];
-        if (!cell) return -1;
-        if (metric === "rev_ei") return cell.rev_task_per_1k ?? -1;
+        if (!cell) return undefined;
+        if (metric === "rev_ei") return cell.rev_task_per_1k ?? undefined;
         if (metric === "tasks") return cell.total_tasks;
-        return cell.fwd_task_per_1k ?? -1;
+        return cell.fwd_task_per_1k ?? undefined;
       },
+      sortUndefined: "last",
       header: () => (
         <div className="text-right">
           <div>{wk.short_label || wk.week_label}</div>
@@ -167,12 +171,16 @@ export function WeeklyView() {
     }));
 
     return [...baseCols, ...weekCols];
-  }, [dimension, metric, weeksMeta, openHubDrawer, setFilter]);
+  }, [dimension, metric, weeksMeta]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <PageHeader
+        title="Weekly Matrix"
+        subtitle="Sun–Sat weekly cohort grid. Click any entity to open its full profile."
+      />
       <ErrorBoundary name="Weekly Controls">
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-3">
+        <SectionCard className="space-y-3" bodyClassName="space-y-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             {/* Dimension switcher */}
             <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11.5px] font-semibold">
@@ -293,19 +301,24 @@ export function WeeklyView() {
                   <X className="h-3 w-3" />
                 </button>
               )}
-              <button type="submit" className="ml-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)] cursor-pointer">
+              <button type="submit" className="ml-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--accent)] cursor-pointer">
                 Search
               </button>
             </form>
           </div>
-        </div>
+        </SectionCard>
       </ErrorBoundary>
 
       <ErrorBoundary name="Weekly Matrix Table">
-        <div className="relative rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+        <SectionCard
+          title={`Cohort Ledger (${fmtInt(filteredRows.length)})`}
+          subtitle={`${weeksMeta.length} Sun–Sat week${weeksMeta.length === 1 ? "" : "s"} in range`}
+          className="relative"
+          bodyClassName="p-0"
+        >
           <LoadingOverlay active={isLoading || isFetching} message="Computing Sun–Sat weekly cohorts..." />
           {error && (
-            <div className="mb-3 rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] p-2.5 text-[12px] text-[var(--rose)]">
+            <div className="m-4 rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] p-2.5 text-[12px] text-[var(--rose)]">
               Weekly matrix error: {String((error as Error)?.message || error)}
             </div>
           )}
@@ -317,7 +330,7 @@ export function WeeklyView() {
             maxHeightClass="max-h-[540px]"
             emptyText="No entities match the selected weekly criteria."
           />
-        </div>
+        </SectionCard>
       </ErrorBoundary>
     </div>
   );

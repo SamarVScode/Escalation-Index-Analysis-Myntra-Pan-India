@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useDcMappingAudit, useEscalationBacklog, useRawTicketSearch } from "@/lib/api/hooks";
 import type { RawTicketRow } from "@/lib/contracts/escalation";
 import { fmtInt, fmtMrp } from "@/lib/aggregation/math";
 import { CHART_PALETTE, DonutChart, GroupedBarChart } from "@/components/charts/Charts";
 import { DataTable } from "@/components/data-table/DataTable";
+import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
 import { CopyButton, DataStatusBadge, LegBadge, LoadingOverlay } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
@@ -26,8 +27,15 @@ export function AuditView({
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [ticketStatus, setTicketStatus] = useState("");
   const [ctsCohort, setCtsCohort] = useState("");
-  const [offset, setOffset] = useState(0);
-  const pageSize = 50;
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
+
+  const filterKey = JSON.stringify([startDate, endDate, filters]);
+  useEffect(() => {
+    setPageIndex(0);
+  }, [filterKey]);
+
+  const offset = pageIndex * pageSize;
 
   const tickets = useRawTicketSearch(
     {
@@ -170,11 +178,29 @@ export function AuditView({
 
   const totalCount = tickets.data?.total_count || 0;
 
+  const headerMeta =
+    tab === "tickets"
+      ? {
+          title: "Tickets",
+          subtitle: "Server-paginated raw ticket explorer. Search by AWB, agent name, agent ID, Dexter or Category 3.",
+        }
+      : tab === "backlog"
+      ? {
+          title: "Backlog",
+          subtitle: "Open tickets, aging cohorts and MRP exposure across your active scope.",
+        }
+      : {
+          title: "Hygiene",
+          subtitle: "Hubs missing OFD/OFP denominators or upstream DC mapping audit.",
+        };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <PageHeader title={headerMeta.title} subtitle={headerMeta.subtitle} />
+
       {/* Sub-navigation Tabs (hidden on dedicated /tickets, /backlog, /hygiene routes) */}
       {!lockTab && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5">
           <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[12px] font-semibold">
             {[
               { id: "tickets", label: "Ticket Explorer (Raw Audit)" },
@@ -200,25 +226,28 @@ export function AuditView({
       {/* TAB 1: Ticket Explorer */}
       {tab === "tickets" && (
         <ErrorBoundary name="Ticket Explorer">
-          <div className="relative rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-3">
-            <LoadingOverlay active={tickets.isLoading || tickets.isFetching} message="Querying ticket records..." />
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <SectionCard
+            title={`All Tickets (${fmtInt(totalCount)})`}
+            subtitle="Delayed Delivery rows included in Forward"
+            className="relative"
+            bodyClassName="p-0"
+            actions={
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  setOffset(0);
+                  setPageIndex(0);
                   setSubmittedSearch(draftSearch.trim());
                 }}
                 className="flex flex-wrap items-center gap-2"
               >
                 <div className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12px]">
-                  <Search className="h-3.5 w-3.5 text-[var(--ink-muted)] mr-1.5" />
+                  <Search className="mr-1.5 h-3.5 w-3.5 text-[var(--ink-muted)]" />
                   <input
                     type="text"
                     value={draftSearch}
                     onChange={(e) => setDraftSearch(e.target.value)}
                     placeholder="AWB / Agent / ID / Dexter / Cat3..."
-                    className="w-[220px] sm:w-[270px] bg-transparent focus:outline-none"
+                    className="w-[210px] bg-transparent focus:outline-none sm:w-[250px]"
                   />
                   {draftSearch && (
                     <button
@@ -226,9 +255,9 @@ export function AuditView({
                       onClick={() => {
                         setDraftSearch("");
                         setSubmittedSearch("");
-                        setOffset(0);
+                        setPageIndex(0);
                       }}
-                      className="text-[var(--ink-muted)] px-1 cursor-pointer"
+                      className="cursor-pointer px-1 text-[var(--ink-muted)]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -239,9 +268,9 @@ export function AuditView({
                   value={ticketStatus}
                   onChange={(e) => {
                     setTicketStatus(e.target.value);
-                    setOffset(0);
+                    setPageIndex(0);
                   }}
-                  className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11.5px] font-semibold"
+                  className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[12px] font-semibold"
                 >
                   <option value="">All Statuses</option>
                   {["OPEN", "REOPENED", "CLOSED", "RESOLVED"].map((s) => (
@@ -256,94 +285,79 @@ export function AuditView({
                   value={ctsCohort}
                   onChange={(e) => {
                     setCtsCohort(e.target.value);
-                    setOffset(0);
+                    setPageIndex(0);
                   }}
                   placeholder="CTS cohort..."
-                  className="w-[125px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px]"
+                  className="w-[120px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12px]"
                 />
 
                 <button
                   type="submit"
-                  className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-[11.5px] font-bold text-[var(--accent)] hover:opacity-90 cursor-pointer"
+                  className="cursor-pointer rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--accent)] hover:opacity-90"
                 >
-                  Search Tickets
+                  Search
                 </button>
               </form>
-
-              <div className="flex items-center gap-2 font-mono-num text-[11px] text-[var(--ink-muted)]">
-                <span>
-                  Total: <strong className="text-[var(--ink-primary)]">{fmtInt(totalCount)}</strong>
-                </span>
-                <button
-                  type="button"
-                  disabled={offset === 0}
-                  onClick={() => setOffset((o) => Math.max(0, o - pageSize))}
-                  className="inline-flex items-center gap-0.5 rounded border border-[var(--border-hairline)] px-2 py-1 disabled:opacity-40 cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" /> Prev 50
-                </button>
-                <button
-                  type="button"
-                  disabled={offset + pageSize >= totalCount}
-                  onClick={() => setOffset((o) => o + pageSize)}
-                  className="inline-flex items-center gap-0.5 rounded border border-[var(--border-hairline)] px-2 py-1 disabled:opacity-40 cursor-pointer"
-                >
-                  Next 50 <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-
+            }
+          >
+            <LoadingOverlay active={tickets.isLoading || tickets.isFetching} message="Querying ticket records..." />
             <DataTable
               data={tickets.data?.rows || []}
               columns={ticketColumns}
-              defaultPageSize={50}
+              defaultPageSize={pageSize}
+              serverPagination={{
+                totalCount,
+                pageIndex,
+                pageSize,
+                onPageChange: setPageIndex,
+                onPageSizeChange: setPageSize,
+              }}
               stickyFirstCol
-              maxHeightClass="max-h-[520px]"
+              maxHeightClass="max-h-[560px]"
               emptyText="No matching tickets found."
             />
-          </div>
+          </SectionCard>
         </ErrorBoundary>
       )}
 
       {/* TAB 2: Backlog & CTS Risk */}
       {tab === "backlog" && (
         <ErrorBoundary name="Backlog & CTS Risk">
-          <div className="relative space-y-4">
+          <div className="relative space-y-5">
             <LoadingOverlay active={backlog.isLoading || backlog.isFetching} message="Calculating backlog MRP exposure..." />
             {backlog.data && (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden">
-                  <div className="border-r border-b sm:border-b-0 border-[var(--border-soft)] p-3">
-                    <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Total Tickets</div>
-                    <div className="mt-1 font-mono-num text-[18px] font-bold">{fmtInt(backlog.data.total_rows)}</div>
+                <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:grid-cols-5">
+                  <div className="border-b border-r border-[var(--border-soft)] px-4 py-3 sm:border-b-0">
+                    <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Total Tickets</div>
+                    <div className="mt-1 font-mono-num text-[20px] font-bold">{fmtInt(backlog.data.total_rows)}</div>
                   </div>
-                  <div className="sm:border-r border-b sm:border-b-0 border-[var(--border-soft)] p-3">
-                    <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Open</div>
-                    <div className="mt-1 font-mono-num text-[18px] font-bold text-[var(--rose)]">
+                  <div className="border-b border-[var(--border-soft)] px-4 py-3 sm:border-b-0 sm:border-r">
+                    <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Open</div>
+                    <div className="mt-1 font-mono-num text-[20px] font-bold text-[var(--rose)]">
                       {fmtInt(backlog.data.total_open)}
                     </div>
                   </div>
-                  <div className="border-r border-[var(--border-soft)] p-3">
-                    <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Open Share %</div>
-                    <div className="mt-1 font-mono-num text-[18px] font-bold">{backlog.data.open_pct.toFixed(1)}%</div>
+                  <div className="border-r border-[var(--border-soft)] px-4 py-3">
+                    <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Open Share %</div>
+                    <div className="mt-1 font-mono-num text-[20px] font-bold">{backlog.data.open_pct.toFixed(1)}%</div>
                   </div>
-                  <div className="border-r border-[var(--border-soft)] p-3">
-                    <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Reopened</div>
-                    <div className="mt-1 font-mono-num text-[18px] font-bold text-[var(--amber)]">
+                  <div className="border-r border-[var(--border-soft)] px-4 py-3">
+                    <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Reopened</div>
+                    <div className="mt-1 font-mono-num text-[20px] font-bold text-[var(--amber)]">
                       {fmtInt(backlog.data.total_reopened)}
                     </div>
                   </div>
-                  <div className="p-3">
-                    <div className="text-[10.5px] font-semibold text-[var(--ink-muted)]">Open MRP At Risk</div>
-                    <div className="mt-1 font-mono-num text-[18px] font-bold text-[var(--rose)]">
+                  <div className="px-4 py-3">
+                    <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Open MRP At Risk</div>
+                    <div className="mt-1 font-mono-num text-[20px] font-bold text-[var(--rose)]">
                       {fmtMrp(backlog.data.total_mrp_at_risk)}
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  <div className="lg:col-span-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-                    <h3 className="text-[13px] font-bold mb-2">Ticket Status Split</h3>
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                  <SectionCard title="Ticket Status Split" className="lg:col-span-4">
                     <div className="h-[240px]">
                       <DonutChart
                         labels={backlog.data.by_status.map((s) => s.status_status)}
@@ -351,9 +365,8 @@ export function AuditView({
                         centerText={fmtInt(backlog.data.total_rows)}
                       />
                     </div>
-                  </div>
-                  <div className="lg:col-span-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-                    <h3 className="text-[13px] font-bold mb-2">CTS Aging Cohort (Open vs Closed)</h3>
+                  </SectionCard>
+                  <SectionCard title="CTS Aging Cohort (Open vs Closed)" className="lg:col-span-8">
                     <div className="h-[240px]">
                       <GroupedBarChart
                         labels={backlog.data.by_cohort.map((c) => c.cts_cohort)}
@@ -363,16 +376,15 @@ export function AuditView({
                         ]}
                       />
                     </div>
-                  </div>
+                  </SectionCard>
                 </div>
 
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-2">
-                    <h3 className="text-[13px] font-bold">Backlog by AL</h3>
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                  <SectionCard title="Backlog by AL" bodyClassName="p-0">
                     <DataTable
                       data={backlog.data.by_al_backlog}
                       defaultPageSize={15}
-                      maxHeightClass="max-h-[340px]"
+                      maxHeightClass="max-h-[360px]"
                       columns={[
                         { accessorKey: "al", header: "AL", cell: ({ getValue }) => <span className="font-bold">{String(getValue())}</span> },
                         { accessorKey: "open_count", header: () => <span className="block text-right">Open</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
@@ -381,13 +393,12 @@ export function AuditView({
                         { accessorKey: "mrp_sum", header: () => <span className="block text-right">MRP</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtMrp(getValue() as number) },
                       ]}
                     />
-                  </div>
-                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-2">
-                    <h3 className="text-[13px] font-bold">Backlog by Source DC</h3>
+                  </SectionCard>
+                  <SectionCard title="Backlog by Source DC" bodyClassName="p-0">
                     <DataTable
                       data={backlog.data.by_source_dc_backlog}
                       defaultPageSize={15}
-                      maxHeightClass="max-h-[340px]"
+                      maxHeightClass="max-h-[360px]"
                       columns={[
                         { accessorKey: "source_dc", header: "Source DC", cell: ({ getValue }) => <span className="font-bold">{String(getValue())}</span> },
                         { accessorKey: "open_count", header: () => <span className="block text-right">Open</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
@@ -396,7 +407,7 @@ export function AuditView({
                         { accessorKey: "mrp_sum", header: () => <span className="block text-right">MRP</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtMrp(getValue() as number) },
                       ]}
                     />
-                  </div>
+                  </SectionCard>
                 </div>
               </>
             )}
@@ -407,20 +418,23 @@ export function AuditView({
       {/* TAB 3: Data Hygiene & Mapping */}
       {tab === "hygiene" && (
         <ErrorBoundary name="Data Hygiene & DC Mapping">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-2.5">
-              <h3 className="text-[13px] font-bold">Hubs With Non-OK Data Status ({fmtInt(nonOkHubs.length)})</h3>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <SectionCard
+              title={`Hubs With Non-OK Data Status (${fmtInt(nonOkHubs.length)})`}
+              className="lg:col-span-8"
+              bodyClassName="p-0"
+            >
               <DataTable
                 data={nonOkHubs}
                 defaultPageSize={25}
-                maxHeightClass="max-h-[420px]"
+                maxHeightClass="max-h-[460px]"
                 onRowClick={(r) => openHubDrawer(r.dexter)}
                 columns={[
                   {
                     accessorKey: "dexter",
                     header: "Dexter",
                     cell: ({ row }) => (
-                      <button type="button" onClick={() => openHubDrawer(row.original.dexter)} className="font-bold text-[var(--accent)] hover:underline cursor-pointer">
+                      <button type="button" onClick={() => openHubDrawer(row.original.dexter)} className="cursor-pointer font-bold text-[var(--accent)] hover:underline">
                         {row.original.dexter}
                       </button>
                     ),
@@ -435,25 +449,24 @@ export function AuditView({
                   { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue())} /> },
                 ]}
               />
-            </div>
+            </SectionCard>
 
-            <div className="relative lg:col-span-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-2.5">
+            <SectionCard title="Upstream DC Mapping Table" className="relative lg:col-span-4">
               <LoadingOverlay active={mappingAudit.isLoading} message="Auditing DC mapping..." />
-              <h3 className="text-[13px] font-bold">Upstream DC Mapping Table</h3>
-              <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 p-3 text-[12px] space-y-1.5 font-mono-num">
+              <div className="space-y-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 p-3 font-mono-num text-[12px]">
                 <div className="flex justify-between">
-                  <span className="text-[var(--ink-muted)] font-sans">Mapped Entries:</span>
+                  <span className="font-sans text-[var(--ink-muted)]">Mapped Entries:</span>
                   <strong>{fmtInt(mappingAudit.data?.count || mappingAudit.data?.rows?.length || 0)}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[var(--ink-muted)] font-sans">Zero-Task / Missing Hubs:</span>
+                  <span className="font-sans text-[var(--ink-muted)]">Zero-Task / Missing Hubs:</span>
                   <strong>{fmtInt(nonOkHubs.length)}</strong>
                 </div>
               </div>
-              <p className="text-[11px] text-[var(--ink-muted)]">
+              <p className="mt-3 text-[12px] text-[var(--ink-muted)]">
                 Cross-references hubs reporting escalations without matching OFD/OFP volume or missing source DC mappings.
               </p>
-            </div>
+            </SectionCard>
           </div>
         </ErrorBoundary>
       )}

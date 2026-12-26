@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowUpRight, Filter, Search, ShieldAlert, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -10,11 +10,13 @@ import type { Cat3Row } from "@/lib/contracts/escalation";
 import { fmtInt, isSafetyCat3 } from "@/lib/aggregation/math";
 import { CHART_PALETTE, HorizontalBarChart, MultiLineChart } from "@/components/charts/Charts";
 import { DataTable } from "@/components/data-table/DataTable";
+import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
 import { LegBadge, LoadingOverlay, TaskMagCell } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
 export function Cat3View() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { filteredModel, summaryLoading, startDate, endDate, setFilter, openPivotModal } = useWorkspace();
 
   const [safetyOnly, setSafetyOnly] = useState(false);
@@ -112,8 +114,9 @@ export function Cat3View() {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setFilter("category_3", row.original.category_3);
-                router.push("/audit");
+                const sp = new URLSearchParams(searchParams.toString());
+                sp.set("category_3", row.original.category_3);
+                router.push(`/tickets?${sp.toString()}`);
               }}
               className="inline-flex items-center gap-0.5 rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--accent)] hover:opacity-90 cursor-pointer"
             >
@@ -123,12 +126,18 @@ export function Cat3View() {
         ),
       },
     ],
-    [maxCatTasks, router, setFilter]
+    [maxCatTasks, router, searchParams, setFilter]
   );
 
   // Pivot Matrix top 10 Category columns
-  const matrixCols = useMemo(() => (matrix.data?.columns || []).slice(0, 10), [matrix.data?.columns]);
-  const matrixRows = useMemo(() => (matrix.data?.rows || []).slice(0, 80), [matrix.data?.rows]);
+  const allMatrixCols = matrix.data?.columns || [];
+  const allMatrixRows = matrix.data?.rows || [];
+  const matrixCols = useMemo(() => allMatrixCols.slice(0, 10), [allMatrixCols]);
+  const matrixRows = useMemo(() => allMatrixRows.slice(0, 80), [allMatrixRows]);
+  const matrixTruncatedNote =
+    allMatrixRows.length > matrixRows.length || allMatrixCols.length > matrixCols.length
+      ? `Showing top ${fmtInt(matrixRows.length)} of ${fmtInt(allMatrixRows.length)} entities · top ${fmtInt(matrixCols.length)} of ${fmtInt(allMatrixCols.length)} categories`
+      : "";
   const maxCellVal = useMemo(() => {
     let m = 1;
     for (const r of matrixRows) {
@@ -141,14 +150,20 @@ export function Cat3View() {
   }, [matrixRows, matrixCols]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <PageHeader
+        title="Category 3"
+        subtitle="Category mix, pareto ranking, daily trajectory and entity cross-pivot. Delayed categories count as Forward."
+      />
       {/* Row 1: Pareto + Top 5 Daily Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <ErrorBoundary name="Cat3 Pareto">
-          <div className="relative lg:col-span-6 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <SectionCard
+            title="Top Category 3 Pareto"
+            subtitle="Click any bar to filter workspace"
+            className="relative lg:col-span-6"
+          >
             <LoadingOverlay active={summaryLoading} message="Ranking Category 3..." />
-            <h2 className="text-[13px] font-bold text-[var(--ink-primary)] mb-1">Top Category 3 Pareto</h2>
-            <p className="text-[11px] text-[var(--ink-muted)] mb-3">Click any Category 3 bar to filter workspace</p>
             <HorizontalBarChart
               labels={top10Cats.map((c) => c.category_3)}
               data={top10Cats.map((c) => c.task_count)}
@@ -157,33 +172,33 @@ export function Cat3View() {
               decimals={0}
               onBarClick={(lbl) => setFilter("category_3", lbl)}
             />
-          </div>
+          </SectionCard>
         </ErrorBoundary>
 
         <ErrorBoundary name="Top 5 Cat3 Daily Trend">
-          <div className="relative lg:col-span-6 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+          <SectionCard
+            title="Top 5 Category 3 Daily Trend"
+            subtitle="Daily ticket trajectory for dominant escalation drivers"
+            className="relative lg:col-span-6"
+          >
             <LoadingOverlay active={summaryLoading} message="Loading daily trend..." />
-            <h2 className="text-[13px] font-bold text-[var(--ink-primary)] mb-1">Top 5 Category 3 Daily Trend</h2>
-            <p className="text-[11px] text-[var(--ink-muted)] mb-3">Daily ticket trajectory for dominant escalation drivers</p>
             <div className="h-[275px]">
               <MultiLineChart labels={cat3TrendData.labels} series={cat3TrendData.series} />
             </div>
-          </div>
+          </SectionCard>
         </ErrorBoundary>
       </div>
 
       {/* Row 2: Full Category 3 Ledger */}
       <ErrorBoundary name="Category 3 Master Table">
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <SectionCard
+          title={`Complete Category 3 Ledger (${fmtInt(filteredCats.length)})`}
+          actions={
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-[13px] font-bold text-[var(--ink-primary)]">
-                Complete Category 3 Ledger ({fmtInt(filteredCats.length)})
-              </h3>
               <button
                 type="button"
                 onClick={() => setSafetyOnly((s) => !s)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold cursor-pointer ${
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
                   safetyOnly
                     ? "border-[var(--rose-border)] bg-[var(--rose-soft)] text-[var(--rose)]"
                     : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]"
@@ -192,59 +207,57 @@ export function Cat3View() {
                 <ShieldAlert className="h-3.5 w-3.5" />
                 Safety / Critical Only
               </button>
-            </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setQuery(draftQuery);
-              }}
-              className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px]"
-            >
-              <Search className="h-3.5 w-3.5 text-[var(--ink-muted)] mr-1.5" />
-              <input
-                type="text"
-                value={draftQuery}
-                onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Search Category 3 (Enter)..."
-                className="w-[175px] bg-transparent focus:outline-none"
-              />
-              {draftQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftQuery("");
-                    setQuery("");
-                  }}
-                  className="text-[var(--ink-muted)] px-1 cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setQuery(draftQuery);
+                }}
+                className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[12px]"
+              >
+                <Search className="mr-1.5 h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                <input
+                  type="text"
+                  value={draftQuery}
+                  onChange={(e) => setDraftQuery(e.target.value)}
+                  placeholder="Search Category 3..."
+                  className="w-[175px] bg-transparent focus:outline-none"
+                />
+                {draftQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftQuery("");
+                      setQuery("");
+                    }}
+                    className="cursor-pointer px-1 text-[var(--ink-muted)]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                <button type="submit" className="ml-1 cursor-pointer rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--accent)]">
+                  Search
                 </button>
-              )}
-              <button type="submit" className="ml-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)] cursor-pointer">
-                Search
-              </button>
-            </form>
-          </div>
-
-          <DataTable data={filteredCats} columns={catColumns} defaultPageSize={25} maxHeightClass="max-h-[400px]" />
-        </div>
+              </form>
+            </div>
+          }
+          bodyClassName="p-0"
+        >
+          <DataTable data={filteredCats} columns={catColumns} defaultPageSize={25} maxHeightClass="max-h-[420px]" />
+        </SectionCard>
       </ErrorBoundary>
 
       {/* Row 3: Cross-Pivot Matrix */}
       <ErrorBoundary name="Cross-Pivot Heatmap">
-        <div className="relative rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 space-y-3">
-          <LoadingOverlay active={matrix.isLoading || matrix.isFetching} message="Building cross-pivot matrix..." />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-[13px] font-bold text-[var(--ink-primary)]">
-                Entity × Category 3 Cross-Pivot Heatmap
-              </h3>
-              <p className="text-[11px] text-[var(--ink-muted)]">
-                Click any entity name or cell count to open detailed breakdown modal
-              </p>
-            </div>
-            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px] font-semibold">
+        <SectionCard
+          title="Entity × Category 3 Cross-Pivot Heatmap"
+          subtitle={
+            matrixTruncatedNote
+              ? `Click any entity or count for breakdown · ${matrixTruncatedNote}`
+              : "Click any entity name or cell count to open detailed breakdown modal"
+          }
+          actions={
+            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11.5px] font-semibold">
               {[
                 { id: "region", label: "Region" },
                 { id: "cl", label: "CL" },
@@ -256,7 +269,7 @@ export function Cat3View() {
                   key={d.id}
                   type="button"
                   onClick={() => setMatrixDim(d.id as typeof matrixDim)}
-                  className={`rounded px-2.5 py-1 cursor-pointer ${
+                  className={`cursor-pointer rounded px-2.5 py-1 ${
                     matrixDim === d.id ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
                   }`}
                 >
@@ -264,17 +277,20 @@ export function Cat3View() {
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="max-h-[460px] overflow-auto rounded-lg border border-[var(--border-hairline)]">
-            <table className="w-full text-left text-[11.5px] border-collapse">
+          }
+          className="relative"
+          bodyClassName="p-0"
+        >
+          <LoadingOverlay active={matrix.isLoading || matrix.isFetching} message="Building cross-pivot matrix..." />
+          <div className="max-h-[460px] overflow-auto">
+            <table className="w-full border-collapse text-left text-[12px]">
               <thead className="sticky top-0 z-10 bg-[var(--bg-subtle)]">
-                <tr className="border-b border-[var(--border-hairline)] text-[10px] font-bold uppercase text-[var(--ink-muted)]">
-                  <th className="sticky left-0 z-20 bg-[var(--bg-subtle)] px-3 py-2 border-r border-[var(--border-hairline)]">
+                <tr className="border-b border-[var(--border-hairline)] text-[10.5px] font-bold uppercase text-[var(--ink-muted)]">
+                  <th className="sticky left-0 z-20 border-r border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2">
                     {matrixDim.replace("_", " ")}
                   </th>
                   {matrixCols.map((c) => (
-                    <th key={c} className="px-2.5 py-2 text-right max-w-[130px] truncate" title={c}>
+                    <th key={c} className="max-w-[130px] truncate px-2.5 py-2 text-right" title={c}>
                       {c}
                     </th>
                   ))}
@@ -284,11 +300,11 @@ export function Cat3View() {
               <tbody className="divide-y divide-[var(--border-soft)]">
                 {matrixRows.map((r) => (
                   <tr key={r.entity} className="hover:bg-[var(--bg-subtle)]/40">
-                    <td className="sticky left-0 z-[5] bg-[var(--bg-surface)] px-3 py-1.5 font-bold border-r border-[var(--border-hairline)] whitespace-nowrap">
+                    <td className="sticky left-0 z-[5] whitespace-nowrap border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-bold">
                       <button
                         type="button"
                         onClick={() => openPivotModal({ dimension: matrixDim, entity: r.entity })}
-                        className="text-[var(--accent)] hover:underline cursor-pointer"
+                        className="cursor-pointer text-[var(--accent)] hover:underline"
                       >
                         {r.entity}
                       </button>
@@ -299,14 +315,14 @@ export function Cat3View() {
                       return (
                         <td
                           key={c}
-                          className="px-2.5 py-1.5 text-right font-mono-num"
+                          className="px-2.5 py-2 text-right font-mono-num"
                           style={val > 0 ? { backgroundColor: `rgba(37, 99, 235, ${intensity})` } : undefined}
                         >
                           {val > 0 ? (
                             <button
                               type="button"
                               onClick={() => openPivotModal({ dimension: matrixDim, entity: r.entity, focusCat: c })}
-                              className="font-semibold hover:underline cursor-pointer"
+                              className="cursor-pointer font-semibold hover:underline"
                             >
                               {fmtInt(val)}
                             </button>
@@ -316,13 +332,13 @@ export function Cat3View() {
                         </td>
                       );
                     })}
-                    <td className="px-3 py-1.5 text-right font-mono-num font-bold">{fmtInt(r.total)}</td>
+                    <td className="px-3 py-2 text-right font-mono-num font-bold">{fmtInt(r.total)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </SectionCard>
       </ErrorBoundary>
     </div>
   );
