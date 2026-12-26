@@ -29,18 +29,18 @@ export function PageHeader({
 }) {
   return (
     <div
-      className={`flex flex-wrap items-start justify-between gap-3 ${
+      className={`flex flex-wrap items-start justify-between gap-2 ${
         profileType
-          ? "rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3.5 shadow-card sm:px-5 sm:py-4"
+          ? "rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2.5 shadow-card sm:px-3.5"
           : ""
       }`}
     >
       <div className="min-w-0 flex-1">
         {breadcrumbs.length > 0 && (
-          <nav aria-label="Breadcrumb" className="mb-1.5 flex flex-wrap items-center gap-1 text-[12px] text-[var(--ink-muted)]">
+          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1 text-[11px] text-[var(--ink-muted)]">
             {breadcrumbs.map((b, i) => (
               <React.Fragment key={`${b.label}-${i}`}>
-                {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-[var(--ink-faint)]" />}
+                {i > 0 && <ChevronRight className="h-3 w-3 text-[var(--ink-faint)]" />}
                 {b.href ? (
                   <AppLink href={b.href} className="font-medium hover:text-[var(--accent)] hover:underline">
                     {b.label}
@@ -52,20 +52,20 @@ export function PageHeader({
             ))}
           </nav>
         )}
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {profileType && (
-            <span className="inline-flex shrink-0 items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[var(--accent)]">
+            <span className="inline-flex shrink-0 items-center rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[var(--accent)]">
               {profileType}
             </span>
           )}
-          <h2 className="break-words text-[20px] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-[22px]">
+          <h2 className="break-words text-[16px] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-[18px]">
             {title}
           </h2>
         </div>
-        {subtitle && <p className="mt-1 text-[12.5px] text-[var(--ink-muted)]">{subtitle}</p>}
-        {metaRow && <div className="mt-2.5 flex flex-wrap items-center gap-2">{metaRow}</div>}
+        {subtitle && <p className="mt-0.5 text-[11.5px] text-[var(--ink-muted)]">{subtitle}</p>}
+        {metaRow && <div className="mt-2 flex flex-wrap items-center gap-1.5">{metaRow}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
     </div>
   );
 }
@@ -87,18 +87,18 @@ export function SectionCard({
 }) {
   return (
     <section
-      className={`overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card ${className}`}
+      className={`overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card ${className}`}
     >
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] px-3 py-2">
           <div className="min-w-0">
-            {title && <h3 className="text-[14px] font-bold text-[var(--ink-primary)]">{title}</h3>}
-            {subtitle && <p className="mt-0.5 text-[12px] text-[var(--ink-muted)]">{subtitle}</p>}
+            {title && <h3 className="text-[12.5px] font-bold text-[var(--ink-primary)]">{title}</h3>}
+            {subtitle && <p className="text-[11px] text-[var(--ink-muted)]">{subtitle}</p>}
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
         </div>
       )}
-      <div className={bodyClassName || "p-4"}>{children}</div>
+      <div className={bodyClassName || "p-3"}>{children}</div>
     </section>
   );
 }
@@ -117,15 +117,15 @@ function KpiCell({
   accentClass?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">{label}</span>
+    <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2">
+      <div className="flex items-center justify-between gap-1.5">
+        <span className="truncate text-[11px] font-bold text-[var(--ink-secondary)]">{label}</span>
         {badge}
       </div>
-      <div className={`font-mono-num text-[26px] font-extrabold leading-tight tracking-tight ${accentClass || "text-[var(--ink-primary)]"}`}>
+      <div className={`font-mono-num text-[20px] font-extrabold leading-tight tracking-tight sm:text-[21px] ${accentClass || "text-[var(--ink-primary)]"}`}>
         {value}
       </div>
-      {sub !== undefined && <div className="truncate text-[12px] font-medium text-[var(--ink-muted)]">{sub}</div>}
+      {sub !== undefined && <div className="truncate text-[11px] font-medium text-[var(--ink-muted)]">{sub}</div>}
     </div>
   );
 }
@@ -275,26 +275,26 @@ export function RankedNumbersCard({
                     </span>
                   )}
                   <div className="min-w-0">
-                    <div className="truncate text-[13px] font-bold text-[var(--ink-primary)]" title={item.label}>
+                    <div className="truncate text-[12px] font-bold text-[var(--ink-primary)]" title={item.label}>
                       {item.label}
                     </div>
                     {item.sublabel && (
-                      <div className="truncate text-[11.5px] font-medium text-[var(--ink-muted)]">
+                      <div className="truncate text-[10.5px] font-medium text-[var(--ink-muted)]">
                         {item.sublabel}
                       </div>
                     )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   {item.threshold !== undefined ? (
                     <EiBadge value={item.value ?? null} threshold={item.threshold} />
                   ) : (
-                    <span className="font-mono-num text-[14px] font-extrabold text-[var(--ink-primary)]">
+                    <span className="font-mono-num text-[12.5px] font-extrabold text-[var(--ink-primary)]">
                       {formatValue ? formatValue(item.value) : fmtInt(item.value ?? 0)}
                     </span>
                   )}
                   {item.sharePct !== undefined && (
-                    <span className="w-[46px] text-right font-mono-num text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                    <span className="w-[42px] text-right font-mono-num text-[10.5px] font-semibold text-[var(--ink-muted)]">
                       {item.sharePct.toFixed(1)}%
                     </span>
                   )}
@@ -307,7 +307,7 @@ export function RankedNumbersCard({
                 <AppLink
                   key={item.key}
                   href={item.href}
-                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-[var(--accent-soft)]"
+                  className="flex items-center justify-between gap-2 px-3 py-1.5 transition-colors hover:bg-[var(--accent-soft)]"
                 >
                   {inner}
                 </AppLink>
@@ -319,14 +319,14 @@ export function RankedNumbersCard({
                   key={item.key}
                   type="button"
                   onClick={item.onClick}
-                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[var(--accent-soft)]"
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left transition-colors hover:bg-[var(--accent-soft)]"
                 >
                   {inner}
                 </button>
               );
             }
             return (
-              <div key={item.key} className="flex items-center justify-between gap-3 px-4 py-2.5">
+              <div key={item.key} className="flex items-center justify-between gap-2 px-3 py-1.5">
                 {inner}
               </div>
             );
@@ -334,6 +334,61 @@ export function RankedNumbersCard({
         </div>
       )}
     </SectionCard>
+  );
+}
+
+export interface ProfileTabItem<T extends string = string> {
+  id: T;
+  label: string;
+  count?: number | string;
+}
+
+/** Compact inline tab bar for instant section switching inside every profile view. */
+export function ProfileTabs<T extends string>({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: ProfileTabItem<T>[];
+  active: T;
+  onChange: (id: T) => void;
+}) {
+  return (
+    <div
+      role="tablist"
+      className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-card"
+    >
+      {tabs.map((t) => {
+        const isActive = t.id === active;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => onChange(t.id)}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
+              isActive
+                ? "bg-[var(--accent)] text-white shadow-2xs"
+                : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+            }`}
+          >
+            <span>{t.label}</span>
+            {t.count !== undefined && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono-num text-[10px] font-bold leading-none ${
+                  isActive
+                    ? "bg-white/20 text-white"
+                    : "bg-[var(--bg-subtle)] text-[var(--ink-muted)]"
+                }`}
+              >
+                {typeof t.count === "number" ? fmtInt(t.count) : t.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

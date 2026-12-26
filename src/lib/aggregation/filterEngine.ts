@@ -164,7 +164,7 @@ export function applyFiltersToSummary(
   } else {
     const dcMap = new Map<
       string,
-      SourceDCRow & { cats: Map<string, number> }
+      SourceDCRow & { cats: Map<string, number>; childCount: number }
     >();
     for (const h of dexRows) {
       const k = h.source_dc || "Unassigned";
@@ -183,6 +183,7 @@ export function applyFiltersToSummary(
           rev_task_per_1k: null,
           total_tasks: 0,
           dexter_count: 0,
+          childCount: 0,
           top_category_3: null,
           top_category_count: 0,
           cats: new Map(),
@@ -194,6 +195,9 @@ export function applyFiltersToSummary(
       b.ofp += Number(h.ofp) || 0;
       b.reverse_task += h.reverse_task;
       b.dexter_count += 1;
+      if ((h.dexter || "").toUpperCase() !== k.toUpperCase()) {
+        b.childCount += 1;
+      }
       if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
         b.cats.set(
           h.top_category_3,
@@ -217,6 +221,7 @@ export function applyFiltersToSummary(
           rev_task_per_1k: calcWeightedEI(b.reverse_task, b.ofp),
           total_tasks: b.forward_task + b.reverse_task,
           dexter_count: b.dexter_count,
+          child_dexter_count: b.childCount,
           top_category_3: top.name,
           top_category_count: top.count,
         };

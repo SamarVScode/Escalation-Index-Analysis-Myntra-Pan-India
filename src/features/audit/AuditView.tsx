@@ -231,7 +231,7 @@ export function AuditView({
         };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader title={headerMeta.title} subtitle={headerMeta.subtitle} />
 
       {/* Sub-navigation Tabs (hidden on dedicated /tickets, /backlog, /hygiene routes) */}
@@ -382,7 +382,7 @@ export function AuditView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
                   <SectionCard title="Ticket Status Split" className="lg:col-span-4" bodyClassName="p-4">
                     <DonutChart
                       labels={backlog.data.by_status.map((s) => s.status_status)}
@@ -483,7 +483,7 @@ export function AuditView({
       {/* TAB 3: Data Hygiene & Mapping */}
       {tab === "hygiene" && (
         <ErrorBoundary name="Data Hygiene & DC Mapping">
-          <div className="space-y-5">
+          <div className="space-y-3">
             <SectionCard
               title={`Hubs With Non-OK Data Status (${fmtInt(nonOkHubs.length)})`}
               subtitle="Zero-task or missing OFD/OFP denominator anomalies"

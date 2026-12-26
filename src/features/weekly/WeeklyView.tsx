@@ -175,7 +175,7 @@ export function WeeklyView() {
   }, [dimension, metric, weeksMeta]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title="Weekly Matrix"
         subtitle="Sun–Sat weekly cohort grid. Click any entity to open its full profile."

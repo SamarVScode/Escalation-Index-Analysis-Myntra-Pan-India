@@ -171,13 +171,13 @@ export function Cat3View() {
   }, [pagedMatrixRows, matrixCols]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title="Category 3"
         subtitle="Category mix, pareto ranking, daily trajectory and paginated entity cross-pivot. Delayed categories count as Forward."
       />
       {/* Row 1: Ranked Numbers + Top 5 Daily Trend */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         <ErrorBoundary name="Cat3 Summary">
           <div className="min-w-0 lg:col-span-6">
             <RankedNumbersCard

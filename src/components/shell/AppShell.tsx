@@ -325,7 +325,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={buildNavHref(item.href)}
                   onClick={() => setMobileMenuOpen(false)}
                   title={sidebarCollapsed ? item.label : item.subtitle}
-                  className={`group flex items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-[13px] font-semibold transition-colors ${
+                  className={`group flex items-center gap-2 rounded-md border px-2 py-1 text-[12px] font-semibold transition-colors ${
                     active
                       ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
                       : "border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
@@ -404,7 +404,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <NavigationProgress />
       {!isFocusedProfile && (
-        <aside className={`hidden shrink-0 transition-[width] duration-200 lg:block ${sidebarCollapsed ? "w-[58px]" : "w-[220px]"}`}>
+        <aside className={`hidden shrink-0 transition-[width] duration-200 lg:block ${sidebarCollapsed ? "w-[54px]" : "w-[192px]"}`}>
           <div className="sticky top-0 h-screen">{SidebarContent}</div>
         </aside>
       )}
@@ -418,7 +418,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-2.5 sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 sm:px-3">
             <div className="flex min-w-0 items-center gap-2.5">
               {!isFocusedProfile && (
                 <button
@@ -655,7 +655,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-4 p-3 sm:p-4 lg:p-5">
+        <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-3 p-2.5 sm:p-3">
           {!isFocusedProfile && summaryError && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-4 py-2.5 text-[13px] text-[var(--rose)]">
               <div className="flex items-center gap-2">

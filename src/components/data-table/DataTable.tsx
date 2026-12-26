@@ -176,10 +176,10 @@ export function DataTable<T>({
         </div>
       )}
       {(searchable || toolbarExtra) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/30 px-3 py-2 sm:px-4">
-          <div className="flex flex-wrap items-center gap-2">{toolbarExtra}</div>
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/30 px-2.5 py-1.5 sm:px-3">
+          <div className="flex flex-wrap items-center gap-1.5">{toolbarExtra}</div>
           {searchable && !isServer && (
-            <label className="relative flex w-full items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12px] focus-within:border-[var(--accent)] sm:w-auto sm:min-w-[220px]">
+            <label className="relative flex w-full items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px] focus-within:border-[var(--accent)] sm:w-auto sm:min-w-[200px]">
               <Search className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
               <input
                 type="text"
@@ -210,7 +210,7 @@ export function DataTable<T>({
       )}
 
       <div className={`w-full overflow-auto ${maxHeightClass}`}>
-        <table className="w-full border-collapse text-[12.5px]">
+        <table className="w-full border-collapse text-[11.5px]">
           <thead>
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id}>
@@ -226,7 +226,7 @@ export function DataTable<T>({
                     <th
                       key={header.id}
                       onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                      className={`sticky top-0 z-10 h-9 whitespace-nowrap border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-[11px] font-bold uppercase tracking-wide select-none ${
+                      className={`sticky top-0 z-10 h-8 whitespace-nowrap border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2.5 text-[10.5px] font-bold uppercase tracking-wide select-none ${
                         meta?.numeric ? "text-right" : "text-left"
                       } ${canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${
                         sorted ? "text-[var(--accent)]" : "text-[var(--ink-secondary)]"
@@ -296,7 +296,7 @@ export function DataTable<T>({
                     return (
                       <td
                         key={cell.id}
-                        className={`h-9 whitespace-nowrap px-3 text-[var(--ink-primary)] ${
+                        className={`h-8 whitespace-nowrap px-2.5 text-[var(--ink-primary)] ${
                           meta?.numeric ? "text-right font-mono-num" : "text-left"
                         } ${stickyCls}`}
                       >
@@ -317,7 +317,7 @@ export function DataTable<T>({
       </div>
 
       {/* Responsive Unified Pagination Footer */}
-      <div className="flex flex-col gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-3 py-2.5 text-[12px] text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-1.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-2.5 py-1.5 text-[11px] text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start">
           <span className="font-mono-num text-[11.5px] sm:text-[12px]">
             {total && endIdx > 0

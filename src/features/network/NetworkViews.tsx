@@ -1,24 +1,45 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { useScopedTrend } from "@/lib/api/hooks";
+import { useAgentAnalytics, useScopedTrend } from "@/lib/api/hooks";
 import {
   FWD_EI_THRESHOLD,
   REV_EI_THRESHOLD,
   type ALRow,
+  type AgentEntityRow,
   type CLRow,
   type DexterRow,
   type RegionRow,
   type SummaryKpi,
+  type TopAgentRow,
 } from "@/lib/contracts/escalation";
 import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
+import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
-import { MetricKpiStrip, PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { MetricKpiStrip, PageHeader, ProfileTabs, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
+
+function toTopAgentRows(agents: AgentEntityRow[] = []): TopAgentRow[] {
+  const sorted = [...agents].sort((a, b) => b.total_task - a.total_task || b.forward_task - a.forward_task);
+  const grandTotal = sorted.reduce((acc, a) => acc + (Number(a.total_task) || 0), 0);
+  return sorted.map((a, idx) => ({
+    rank: idx + 1,
+    casper_fhr_id: a.casper_fhr_id || "NA",
+    agent_name: a.agent_name,
+    source_dc: a.source_dc || "",
+    dexter: a.dc || "",
+    forward_task: Number(a.forward_task) || 0,
+    reverse_task: Number(a.reverse_task) || 0,
+    total_task: Number(a.total_task) || 0,
+    share_pct: grandTotal > 0 ? Number((((Number(a.total_task) || 0) / grandTotal) * 100).toFixed(2)) : 0,
+    top_category_3: a.top_category_3 || null,
+    top_category_count: Number(a.top_category_count) || 0,
+  }));
+}
 
 function rollupSummary(rows: DexterRow[]): SummaryKpi {
   const ofd = rows.reduce((a, r) => a + (Number(r.ofd) || 0), 0);
@@ -139,7 +160,7 @@ export function RegionsListView() {
     return { breaching, dcs, dexs, worst };
   }, [rows, ranked]);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader title="Regions" subtitle="Regional escalation performance. Click a region to open its focused profile." />
       <MetricKpiStrip
         ariaLabel="Regions directory KPIs"
@@ -162,7 +183,7 @@ export function RegionsListView() {
           { label: "Mapped Source DCs", value: fmtInt(regStats.dcs), sub: `${fmtInt(regStats.dexs)} Dexter rows across zones` },
         ]}
       />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <SectionCard title={`All Regions (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
           <DataTable
             data={rows}
@@ -197,16 +218,34 @@ export function RegionsListView() {
 
 export function RegionProfileView({ region }: { region: string }) {
   const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const [tab, setTab] = useState<"overview" | "cls" | "als" | "dcs" | "dexters" | "agents">("overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.region === region), [allDexters, region]);
   const clGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
     scopeDex.forEach((d) => map.set(d.cl || "Unassigned", [...(map.get(d.cl || "Unassigned") || []), d]));
-    return Array.from(map.entries()).map(([cl, list]) => {
-      const s = rollupSummary(list);
-      return { cl, ...s };
-    });
+    return Array.from(map.entries()).map(([cl, list]) => ({ cl, ...rollupSummary(list) }));
+  }, [scopeDex]);
+  const alGroups = useMemo(() => {
+    const map = new Map<string, DexterRow[]>();
+    scopeDex.forEach((d) => map.set(d.al || "Unassigned", [...(map.get(d.al || "Unassigned") || []), d]));
+    return Array.from(map.entries()).map(([al, list]) => ({ al, cl: list[0]?.cl || "Unassigned", ...rollupSummary(list) }));
+  }, [scopeDex]);
+  const dcGroups = useMemo(() => {
+    const map = new Map<string, DexterRow[]>();
+    scopeDex.forEach((d) => map.set(d.source_dc || "Unassigned", [...(map.get(d.source_dc || "Unassigned") || []), d]));
+    return Array.from(map.entries()).map(([source_dc, list]) => ({
+      source_dc,
+      al: list[0]?.al || "Unassigned",
+      cl: list[0]?.cl || "Unassigned",
+      ...rollupSummary(list),
+    }));
   }, [scopeDex]);
   const trend = useScopedTrend({ start_date: startDate, end_date: endDate, region, include_cat3: true });
+  const agentQuery = useAgentAnalytics(
+    { start_date: startDate, end_date: endDate, granularity: "daily", region, limit: 500 },
+    Boolean(startDate && endDate && region)
+  );
+  const topAgents = useMemo(() => toTopAgentRows(agentQuery.data?.agents), [agentQuery.data?.agents]);
   const summary = useMemo(() => {
     const base = rollupSummary(scopeDex);
     return { ...base, total_cat3_tasks: (trend.data?.by_category_3 || []).reduce((a, c) => a + (Number(c.task_count) || 0), 0) };
@@ -223,51 +262,144 @@ export function RegionProfileView({ region }: { region: string }) {
     ],
     []
   );
+  const alCols = useMemo<ColumnDef<(typeof alGroups)[number], unknown>[]>(
+    () => [
+      { accessorKey: "al", header: "AL", cell: ({ row }) => <AppLink href={`/al/${encodeURIComponent(row.original.al)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.al}</AppLink> },
+      { accessorKey: "cl", header: "CL" },
+      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+    ],
+    []
+  );
+  const dcCols = useMemo<ColumnDef<(typeof dcGroups)[number], unknown>[]>(
+    () => [
+      { accessorKey: "source_dc", header: "Source DC", cell: ({ row }) => <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.source_dc}</AppLink> },
+      { accessorKey: "al", header: "AL" },
+      { accessorKey: "cl", header: "CL" },
+      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+    ],
+    []
+  );
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title={region}
         profileType="Region Profile"
         subtitle={`Focused escalation summary for ${region} · ${startDate} to ${endDate}`}
         breadcrumbs={[{ label: "Regions", href: "/regions" }, { label: region }]}
       />
-      <SummaryKpiStrip summary={summary} loading={summaryLoading} contextLabel={region} />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
-          <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+      <SummaryKpiStrip summary={summary} loading={summaryLoading || trend.isLoading} contextLabel={region} />
+      <ProfileTabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "cls", label: "CLs", count: clGroups.length },
+          { id: "als", label: "ALs", count: alGroups.length },
+          { id: "dcs", label: "Source DCs", count: dcGroups.length },
+          { id: "dexters", label: "Dexters", count: scopeDex.length },
+          { id: "agents", label: "Agents", count: agentQuery.isLoading && !topAgents.length ? "…" : topAgents.length },
+        ]}
+      />
+      {tab === "overview" && (
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
+            <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+          </div>
+          <div className="min-w-0">
+            <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+          </div>
         </div>
-        <div className="min-w-0">
-          <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
-        </div>
-      </div>
-      <SectionCard title={`CLs in Region (${fmtInt(clGroups.length)})`} bodyClassName="p-0">
-        <DataTable
-          data={clGroups}
-          columns={clCols}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
-          stickyFirstCol
-          searchable
-          searchPlaceholder="Search CL..."
-          defaultPageSize={15}
-          maxHeightClass="max-h-[400px]"
-          loading={summaryLoading}
-          fetching={summaryFetching}
-        />
-      </SectionCard>
-      <SectionCard title={`Dexter Hubs in Region (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
-        <DataTable
-          data={scopeDex}
-          columns={dexterColumns()}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
-          stickyFirstCol
-          searchable
-          searchPlaceholder="Search Dexter, Source DC..."
-          defaultPageSize={15}
-          maxHeightClass="max-h-[480px]"
-          loading={summaryLoading}
-          fetching={summaryFetching}
-        />
-      </SectionCard>
+      )}
+      {tab === "cls" && (
+        <SectionCard title={`CLs in Region (${fmtInt(clGroups.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={clGroups}
+            columns={clCols}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search CL..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "als" && (
+        <SectionCard title={`ALs in Region (${fmtInt(alGroups.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={alGroups}
+            columns={alCols}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search AL, CL..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "dcs" && (
+        <SectionCard title={`Source DCs in Region (${fmtInt(dcGroups.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={dcGroups}
+            columns={dcCols}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search Source DC, AL, CL..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "dexters" && (
+        <SectionCard title={`Dexter Hubs in Region (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={scopeDex}
+            columns={dexterColumns()}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search Dexter, Source DC..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "agents" && (
+        <SectionCard
+          title={`Top Agent Defaulters (${agentQuery.isLoading && !topAgents.length ? "…" : fmtInt(topAgents.length)})`}
+          subtitle={`Attributed agents in ${region}. Click an agent to open their focused profile.`}
+          bodyClassName="p-0"
+        >
+          <TopAgentsTable
+            agents={topAgents}
+            showSourceDc
+            showDexter
+            defaultPageSize={20}
+            loading={agentQuery.isLoading}
+            fetching={agentQuery.isFetching}
+          />
+        </SectionCard>
+      )}
     </div>
   );
 }
@@ -303,7 +435,7 @@ export function CLListView() {
     return { breaching, als, dcs, worst };
   }, [rows, ranked]);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader title="CL View" subtitle="Cluster Lead performance. Click a CL to open its focused profile." />
       <MetricKpiStrip
         ariaLabel="CL directory KPIs"
@@ -326,7 +458,7 @@ export function CLListView() {
           { label: "Source DCs Covered", value: fmtInt(clStats.dcs), sub: rows.length > 0 ? `Avg ${(clStats.dcs / rows.length).toFixed(1)} DCs / CL` : "—" },
         ]}
       />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <SectionCard title={`All CLs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
           <DataTable
             data={rows}
@@ -361,13 +493,28 @@ export function CLListView() {
 
 export function CLProfileView({ cl }: { cl: string }) {
   const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const [tab, setTab] = useState<"overview" | "als" | "dcs" | "dexters" | "agents">("overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.cl === cl), [allDexters, cl]);
   const alGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
     scopeDex.forEach((d) => map.set(d.al || "Unassigned", [...(map.get(d.al || "Unassigned") || []), d]));
     return Array.from(map.entries()).map(([al, list]) => ({ al, ...rollupSummary(list) }));
   }, [scopeDex]);
+  const dcGroups = useMemo(() => {
+    const map = new Map<string, DexterRow[]>();
+    scopeDex.forEach((d) => map.set(d.source_dc || "Unassigned", [...(map.get(d.source_dc || "Unassigned") || []), d]));
+    return Array.from(map.entries()).map(([source_dc, list]) => ({
+      source_dc,
+      al: list[0]?.al || "Unassigned",
+      ...rollupSummary(list),
+    }));
+  }, [scopeDex]);
   const trend = useScopedTrend({ start_date: startDate, end_date: endDate, cl, include_cat3: true });
+  const agentQuery = useAgentAnalytics(
+    { start_date: startDate, end_date: endDate, granularity: "daily", cl, limit: 500 },
+    Boolean(startDate && endDate && cl)
+  );
+  const topAgents = useMemo(() => toTopAgentRows(agentQuery.data?.agents), [agentQuery.data?.agents]);
   const summary = useMemo(() => {
     const base = rollupSummary(scopeDex);
     return { ...base, total_cat3_tasks: (trend.data?.by_category_3 || []).reduce((a, c) => a + (Number(c.task_count) || 0), 0) };
@@ -384,51 +531,113 @@ export function CLProfileView({ cl }: { cl: string }) {
     ],
     []
   );
+  const dcCols = useMemo<ColumnDef<(typeof dcGroups)[number], unknown>[]>(
+    () => [
+      { accessorKey: "source_dc", header: "Source DC", cell: ({ row }) => <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.source_dc}</AppLink> },
+      { accessorKey: "al", header: "AL" },
+      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+    ],
+    []
+  );
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title={cl}
         profileType="CL Profile"
         subtitle={`Focused escalation summary for ${cl} · ${startDate} to ${endDate}`}
         breadcrumbs={[{ label: "CL", href: "/cl" }, { label: cl }]}
       />
-      <SummaryKpiStrip summary={summary} loading={summaryLoading} contextLabel={cl} />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
-          <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+      <SummaryKpiStrip summary={summary} loading={summaryLoading || trend.isLoading} contextLabel={cl} />
+      <ProfileTabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "als", label: "ALs", count: alGroups.length },
+          { id: "dcs", label: "Source DCs", count: dcGroups.length },
+          { id: "dexters", label: "Dexters", count: scopeDex.length },
+          { id: "agents", label: "Agents", count: agentQuery.isLoading && !topAgents.length ? "…" : topAgents.length },
+        ]}
+      />
+      {tab === "overview" && (
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
+            <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+          </div>
+          <div className="min-w-0">
+            <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+          </div>
         </div>
-        <div className="min-w-0">
-          <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
-        </div>
-      </div>
-      <SectionCard title={`ALs in CL (${fmtInt(alGroups.length)})`} bodyClassName="p-0">
-        <DataTable
-          data={alGroups}
-          columns={alCols}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
-          stickyFirstCol
-          searchable
-          searchPlaceholder="Search AL..."
-          defaultPageSize={15}
-          maxHeightClass="max-h-[400px]"
-          loading={summaryLoading}
-          fetching={summaryFetching}
-        />
-      </SectionCard>
-      <SectionCard title={`Dexter Hubs in CL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
-        <DataTable
-          data={scopeDex}
-          columns={dexterColumns()}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
-          stickyFirstCol
-          searchable
-          searchPlaceholder="Search Dexter, Source DC..."
-          defaultPageSize={15}
-          maxHeightClass="max-h-[480px]"
-          loading={summaryLoading}
-          fetching={summaryFetching}
-        />
-      </SectionCard>
+      )}
+      {tab === "als" && (
+        <SectionCard title={`ALs in CL (${fmtInt(alGroups.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={alGroups}
+            columns={alCols}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search AL..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "dcs" && (
+        <SectionCard title={`Source DCs in CL (${fmtInt(dcGroups.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={dcGroups}
+            columns={dcCols}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search Source DC, AL..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "dexters" && (
+        <SectionCard title={`Dexter Hubs in CL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={scopeDex}
+            columns={dexterColumns()}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search Dexter, Source DC..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "agents" && (
+        <SectionCard
+          title={`Top Agent Defaulters (${agentQuery.isLoading && !topAgents.length ? "…" : fmtInt(topAgents.length)})`}
+          subtitle={`Attributed agents under CL ${cl}. Click an agent to open their focused profile.`}
+          bodyClassName="p-0"
+        >
+          <TopAgentsTable
+            agents={topAgents}
+            showSourceDc
+            showDexter
+            defaultPageSize={20}
+            loading={agentQuery.isLoading}
+            fetching={agentQuery.isFetching}
+          />
+        </SectionCard>
+      )}
     </div>
   );
 }
@@ -463,7 +672,7 @@ export function ALListView() {
     return { breaching, dcs, dexs, worst };
   }, [rows, ranked]);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader title="AL View" subtitle="Area Lead performance. Click an AL to open its focused profile." />
       <MetricKpiStrip
         ariaLabel="AL directory KPIs"
@@ -486,7 +695,7 @@ export function ALListView() {
           { label: "Source DCs Covered", value: fmtInt(alStats.dcs), sub: `${fmtInt(alStats.dexs)} Dexter rows across ALs` },
         ]}
       />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <SectionCard title={`All ALs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
           <DataTable
             data={rows}
@@ -521,6 +730,7 @@ export function ALListView() {
 
 export function ALProfileView({ al }: { al: string }) {
   const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const [tab, setTab] = useState<"overview" | "dcs" | "dexters" | "agents">("overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.al === al), [allDexters, al]);
   const dcGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
@@ -531,6 +741,11 @@ export function ALProfileView({ al }: { al: string }) {
     });
   }, [scopeDex]);
   const trend = useScopedTrend({ start_date: startDate, end_date: endDate, al, include_cat3: true });
+  const agentQuery = useAgentAnalytics(
+    { start_date: startDate, end_date: endDate, granularity: "daily", al, limit: 500 },
+    Boolean(startDate && endDate && al)
+  );
+  const topAgents = useMemo(() => toTopAgentRows(agentQuery.data?.agents), [agentQuery.data?.agents]);
   const summary = useMemo(() => {
     const base = rollupSummary(scopeDex);
     return { ...base, total_cat3_tasks: (trend.data?.by_category_3 || []).reduce((a, c) => a + (Number(c.task_count) || 0), 0) };
@@ -548,50 +763,82 @@ export function ALProfileView({ al }: { al: string }) {
     []
   );
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title={al}
         profileType="AL Profile"
         subtitle={`Focused escalation summary for ${al} · ${startDate} to ${endDate}`}
         breadcrumbs={[{ label: "AL", href: "/al" }, { label: al }]}
       />
-      <SummaryKpiStrip summary={summary} loading={summaryLoading} contextLabel={al} />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
-          <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+      <SummaryKpiStrip summary={summary} loading={summaryLoading || trend.isLoading} contextLabel={al} />
+      <ProfileTabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "dcs", label: "Source DCs", count: dcGroups.length },
+          { id: "dexters", label: "Dexters", count: scopeDex.length },
+          { id: "agents", label: "Agents", count: agentQuery.isLoading && !topAgents.length ? "…" : topAgents.length },
+        ]}
+      />
+      {tab === "overview" && (
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
+            <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+          </div>
+          <div className="min-w-0">
+            <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+          </div>
         </div>
-        <div className="min-w-0">
-          <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
-        </div>
-      </div>
-      <SectionCard title={`Source DCs in AL (${fmtInt(dcGroups.length)})`} bodyClassName="p-0">
-        <DataTable
-          data={dcGroups}
-          columns={dcCols}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
-          stickyFirstCol
-          searchable
-          searchPlaceholder="Search Source DC..."
-          defaultPageSize={15}
-          maxHeightClass="max-h-[400px]"
-          loading={summaryLoading}
-          fetching={summaryFetching}
-        />
-      </SectionCard>
-      <SectionCard title={`Dexter Hubs in AL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
-        <DataTable
-          data={scopeDex}
-          columns={dexterColumns()}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
-          stickyFirstCol
-          searchable
-          searchPlaceholder="Search Dexter, Source DC..."
-          defaultPageSize={15}
-          maxHeightClass="max-h-[480px]"
-          loading={summaryLoading}
-          fetching={summaryFetching}
-        />
-      </SectionCard>
+      )}
+      {tab === "dcs" && (
+        <SectionCard title={`Source DCs in AL (${fmtInt(dcGroups.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={dcGroups}
+            columns={dcCols}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search Source DC..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "dexters" && (
+        <SectionCard title={`Dexter Hubs in AL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
+          <DataTable
+            data={scopeDex}
+            columns={dexterColumns()}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search Dexter, Source DC..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
+          />
+        </SectionCard>
+      )}
+      {tab === "agents" && (
+        <SectionCard
+          title={`Top Agent Defaulters (${agentQuery.isLoading && !topAgents.length ? "…" : fmtInt(topAgents.length)})`}
+          subtitle={`Attributed agents under AL ${al}. Click an agent to open their focused profile.`}
+          bodyClassName="p-0"
+        >
+          <TopAgentsTable
+            agents={topAgents}
+            showSourceDc
+            showDexter
+            defaultPageSize={20}
+            loading={agentQuery.isLoading}
+            fetching={agentQuery.isFetching}
+          />
+        </SectionCard>
+      )}
     </div>
   );
 }

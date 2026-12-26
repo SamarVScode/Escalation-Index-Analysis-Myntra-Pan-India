@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -15,7 +15,7 @@ import {
 import { fmtEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { CopyButton, EiBadge } from "@/components/ui/Badges";
-import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
+import { PageHeader, ProfileTabs, SectionCard } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
@@ -119,18 +119,18 @@ export function AgentsListView() {
 
   const summary = data?.summary;
   return (
-    <div className="space-y-5">
-      <PageHeader title="Agents" subtitle="Agent-level escalation rollup with attributed tasks. Click any agent to open their focused profile." />
-      <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+    <div className="space-y-3">
+      <PageHeader title="Agents" subtitle="Attributed tasks only (tickets with NA agent in source sheet are excluded). Click any agent to open their focused profile." />
+      <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {[
           { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents), cls: "" },
           { label: "Forward Tasks (incl. Delayed)", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]" },
           { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]" },
           { label: "Avg Tasks / Agent", value: Number(summary?.avg_tasks_per_agent || 0).toFixed(1), cls: "" },
         ].map((k, idx) => (
-          <div key={k.label} className={`px-4 py-3.5 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
-            <div className="text-[12px] font-bold text-[var(--ink-secondary)]">{k.label}</div>
-            <div className={`mt-1 font-mono-num text-[24px] font-extrabold leading-tight ${k.cls || "text-[var(--ink-primary)]"}`}>
+          <div key={k.label} className={`px-3 py-2 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
+            <div className="text-[11px] font-bold text-[var(--ink-secondary)]">{k.label}</div>
+            <div className={`mt-0.5 font-mono-num text-[20px] font-extrabold leading-tight ${k.cls || "text-[var(--ink-primary)]"}`}>
               {isLoading ? (
                 <div className="h-7 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />
               ) : (
@@ -162,6 +162,7 @@ export function AgentsListView() {
 export function AgentProfileView({ agentId }: { agentId: string }) {
   const sp = useSearchParams();
   const { startDate, endDate } = useWorkspace();
+  const [tab, setTab] = useState<"overview" | "tickets">("overview");
   const name = sp.get("name") || "";
   const dc = sp.get("dc") || undefined;
   const looksLikeCasper = Boolean(agentId && (name || /^\d+$/.test(agentId)));
@@ -185,7 +186,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
   const totalRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title={displayName}
         profileType="Agent Profile"
@@ -297,22 +298,35 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
-          <ProfileTrendCard title="Agent History & Daily Trend" dailyTrend={data?.daily_trend || []} loading={isLoading} />
-        </div>
-        <div className="min-w-0">
-          <Category3Card title="Agent Category 3 Mix" rows={data?.by_category_3 || []} loading={isLoading} />
-        </div>
-      </div>
+      <ProfileTabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "tickets", label: "Tickets", count: isLoading && totalRawCount === 0 ? "…" : totalRawCount },
+        ]}
+      />
 
-      <SectionCard
-        title={`Agent Ticket History (${isLoading && totalRawCount === 0 ? "…" : fmtInt(totalRawCount)})`}
-        subtitle="Forward, Reverse and Delayed Delivery tickets attributed to this agent"
-        bodyClassName="p-0"
-      >
-        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} loading={isLoading} fetching={isFetching} />
-      </SectionCard>
+      {tab === "overview" && (
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
+            <ProfileTrendCard title="Agent History & Daily Trend" dailyTrend={data?.daily_trend || []} loading={isLoading} />
+          </div>
+          <div className="min-w-0">
+            <Category3Card title="Agent Category 3 Mix" rows={data?.by_category_3 || []} loading={isLoading} />
+          </div>
+        </div>
+      )}
+
+      {tab === "tickets" && (
+        <SectionCard
+          title={`Agent Ticket History (${isLoading && totalRawCount === 0 ? "…" : fmtInt(totalRawCount)})`}
+          subtitle="Forward, Reverse and Delayed Delivery tickets attributed to this agent"
+          bodyClassName="p-0"
+        >
+          <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={20} maxHeightClass="max-h-[540px]" loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
     </div>
   );
 }

@@ -149,7 +149,7 @@ export function OverviewView() {
   const revShare = fwdTotal + revTotal > 0 ? ((revTotal / (fwdTotal + revTotal)) * 100).toFixed(1) : "0.0";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title="Overview"
         subtitle="Network-wide escalation health. Forward counts include DELAYED_DELIVERY tasks."
@@ -157,7 +157,7 @@ export function OverviewView() {
       <SummaryKpiStrip summary={s} loading={summaryLoading} />
 
       {/* Row 2: Perfectly balanced Trend + Forward/Reverse Split */}
-      <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
+      <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-12">
         <div className="min-w-0 xl:col-span-8">
           <ProfileTrendCard title="Network Trend" dailyTrend={filteredModel?.daily_trend || []} loading={summaryLoading} />
         </div>
@@ -166,40 +166,40 @@ export function OverviewView() {
             title="Forward vs Reverse Split"
             subtitle="Share of total escalation tasks"
             className="flex h-full flex-col"
-            bodyClassName="flex flex-1 flex-col justify-between p-4"
+            bodyClassName="flex flex-1 flex-col justify-between p-3"
           >
-            <div className="flex flex-1 items-center justify-center py-1">
+            <div className="flex flex-1 items-center justify-center">
               <DonutChart
                 labels={["Forward (incl. Delayed)", "Reverse"]}
                 data={[fwdTotal, revTotal]}
                 colors={["#4F46E5", "#0F766E"]}
                 centerText={fmtInt(s?.total_tasks)}
                 centerSubtext="total"
-                sizeClassName="h-[172px] w-[172px]"
+                sizeClassName="h-[140px] w-[140px]"
               />
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2.5 text-[12px]">
-              <div className="rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-3 py-2.5 dark:border-[#4f46e5]/40 dark:bg-[#4f46e5]/15">
+            <div className="mt-2 grid grid-cols-2 gap-2 text-[11.5px]">
+              <div className="rounded-md border border-[#c7d2fe] bg-[#eef2ff] px-2.5 py-1.5 dark:border-[#4f46e5]/40 dark:bg-[#4f46e5]/15">
                 <div className="flex items-center justify-between font-bold text-[#4F46E5] dark:text-[#A5B4FC]">
                   <span>Forward</span>
                   <span className="font-mono-num">{fwdShare}%</span>
                 </div>
-                <div className="mt-0.5 font-mono-num text-[18px] font-extrabold text-[var(--ink-primary)] sm:text-[20px]">
+                <div className="font-mono-num text-[16px] font-extrabold text-[var(--ink-primary)]">
                   {fmtInt(fwdTotal)}
                 </div>
-                <div className="font-mono-num text-[11px] font-semibold text-[var(--ink-muted)]">
+                <div className="font-mono-num text-[10px] font-semibold text-[var(--ink-muted)]">
                   OFD: {fmtInt(ofdTotal)}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#99f6e4] bg-[#f0fdfa] px-3 py-2.5 dark:border-[#0f766e]/50 dark:bg-[#0f766e]/20">
+              <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa] px-2.5 py-1.5 dark:border-[#0f766e]/50 dark:bg-[#0f766e]/20">
                 <div className="flex items-center justify-between font-bold text-[#0F766E] dark:text-[#5EEAD4]">
                   <span>Reverse</span>
                   <span className="font-mono-num">{revShare}%</span>
                 </div>
-                <div className="mt-0.5 font-mono-num text-[18px] font-extrabold text-[var(--ink-primary)] sm:text-[20px]">
+                <div className="font-mono-num text-[16px] font-extrabold text-[var(--ink-primary)]">
                   {fmtInt(revTotal)}
                 </div>
-                <div className="font-mono-num text-[11px] font-semibold text-[var(--ink-muted)]">
+                <div className="font-mono-num text-[10px] font-semibold text-[var(--ink-muted)]">
                   OFP: {fmtInt(ofpTotal)}
                 </div>
               </div>
@@ -209,7 +209,7 @@ export function OverviewView() {
       </div>
 
       {/* Row 3: Perfectly balanced Top Category 3 Drivers + Breaching Dexter Hubs */}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-12">
         <div className="min-w-0 xl:col-span-4">
           <RankedNumbersCard
             title="Top Category 3 Drivers"

@@ -16,7 +16,7 @@ import {
 import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
-import { MetricKpiStrip, PageHeader, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { MetricKpiStrip, PageHeader, ProfileTabs, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
@@ -68,14 +68,25 @@ function sourceDcColumns(): ColumnDef<SourceDCRow, unknown>[] {
     },
     {
       id: "child_dexters",
-      header: () => <span className="block text-right">Child Hubs</span>,
-      accessorFn: (r) => r.child_dexter_count ?? r.dexter_count ?? 0,
+      header: () => <span className="block text-right">Hubs</span>,
+      accessorFn: (r) => r.dexter_count ?? r.child_dexter_count ?? 0,
       meta: numMeta,
-      cell: ({ getValue }) => (
-        <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono-num text-[11px] font-bold text-[var(--ink-secondary)]">
-          {fmtInt(getValue() as number)}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const totalHubs = Number(row.original.dexter_count ?? 0);
+        const childHubs = Number(row.original.child_dexter_count ?? 0);
+        const title =
+          childHubs > 0 && totalHubs > childHubs
+            ? `${childHubs} child hubs + ${totalHubs - childHubs} direct DC row`
+            : `${totalHubs} mapped hub${totalHubs === 1 ? "" : "s"}`;
+        return (
+          <span
+            title={title}
+            className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono-num text-[10.5px] font-bold text-[var(--ink-secondary)]"
+          >
+            {fmtInt(totalHubs)}
+          </span>
+        );
+      },
     },
     { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
     {
@@ -170,14 +181,16 @@ export function SourceDCListView() {
         (r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
         (r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD)
     ).length;
-    const childHubs = rows.reduce((a, r) => a + (Number(r.child_dexter_count ?? r.dexter_count) || 0), 0);
+    const totalHubs = rows.reduce((a, r) => a + (Number(r.dexter_count ?? r.child_dexter_count) || 0), 0);
+    const childHubs = rows.reduce((a, r) => a + (Number(r.child_dexter_count) || 0), 0);
+    const directHubs = Math.max(0, totalHubs - childHubs);
     const worst = [...rows]
       .filter((r) => (Number(r.ofd) || 0) > 0)
       .sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0))[0];
-    return { breaching, childHubs, worst };
+    return { breaching, totalHubs, childHubs, directHubs, worst };
   }, [rows]);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title="Source DC"
         subtitle="Source DC directory and child hub count. Click any Source DC to open its focused profile."
@@ -205,9 +218,9 @@ export function SourceDCListView() {
             sub: stats.worst ? `Fwd ${fmtInt(stats.worst.forward_task)} / ${fmtInt(stats.worst.ofd)} OFD` : "No OFD volume",
           },
           {
-            label: "Total Child Hubs",
-            value: fmtInt(stats.childHubs),
-            sub: rows.length > 0 ? `Avg ${(stats.childHubs / rows.length).toFixed(1)} hubs / DC` : "—",
+            label: "Total Mapped Hubs",
+            value: fmtInt(stats.totalHubs),
+            sub: `${fmtInt(stats.childHubs)} sub-hubs · ${fmtInt(stats.directHubs)} direct/standalone`,
           },
         ]}
       />
@@ -231,6 +244,7 @@ export function SourceDCListView() {
 
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const { startDate, endDate } = useWorkspace();
+  const [tab, setTab] = useState<"overview" | "dexters" | "agents" | "tickets">("overview");
   const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate);
 
   const dexterRows = data?.dexters || [];
@@ -295,7 +309,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const srcRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title={sourceDc}
         profileType="Source DC Profile"
@@ -330,8 +344,11 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
                 <Users className="h-3 w-3" /> CL: {meta.cl}
               </AppLink>
             )}
-            <span className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono-num text-[11.5px] font-bold text-[var(--accent)]">
-              <Warehouse className="h-3 w-3" /> {fmtInt(childHubCount)} Child {childHubCount === 1 ? "Dexter" : "Dexters"}
+            <span className="inline-flex items-center gap-1 rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-[var(--accent)]">
+              <Warehouse className="h-3 w-3" />{" "}
+              {childHubCount > 0
+                ? `${fmtInt(childHubCount)} Child ${childHubCount === 1 ? "Dexter" : "Dexters"}`
+                : `${fmtInt(dexterRows.length)} Direct ${dexterRows.length === 1 ? "Hub" : "Hubs"}`}
             </span>
           </>
         }
@@ -339,56 +356,75 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
 
       <SummaryKpiStrip summary={data?.summary} loading={isLoading} contextLabel={sourceDc} />
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
-          <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
+      <ProfileTabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "dexters", label: "Dexters", count: isLoading && !dexterRows.length ? "…" : dexterRows.length },
+          { id: "agents", label: "Agents", count: isLoading && !agentsCount ? "…" : agentsCount },
+          { id: "tickets", label: "Tickets", count: isLoading && srcRawCount === 0 ? "…" : srcRawCount },
+        ]}
+      />
+
+      {tab === "overview" && (
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
+            <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
+          </div>
+          <div className="min-w-0">
+            <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
+          </div>
         </div>
-        <div className="min-w-0">
-          <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
-        </div>
-      </div>
+      )}
 
-      <SectionCard
-        title={`Child Dexters (${fmtInt(dexterRows.length)})`}
-        subtitle="Mapped hubs under this Source DC. Direct parent-DC rows are labeled 'Direct DC'."
-        bodyClassName="p-0"
-      >
-        <DataTable
-          data={dexterRows}
-          columns={childColumns}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
-          stickyFirstCol
-          searchable
-          searchPlaceholder="Search child Dexter hub, city..."
-          defaultPageSize={15}
-          maxHeightClass="max-h-[440px]"
-          loading={isLoading}
-          fetching={isFetching}
-          emptyText="No mapped Dexter hubs in this range."
-        />
-      </SectionCard>
+      {tab === "dexters" && (
+        <SectionCard
+          title={`Mapped Dexters (${fmtInt(dexterRows.length)})`}
+          subtitle="Strictly mapped hubs under this Source DC per map.ods / dc_mapping. Direct parent-DC rows are labeled 'Direct DC'."
+          bodyClassName="p-0"
+        >
+          <DataTable
+            data={dexterRows}
+            columns={childColumns}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search child Dexter hub, city..."
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={isLoading}
+            fetching={isFetching}
+            emptyText="No mapped Dexter hubs in this range."
+          />
+        </SectionCard>
+      )}
 
-      <SectionCard
-        title={`Top Defaulting Agents (${isLoading && !agentsCount ? "…" : fmtInt(agentsCount)})`}
-        subtitle="Click any agent to open their dedicated profile. Searchable, sortable & paginated."
-        bodyClassName="p-0"
-      >
-        <TopAgentsTable
-          agents={data?.top_agents || []}
-          showDexter
-          defaultPageSize={15}
-          loading={isLoading}
-          fetching={isFetching}
-        />
-      </SectionCard>
+      {tab === "agents" && (
+        <SectionCard
+          title={`Top Defaulting Agents (${isLoading && !agentsCount ? "…" : fmtInt(agentsCount)})`}
+          subtitle="Click any agent to open their dedicated profile. Searchable, sortable & paginated."
+          bodyClassName="p-0"
+        >
+          <TopAgentsTable
+            agents={data?.top_agents || []}
+            showDexter
+            defaultPageSize={20}
+            loading={isLoading}
+            fetching={isFetching}
+          />
+        </SectionCard>
+      )}
 
-      <SectionCard
-        title={`Tickets (${isLoading && srcRawCount === 0 ? "…" : fmtInt(srcRawCount)})`}
-        subtitle="Forward, Reverse and Delayed Delivery tickets for this Source DC"
-        bodyClassName="p-0"
-      >
-        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} loading={isLoading} fetching={isFetching} />
-      </SectionCard>
+      {tab === "tickets" && (
+        <SectionCard
+          title={`Tickets (${isLoading && srcRawCount === 0 ? "…" : fmtInt(srcRawCount)})`}
+          subtitle="Forward, Reverse and Delayed Delivery tickets for this Source DC"
+          bodyClassName="p-0"
+        >
+          <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={20} maxHeightClass="max-h-[540px]" loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
     </div>
   );
 }
@@ -419,7 +455,7 @@ export function DextersListView() {
   }, [rows]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title="Dexters"
         subtitle="Dexter hub directory with parent Source DC link. Direct parent-DC rows are labeled 'Direct DC'."
@@ -489,6 +525,7 @@ export function DextersListView() {
 
 export function DexterProfileView({ dexter }: { dexter: string }) {
   const { startDate, endDate } = useWorkspace();
+  const [tab, setTab] = useState<"overview" | "agents" | "tickets">("overview");
   const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate);
   const hub = data?.hub;
   const isParent = Boolean(hub && isDirectParentDc({ dexter, source_dc: hub.source_dc }));
@@ -496,7 +533,7 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
   const dexRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title={dexter}
         profileType="Dexter Profile"
@@ -547,35 +584,51 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
 
       <SummaryKpiStrip summary={data?.summary} loading={isLoading} contextLabel={dexter} />
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
-          <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
-        </div>
-        <div className="min-w-0">
-          <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
-        </div>
-      </div>
+      <ProfileTabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "agents", label: "Agents", count: isLoading && !agentsCount ? "…" : agentsCount },
+          { id: "tickets", label: "Tickets", count: isLoading && dexRawCount === 0 ? "…" : dexRawCount },
+        ]}
+      />
 
-      <SectionCard
-        title={`Agent Defaulters (${isLoading && !agentsCount ? "…" : fmtInt(agentsCount)})`}
-        subtitle="Attributed agents in this Dexter hub. Searchable, sortable & paginated."
-        bodyClassName="p-0"
-      >
-        <TopAgentsTable
-          agents={data?.top_agents || []}
-          defaultPageSize={15}
-          loading={isLoading}
-          fetching={isFetching}
-        />
-      </SectionCard>
+      {tab === "overview" && (
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
+            <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
+          </div>
+          <div className="min-w-0">
+            <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
+          </div>
+        </div>
+      )}
 
-      <SectionCard
-        title={`Tickets (${isLoading && dexRawCount === 0 ? "…" : fmtInt(dexRawCount)})`}
-        subtitle="Forward, Reverse and Delayed Delivery tickets for this Dexter hub"
-        bodyClassName="p-0"
-      >
-        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} loading={isLoading} fetching={isFetching} />
-      </SectionCard>
+      {tab === "agents" && (
+        <SectionCard
+          title={`Agent Defaulters (${isLoading && !agentsCount ? "…" : fmtInt(agentsCount)})`}
+          subtitle="Attributed agents in this Dexter hub. Searchable, sortable & paginated."
+          bodyClassName="p-0"
+        >
+          <TopAgentsTable
+            agents={data?.top_agents || []}
+            defaultPageSize={20}
+            loading={isLoading}
+            fetching={isFetching}
+          />
+        </SectionCard>
+      )}
+
+      {tab === "tickets" && (
+        <SectionCard
+          title={`Tickets (${isLoading && dexRawCount === 0 ? "…" : fmtInt(dexRawCount)})`}
+          subtitle="Forward, Reverse and Delayed Delivery tickets for this Dexter hub"
+          bodyClassName="p-0"
+        >
+          <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={20} maxHeightClass="max-h-[540px]" loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
     </div>
   );
 }

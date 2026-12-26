@@ -58,34 +58,34 @@ export function ProfileTrendCard({
   return (
     <SectionCard title={title} subtitle="Forward EI includes DELAYED_DELIVERY tasks" bodyClassName="p-0 relative">
       <div className="grid grid-cols-2 divide-y divide-[var(--border-soft)] border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/40 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-        <div className="border-r border-[var(--border-soft)] px-3.5 py-2.5 sm:border-r-0 sm:px-4">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd Tasks / OFD</div>
-          <div className="font-mono-num text-[14px] font-extrabold text-[#4F46E5] sm:text-[15px] dark:text-[#818CF8]">
-            {fmtInt(totals.fwd)} <span className="text-[11.5px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofd)}</span>
+        <div className="border-r border-[var(--border-soft)] px-2.5 py-1.5 sm:border-r-0 sm:px-3">
+          <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd / OFD</div>
+          <div className="font-mono-num text-[13px] font-extrabold text-[#4F46E5] dark:text-[#818CF8]">
+            {fmtInt(totals.fwd)} <span className="text-[10.5px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofd)}</span>
           </div>
         </div>
-        <div className="px-3.5 py-2.5 sm:px-4">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd EI (/1k)</div>
-          <div className="font-mono-num text-[14px] font-extrabold text-[var(--ink-primary)] sm:text-[15px]">
+        <div className="px-2.5 py-1.5 sm:px-3">
+          <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd EI (/1k)</div>
+          <div className="font-mono-num text-[13px] font-extrabold text-[var(--ink-primary)]">
             {(calcWeightedEI(totals.fwd, totals.ofd) ?? 0).toFixed(2)}
-            <span className="ml-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">≤ {FWD_EI_THRESHOLD}</span>
+            <span className="ml-1 text-[10px] font-semibold text-[var(--ink-muted)]">≤{FWD_EI_THRESHOLD}</span>
           </div>
         </div>
-        <div className="border-r border-[var(--border-soft)] px-3.5 py-2.5 sm:border-r-0 sm:px-4">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Rev Tasks / OFP</div>
-          <div className="font-mono-num text-[14px] font-extrabold text-[#0F766E] sm:text-[15px] dark:text-[#2DD4BF]">
-            {fmtInt(totals.rev)} <span className="text-[11.5px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofp)}</span>
+        <div className="border-r border-[var(--border-soft)] px-2.5 py-1.5 sm:border-r-0 sm:px-3">
+          <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Rev / OFP</div>
+          <div className="font-mono-num text-[13px] font-extrabold text-[#0F766E] dark:text-[#2DD4BF]">
+            {fmtInt(totals.rev)} <span className="text-[10.5px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofp)}</span>
           </div>
         </div>
-        <div className="px-3.5 py-2.5 sm:px-4">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Rev EI (/1k)</div>
-          <div className="font-mono-num text-[14px] font-extrabold text-[var(--ink-primary)] sm:text-[15px]">
+        <div className="px-2.5 py-1.5 sm:px-3">
+          <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Rev EI (/1k)</div>
+          <div className="font-mono-num text-[13px] font-extrabold text-[var(--ink-primary)]">
             {(calcWeightedEI(totals.rev, totals.ofp) ?? 0).toFixed(2)}
-            <span className="ml-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">≤ {REV_EI_THRESHOLD}</span>
+            <span className="ml-1 text-[10px] font-semibold text-[var(--ink-muted)]">≤{REV_EI_THRESHOLD}</span>
           </div>
         </div>
       </div>
-      <div className="relative h-[230px] w-full p-3 sm:h-[260px]">
+      <div className="relative h-[185px] w-full p-2 sm:h-[205px]">
         {loading ? (
           <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--ink-muted)]">Loading trend...</div>
         ) : (
@@ -125,24 +125,24 @@ export function Category3Card({
   if (restCount > 0) colors.push(CHART_PALETTE.slate);
 
   return (
-    <SectionCard title={title} subtitle="Delayed Delivery counts as Forward" bodyClassName="p-4">
+    <SectionCard title={title} subtitle="Delayed Delivery counts as Forward" bodyClassName="p-3">
       {loading ? (
-        <div className="flex h-[240px] items-center justify-center text-[12.5px] text-[var(--ink-muted)]">
+        <div className="flex h-[195px] items-center justify-center text-[12px] text-[var(--ink-muted)]">
           Loading categories...
         </div>
       ) : total <= 0 ? (
-        <div className="flex h-[240px] items-center justify-center text-[12.5px] text-[var(--ink-muted)]">
+        <div className="flex h-[195px] items-center justify-center text-[12px] text-[var(--ink-muted)]">
           No Category 3 tasks.
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           <DonutChart
             labels={labels}
             data={data}
             colors={colors}
             centerText={fmtInt(total)}
             centerSubtext="tasks"
-            sizeClassName="h-[180px] w-[180px]"
+            sizeClassName="h-[144px] w-[144px]"
             showLegend
             legendLayout="list"
           />
