@@ -18,8 +18,8 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
 import { MetricKpiStrip, PageHeader, ProfileTabs, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
-import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
-import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
+import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
+import { TopAgentsTable, agentProfileHref } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 
 const numMeta = { numeric: true } as const;
@@ -245,7 +245,7 @@ export function SourceDCListView() {
 
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const { startDate, endDate } = useWorkspace();
-  const [tab, setTab] = useState<"overview" | "dexters" | "agents" | "tickets">("overview");
+  const [tab, setTab] = useState<"overview" | "dexters" | "agents" | "cat3" | "tickets">("overview");
   const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate);
 
   const dexterRows = data?.dexters || [];
@@ -308,6 +308,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const meta = data?.meta;
   const agentsCount = data?.top_agents?.length || 0;
   const srcRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
+  const srcCat3Count = data?.by_category_3?.length ?? 0;
 
   return (
     <div className="space-y-3">
@@ -364,6 +365,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
           { id: "overview", label: "Overview" },
           { id: "dexters", label: "Dexters", count: isLoading && !dexterRows.length ? "…" : dexterRows.length },
           { id: "agents", label: "Agents", count: isLoading && !agentsCount ? "…" : agentsCount },
+          { id: "cat3", label: "Cat 3", count: isLoading && srcCat3Count === 0 ? "…" : srcCat3Count },
           { id: "tickets", label: "Tickets", count: isLoading && srcRawCount === 0 ? "…" : srcRawCount },
         ]}
       />
@@ -371,6 +373,42 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
       {tab === "overview" && (
         <div className="space-y-3">
           <PeriodEiStrip scope={{ source_dc: sourceDc }} />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <Top3MiniCard
+              title="Top 3 Dexters"
+              loading={isLoading}
+              items={[...dexterRows].filter((r) => !(isDirectParentDc({ ...r, source_dc: r.source_dc || sourceDc }) && (Number(r.ofd) || 0) === 0)).sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
+                key: r.dexter,
+                name: r.dexter,
+                sub: `F ${fmtInt(r.forward_task)}/${fmtInt(r.ofd)} · R ${fmtInt(r.reverse_task)}/${fmtInt(r.ofp)}`,
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
+                href: `/dexters/${encodeURIComponent(r.dexter)}`,
+                breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+              }))}
+            />
+            <Top3MiniCard
+              title="Top 3 Agents"
+              loading={isLoading}
+              items={(data?.top_agents || []).slice(0, 3).map((a) => ({
+                key: `${a.casper_fhr_id}-${a.agent_name}`,
+                name: a.agent_name,
+                sub: `${a.dexter} · F ${fmtInt(a.forward_task)}${(a.ofd ?? 0) > 0 ? `/${fmtInt(a.ofd)}` : ""} · R ${fmtInt(a.reverse_task)}${(a.ofp ?? 0) > 0 ? `/${fmtInt(a.ofp)}` : ""}`,
+                primary: fmtInt(a.total_task),
+                href: agentProfileHref(a),
+              }))}
+            />
+            <Top3MiniCard
+              title="Top 3 Category 3"
+              loading={isLoading}
+              items={(data?.by_category_3 || []).slice(0, 3).map((c) => ({
+                key: c.category_3,
+                name: c.category_3,
+                sub: `${c.leg === "REVERSE" ? "Reverse" : "Forward"} · ${Number(c.share_pct || 0).toFixed(1)}% share`,
+                primary: fmtInt(c.task_count),
+                href: `/cat3/${encodeURIComponent(c.category_3)}`,
+              }))}
+            />
+          </div>
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
             <div className="min-w-0 xl:col-span-2">
               <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
@@ -380,6 +418,10 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
             </div>
           </div>
         </div>
+      )}
+
+      {tab === "cat3" && (
+        <ProfileCat3Detail rows={data?.by_category_3 || []} title={`Category 3 in ${sourceDc}`} contextLabel={sourceDc} loading={isLoading} />
       )}
 
       {tab === "dexters" && (
@@ -529,12 +571,13 @@ export function DextersListView() {
 
 export function DexterProfileView({ dexter }: { dexter: string }) {
   const { startDate, endDate } = useWorkspace();
-  const [tab, setTab] = useState<"overview" | "agents" | "tickets">("overview");
+  const [tab, setTab] = useState<"overview" | "agents" | "cat3" | "tickets">("overview");
   const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate);
   const hub = data?.hub;
   const isParent = Boolean(hub && isDirectParentDc({ dexter, source_dc: hub.source_dc }));
   const agentsCount = data?.top_agents?.length || 0;
   const dexRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
+  const dexCat3Count = data?.by_category_3?.length ?? 0;
 
   return (
     <div className="space-y-3">
@@ -594,6 +637,7 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
         tabs={[
           { id: "overview", label: "Overview" },
           { id: "agents", label: "Agents", count: isLoading && !agentsCount ? "…" : agentsCount },
+          { id: "cat3", label: "Cat 3", count: isLoading && dexCat3Count === 0 ? "…" : dexCat3Count },
           { id: "tickets", label: "Tickets", count: isLoading && dexRawCount === 0 ? "…" : dexRawCount },
         ]}
       />
@@ -601,6 +645,30 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
       {tab === "overview" && (
         <div className="space-y-3">
           <PeriodEiStrip scope={{ dexter }} />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Top3MiniCard
+              title="Top 3 Agents"
+              loading={isLoading}
+              items={(data?.top_agents || []).slice(0, 3).map((a) => ({
+                key: `${a.casper_fhr_id}-${a.agent_name}`,
+                name: a.agent_name,
+                sub: `F ${fmtInt(a.forward_task)}${(a.ofd ?? 0) > 0 ? `/${fmtInt(a.ofd)}` : ""} · R ${fmtInt(a.reverse_task)}${(a.ofp ?? 0) > 0 ? `/${fmtInt(a.ofp)}` : ""}`,
+                primary: fmtInt(a.total_task),
+                href: agentProfileHref(a),
+              }))}
+            />
+            <Top3MiniCard
+              title="Top 3 Category 3"
+              loading={isLoading}
+              items={(data?.by_category_3 || []).slice(0, 3).map((c) => ({
+                key: c.category_3,
+                name: c.category_3,
+                sub: `${c.leg === "REVERSE" ? "Reverse" : "Forward"} · ${Number(c.share_pct || 0).toFixed(1)}% share`,
+                primary: fmtInt(c.task_count),
+                href: `/cat3/${encodeURIComponent(c.category_3)}`,
+              }))}
+            />
+          </div>
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
             <div className="min-w-0 xl:col-span-2">
               <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
@@ -610,6 +678,10 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
             </div>
           </div>
         </div>
+      )}
+
+      {tab === "cat3" && (
+        <ProfileCat3Detail rows={data?.by_category_3 || []} title={`Category 3 in ${dexter}`} contextLabel={dexter} loading={isLoading} />
       )}
 
       {tab === "agents" && (

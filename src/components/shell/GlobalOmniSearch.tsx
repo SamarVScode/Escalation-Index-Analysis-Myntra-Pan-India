@@ -195,7 +195,7 @@ export function GlobalOmniSearch({
                 <button
                   key={`dx_${dx}`}
                   type="button"
-                  onClick={() => navigateTo(`/hubs/${encodeURIComponent(dx)}`)}
+                  onClick={() => navigateTo(`/dexters/${encodeURIComponent(dx)}`)}
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[12px] font-medium text-[var(--ink-primary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] cursor-pointer"
                 >
                   <span className="truncate font-semibold">{dx}</span>
@@ -278,7 +278,11 @@ export function GlobalOmniSearch({
                     onClick={() => {
                       setOpen(false);
                       if (validId) {
-                        router.push(withQs(`/agents/profile/${encodeURIComponent(ag.casper_fhr_id)}`));
+                        const sp = new URLSearchParams(searchParams.toString());
+                        if (ag.agent_name) sp.set("name", ag.agent_name);
+                        if (ag.dc) sp.set("dc", ag.dc);
+                        const q = sp.toString();
+                        router.push(`/agents/${encodeURIComponent(ag.casper_fhr_id)}${q ? `?${q}` : ""}`);
                       } else {
                         openAgentDrawer({
                           casper_fhr_id: undefined,

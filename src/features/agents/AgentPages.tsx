@@ -16,7 +16,8 @@ import { fmtEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { CopyButton, EiBadge } from "@/components/ui/Badges";
 import { PageHeader, ProfileTabs, SectionCard } from "@/components/layout/PageChrome";
-import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
+import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
+import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
 
@@ -66,6 +67,12 @@ export function AgentsListView() {
         cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span>,
       },
       {
+        accessorKey: "ofd",
+        header: () => <span className="block text-right">OFD</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => fmtInt(getValue() as number),
+      },
+      {
         accessorKey: "forward_task",
         header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
         meta: numMeta,
@@ -74,12 +81,30 @@ export function AgentsListView() {
         ),
       },
       {
+        accessorKey: "fwd_task_per_1k",
+        header: () => <span className="block text-right">Fwd EI</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />,
+      },
+      {
+        accessorKey: "ofp",
+        header: () => <span className="block text-right">OFP</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => fmtInt(getValue() as number),
+      },
+      {
         accessorKey: "reverse_task",
         header: () => <span className="block text-right">Rev</span>,
         meta: numMeta,
         cell: ({ getValue }) => (
           <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span>
         ),
+      },
+      {
+        accessorKey: "rev_task_per_1k",
+        header: () => <span className="block text-right">Rev EI</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} />,
       },
       { accessorKey: "region", header: "Region" },
       { accessorKey: "al", header: "AL" },
@@ -123,20 +148,21 @@ export function AgentsListView() {
       <PageHeader title="Agents" subtitle="Attributed tasks only (tickets with NA agent in source sheet are excluded). Click any agent to open their focused profile." />
       <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {[
-          { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents), cls: "" },
-          { label: "Forward Tasks (incl. Delayed)", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]" },
-          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]" },
-          { label: "Avg Tasks / Agent", value: Number(summary?.avg_tasks_per_agent || 0).toFixed(1), cls: "" },
+          { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents), cls: "", sub: `Avg ${Number(summary?.avg_tasks_per_agent || 0).toFixed(1)} tasks / agent` },
+          { label: "Forward Tasks (incl. Delayed)", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `OFD: ${fmtInt(summary?.total_ofd)}` },
+          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `OFP: ${fmtInt(summary?.total_ofp)}` },
+          { label: "Matched Agent OFD / OFP", value: `${fmtInt(summary?.agent_matched_ofd)} / ${fmtInt(summary?.agent_matched_ofp)}`, cls: "", sub: "From d1_agent_view" },
         ].map((k, idx) => (
           <div key={k.label} className={`px-3 py-2 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
             <div className="text-[11px] font-bold text-[var(--ink-secondary)]">{k.label}</div>
-            <div className={`mt-0.5 font-mono-num text-[20px] font-extrabold leading-tight ${k.cls || "text-[var(--ink-primary)]"}`}>
+            <div className={`mt-0.5 font-mono-num text-[18px] font-extrabold leading-tight ${k.cls || "text-[var(--ink-primary)]"}`}>
               {isLoading ? (
-                <div className="h-7 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />
+                <div className="h-6 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />
               ) : (
                 k.value
               )}
             </div>
+            <div className="truncate text-[10.5px] text-[var(--ink-muted)]">{k.sub}</div>
           </div>
         ))}
       </section>
@@ -162,7 +188,7 @@ export function AgentsListView() {
 export function AgentProfileView({ agentId }: { agentId: string }) {
   const sp = useSearchParams();
   const { startDate, endDate } = useWorkspace();
-  const [tab, setTab] = useState<"overview" | "tickets">("overview");
+  const [tab, setTab] = useState<"overview" | "cat3" | "tickets">("overview");
   const name = sp.get("name") || "";
   const dc = sp.get("dc") || undefined;
   const looksLikeCasper = Boolean(agentId && (name || /^\d+$/.test(agentId)));
@@ -184,6 +210,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
   const placeholder = <div className="h-7 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />;
 
   const totalRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
+  const cat3Count = data?.by_category_3?.length ?? 0;
 
   return (
     <div className="space-y-3">
@@ -303,19 +330,71 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
         onChange={setTab}
         tabs={[
           { id: "overview", label: "Overview" },
+          { id: "cat3", label: "Cat 3", count: isLoading && cat3Count === 0 ? "…" : cat3Count },
           { id: "tickets", label: "Tickets", count: isLoading && totalRawCount === 0 ? "…" : totalRawCount },
         ]}
       />
 
       {tab === "overview" && (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-          <div className="min-w-0 xl:col-span-2">
-            <ProfileTrendCard title="Agent History & Daily Trend" dailyTrend={data?.daily_trend || []} loading={isLoading} />
+        <div className="space-y-3">
+          <PeriodEiStrip externalDailyTrend={data?.daily_trend || []} externalLoading={isLoading} />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Top3MiniCard
+              title="Top 3 Category 3 Drivers"
+              loading={isLoading}
+              items={(data?.by_category_3 || []).slice(0, 3).map((c) => ({
+                key: c.category_3,
+                name: c.category_3,
+                sub: `${c.leg === "REVERSE" ? "Reverse" : "Forward"} · ${Number(c.share_pct || 0).toFixed(1)}% share`,
+                primary: fmtInt(c.task_count),
+                href: `/cat3/${encodeURIComponent(c.category_3)}`,
+              }))}
+            />
+            <Top3MiniCard
+              title="Agent Volume Snapshot"
+              loading={isLoading}
+              items={[
+                {
+                  key: "fwd",
+                  name: "Forward (incl. Delayed)",
+                  sub: `OFD: ${fmtInt(s?.total_ofd)}`,
+                  primary: s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined ? `${fmtEI(s.fwd_task_per_1k)} EI` : fmtInt(fwdTasks),
+                  breach: s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined && s.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                },
+                {
+                  key: "rev",
+                  name: "Reverse",
+                  sub: `OFP: ${fmtInt(s?.total_ofp)}`,
+                  primary: s?.rev_task_per_1k !== null && s?.rev_task_per_1k !== undefined ? `${fmtEI(s.rev_task_per_1k)} EI` : fmtInt(revTasks),
+                  breach: s?.rev_task_per_1k !== null && s?.rev_task_per_1k !== undefined && s.rev_task_per_1k > REV_EI_THRESHOLD,
+                },
+                {
+                  key: "days",
+                  name: "Active Escalation Days",
+                  sub: `${fmtInt(s?.total_cat3_tasks)} Cat 3 tagged tasks`,
+                  primary: fmtInt(activeDays),
+                },
+              ]}
+            />
           </div>
-          <div className="min-w-0">
-            <Category3Card title="Agent Category 3 Mix" rows={data?.by_category_3 || []} loading={isLoading} />
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+            <div className="min-w-0 xl:col-span-2">
+              <ProfileTrendCard title="Agent History & Daily Trend" dailyTrend={data?.daily_trend || []} loading={isLoading} />
+            </div>
+            <div className="min-w-0">
+              <Category3Card title="Agent Category 3 Mix" rows={data?.by_category_3 || []} loading={isLoading} />
+            </div>
           </div>
         </div>
+      )}
+
+      {tab === "cat3" && (
+        <ProfileCat3Detail
+          rows={data?.by_category_3 || []}
+          title="Agent Category 3 Breakdown"
+          contextLabel={displayName}
+          loading={isLoading}
+        />
       )}
 
       {tab === "tickets" && (

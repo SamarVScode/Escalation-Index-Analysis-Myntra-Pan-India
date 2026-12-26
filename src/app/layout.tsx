@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { AppProviders } from "@/components/providers/AppProviders";
-import { WorkspaceProvider } from "@/components/providers/WorkspaceContext";
 import { AppShell } from "@/components/shell/AppShell";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -45,11 +44,9 @@ export default function RootLayout({
       </head>
       <body className="antialiased selection:bg-blue-500/20">
         <AppProviders>
-          <WorkspaceProvider>
-            <Suspense fallback={<div className="min-h-screen bg-[var(--bg-canvas)]" />}>
-              <AppShell>{children}</AppShell>
-            </Suspense>
-          </WorkspaceProvider>
+          <Suspense fallback={<div className="min-h-screen bg-[var(--bg-canvas)]" />}>
+            <AppShell>{children}</AppShell>
+          </Suspense>
         </AppProviders>
       </body>
     </html>

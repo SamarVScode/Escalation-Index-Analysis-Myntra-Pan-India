@@ -394,6 +394,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const refreshAll = useCallback(async () => {
     showToast("Refreshing data from server...", "cobalt");
     await queryClient.invalidateQueries({ queryKey: ["esc"] });
+    await queryClient.refetchQueries({ queryKey: ["esc"], type: "active" });
     showToast("Fresh data synced", "emerald");
   }, [queryClient, showToast]);
 
@@ -466,6 +467,10 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
           }
         } else if (pathname.startsWith("/agents")) {
           inferredView = "agents";
+        } else if (pathname.startsWith("/cat3/")) {
+          inferredView = "cat3";
+          isProfileExport = true;
+          scopedExtra = { category_3: seg("/cat3/") };
         } else if (pathname.startsWith("/cat3")) {
           inferredView = "cat3";
         } else if (pathname.startsWith("/tickets") || pathname.startsWith("/backlog")) {

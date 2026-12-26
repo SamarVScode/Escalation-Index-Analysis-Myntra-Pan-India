@@ -4,7 +4,8 @@ import React, { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { DataTable } from "@/components/data-table/DataTable";
-import type { TopAgentRow } from "@/lib/contracts/escalation";
+import { EiBadge } from "@/components/ui/Badges";
+import { FWD_EI_THRESHOLD, REV_EI_THRESHOLD, type TopAgentRow } from "@/lib/contracts/escalation";
 import { fmtInt } from "@/lib/aggregation/math";
 
 export function agentProfileHref(row: {
@@ -120,6 +121,12 @@ export function TopAgentsTable({
 
     cols.push(
       {
+        accessorKey: "ofd",
+        header: () => <span className="block text-right">OFD</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => fmtInt(getValue() as number),
+      },
+      {
         accessorKey: "forward_task",
         header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
         meta: numMeta,
@@ -130,6 +137,18 @@ export function TopAgentsTable({
         ),
       },
       {
+        accessorKey: "fwd_task_per_1k",
+        header: () => <span className="block text-right">Fwd EI</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />,
+      },
+      {
+        accessorKey: "ofp",
+        header: () => <span className="block text-right">OFP</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => fmtInt(getValue() as number),
+      },
+      {
         accessorKey: "reverse_task",
         header: () => <span className="block text-right">Reverse</span>,
         meta: numMeta,
@@ -138,6 +157,12 @@ export function TopAgentsTable({
             {fmtInt(getValue() as number)}
           </span>
         ),
+      },
+      {
+        accessorKey: "rev_task_per_1k",
+        header: () => <span className="block text-right">Rev EI</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} />,
       },
       {
         accessorKey: "total_task",

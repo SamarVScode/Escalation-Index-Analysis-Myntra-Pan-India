@@ -5,6 +5,7 @@ import {
   AgentAnalyticsResponseSchema,
   AgentDetailResponseSchema,
   BacklogResponseSchema,
+  Category3DetailResponseSchema,
   DatesResponseSchema,
   EscalationSummarySchema,
   FiltersResponseSchema,
@@ -58,7 +59,8 @@ export function useIngestedDates(limit = 60) {
   return useQuery({
     queryKey: ["esc", "dates", limit],
     queryFn: ({ signal }) => fetchEscJson("e2e-task/dates", DatesResponseSchema, { limit }, signal),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -68,7 +70,8 @@ export function useFiltersMeta(startDate: string, endDate: string) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/filters", FiltersResponseSchema, { start_date: startDate, end_date: endDate }, signal),
     enabled: Boolean(startDate && endDate),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -83,7 +86,8 @@ export function useEscalationSummary(startDate: string, endDate: string) {
         signal
       ),
     enabled: Boolean(startDate && endDate),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -104,7 +108,8 @@ export function useEscalationMatrix(
       ),
     enabled: Boolean(enabled && dimension && startDate && endDate),
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -114,7 +119,8 @@ export function useScopedTrend(params: QueryParams, enabled = true) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/escalation-trend", ScopedTrendResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -125,7 +131,8 @@ export function useWeeklyMatrix(params: QueryParams, enabled = true) {
       fetchEscJson("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -140,7 +147,8 @@ export function useHubDetail(dexter: string, startDate: string, endDate: string)
         signal
       ),
     enabled: Boolean(dexter && startDate && endDate),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -155,7 +163,8 @@ export function useSourceDcDetail(sourceDc: string, startDate: string, endDate: 
         signal
       ),
     enabled: Boolean(sourceDc && startDate && endDate),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -165,7 +174,8 @@ export function useTopAgents(params: QueryParams, enabled = true) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/top-agents", TopAgentsResponseSchema, params, signal),
     enabled: Boolean(enabled && (params.source_dc || params.dexter) && params.start_date && params.end_date),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -176,7 +186,8 @@ export function useEscalationBacklog(params: QueryParams, enabled = true) {
       fetchEscJson("e2e-task/escalation-backlog", BacklogResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -207,7 +218,28 @@ export function useAgentAnalytics(params: QueryParams, enabled = true) {
       fetchEscJson("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
+  });
+}
+
+export function useCategory3Detail(
+  category3: string,
+  params: QueryParams,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: ["esc", "cat3-detail", category3, params],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/category-3-detail",
+        Category3DetailResponseSchema,
+        { category_3: category3, ...params },
+        signal
+      ),
+    enabled: Boolean(enabled && category3 && params.start_date && params.end_date),
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }
 
@@ -234,6 +266,7 @@ export function useAgentDetail(
         signal
       ),
     enabled: Boolean((casperFhrId || agentName) && startDate && endDate),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+    refetchOnMount: true,
   });
 }

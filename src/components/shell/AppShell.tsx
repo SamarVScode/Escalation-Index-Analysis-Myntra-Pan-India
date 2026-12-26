@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useIsFetching } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
@@ -124,6 +125,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
   const health = useHealthStatus();
+  const activeFetchingCount = useIsFetching({ queryKey: ["esc"] });
+  const anyEscFetching = activeFetchingCount > 0;
 
   const {
     startDate,
@@ -224,6 +227,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith("/al/")) {
       const entity = seg("/al/");
       if (entity) return { backHref: "/al", backLabel: "AL View", kind: "AL Profile", entity };
+    }
+    if (pathname.startsWith("/cat3/")) {
+      const entity = seg("/cat3/");
+      if (entity) return { backHref: "/cat3", backLabel: "Category 3", kind: "Category 3 Profile", entity };
     }
     return null;
   }, [pathname]);
@@ -370,7 +377,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               title="Refresh server data"
               aria-label="Refresh server data"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${summaryFetching ? "animate-spin text-[var(--accent)]" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${anyEscFetching || summaryFetching ? "animate-spin text-[var(--accent)]" : ""}`} />
             </button>
             <button
               type="button"
@@ -522,7 +529,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   title="Refresh data"
                   aria-label="Refresh data"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${summaryFetching ? "animate-spin text-[var(--accent)]" : ""}`} />
+                  <RefreshCw className={`h-3.5 w-3.5 ${anyEscFetching || summaryFetching ? "animate-spin text-[var(--accent)]" : ""}`} />
                 </button>
               )}
 

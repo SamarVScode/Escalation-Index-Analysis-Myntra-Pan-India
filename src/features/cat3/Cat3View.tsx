@@ -14,14 +14,23 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
+import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { useEscalationMatrix } from "@/lib/api/hooks";
-import type { Cat3Row } from "@/lib/contracts/escalation";
-import { fmtInt, isSafetyCat3 } from "@/lib/aggregation/math";
+import { useCategory3Detail, useEscalationMatrix } from "@/lib/api/hooks";
+import {
+  FWD_EI_THRESHOLD,
+  REV_EI_THRESHOLD,
+  type Cat3DimRow,
+  type Cat3Row,
+} from "@/lib/contracts/escalation";
+import { fmtEI, fmtInt, isSafetyCat3 } from "@/lib/aggregation/math";
 import { MultiLineChart, getDistinctCatColor } from "@/components/charts/Charts";
 import { DataTable } from "@/components/data-table/DataTable";
-import { PageHeader, RankedNumbersCard, SectionCard } from "@/components/layout/PageChrome";
-import { LegBadge, LoadingOverlay } from "@/components/ui/Badges";
+import { MetricKpiStrip, PageHeader, ProfileTabs, RankedNumbersCard, SectionCard } from "@/components/layout/PageChrome";
+import { Top3MiniCard } from "@/components/layout/ProfileSections";
+import { TopAgentsTable, agentProfileHref } from "@/components/tables/TopAgentsTable";
+import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
+import { EiBadge, LegBadge, LoadingOverlay } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
 export function Cat3View() {
@@ -71,7 +80,12 @@ export function Cat3View() {
                 SAFETY
               </span>
             )}
-            <span className="font-semibold text-[var(--ink-primary)]">{row.original.category_3}</span>
+            <AppLink
+              href={`/cat3/${encodeURIComponent(row.original.category_3)}`}
+              className="font-semibold text-[var(--accent)] hover:underline"
+            >
+              {row.original.category_3}
+            </AppLink>
           </div>
         ),
       },
@@ -108,6 +122,12 @@ export function Cat3View() {
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex items-center justify-end gap-1.5">
+            <AppLink
+              href={`/cat3/${encodeURIComponent(row.original.category_3)}`}
+              className="inline-flex items-center gap-0.5 rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--accent)] hover:opacity-90"
+            >
+              Detail <ArrowUpRight className="h-3 w-3" />
+            </AppLink>
             <button
               type="button"
               onClick={(e) => {
@@ -126,9 +146,9 @@ export function Cat3View() {
                 sp.set("category_3", row.original.category_3);
                 router.push(`/tickets?${sp.toString()}`);
               }}
-              className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--accent)] hover:opacity-90"
+              className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10.5px] font-semibold hover:bg-[var(--bg-subtle)]"
             >
-              Tickets <ArrowUpRight className="h-3 w-3" />
+              Tickets
             </button>
           </div>
         ),
@@ -192,7 +212,7 @@ export function Cat3View() {
                 value: c.task_count,
                 sharePct: Number(c.share_pct || 0),
                 color: getDistinctCatColor(idx),
-                onClick: () => setFilter("category_3", c.category_3),
+                href: `/cat3/${encodeURIComponent(c.category_3)}`,
               }))}
             />
           </div>
@@ -467,6 +487,333 @@ export function Cat3View() {
           </div>
         </SectionCard>
       </ErrorBoundary>
+    </div>
+  );
+}
+
+const catNumMeta = { numeric: true } as const;
+
+export function Cat3DetailView({ category3 }: { category3: string }) {
+  const { startDate, endDate } = useWorkspace();
+  const [tab, setTab] = useState<"overview" | "regions" | "cls" | "als" | "dcs" | "dexters" | "agents" | "tickets">("overview");
+  const { data, isLoading, isFetching, isError, error, refetch } = useCategory3Detail(category3, {
+    start_date: startDate,
+    end_date: endDate,
+    raw_limit: 500,
+  });
+
+  const leg = (data?.leg || "FORWARD").toUpperCase();
+  const threshold = leg === "REVERSE" ? REV_EI_THRESHOLD : FWD_EI_THRESHOLD;
+  const volLabel = leg === "REVERSE" ? "OFP" : "OFD";
+  const s = data?.summary;
+
+  const makeDimCols = (
+    dim: "region" | "cl" | "al" | "source_dc" | "dexter"
+  ): ColumnDef<Cat3DimRow, unknown>[] => {
+    const base: ColumnDef<Cat3DimRow, unknown>[] = [];
+    if (dim === "region") {
+      base.push({
+        accessorKey: "region",
+        header: "Region",
+        cell: ({ row }) => (
+          <AppLink href={`/regions/${encodeURIComponent(row.original.region || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+            {row.original.region}
+          </AppLink>
+        ),
+      });
+    } else if (dim === "cl") {
+      base.push(
+        {
+          accessorKey: "cl",
+          header: "CL",
+          cell: ({ row }) => (
+            <AppLink href={`/cl/${encodeURIComponent(row.original.cl || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+              {row.original.cl}
+            </AppLink>
+          ),
+        },
+        { accessorKey: "regions", header: "Regions", cell: ({ getValue }) => <span className="text-[11.5px] text-[var(--ink-secondary)]">{((getValue() as string[]) || []).join(", ") || "—"}</span> }
+      );
+    } else if (dim === "al") {
+      base.push(
+        {
+          accessorKey: "al",
+          header: "AL",
+          cell: ({ row }) => (
+            <AppLink href={`/al/${encodeURIComponent(row.original.al || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+              {row.original.al}
+            </AppLink>
+          ),
+        },
+        {
+          accessorKey: "cl",
+          header: "CL",
+          cell: ({ getValue }) => {
+            const v = String(getValue() || "");
+            return v && v !== "Unassigned" ? (
+              <AppLink href={`/cl/${encodeURIComponent(v)}`} className="hover:text-[var(--accent)] hover:underline">{v}</AppLink>
+            ) : "—";
+          },
+        }
+      );
+    } else if (dim === "source_dc") {
+      base.push(
+        {
+          accessorKey: "source_dc",
+          header: "Source DC",
+          cell: ({ row }) => (
+            <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+              {row.original.source_dc}
+            </AppLink>
+          ),
+        },
+        { accessorKey: "region", header: "Region" },
+        { accessorKey: "al", header: "AL" },
+        { accessorKey: "cl", header: "CL" }
+      );
+    } else {
+      base.push(
+        {
+          accessorKey: "dexter",
+          header: "Dexter",
+          cell: ({ row }) => (
+            <AppLink href={`/dexters/${encodeURIComponent(row.original.dexter || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+              {row.original.dexter}
+            </AppLink>
+          ),
+        },
+        {
+          accessorKey: "source_dc",
+          header: "Source DC",
+          cell: ({ row }) => (
+            <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} className="hover:text-[var(--accent)] hover:underline">
+              {row.original.source_dc}
+            </AppLink>
+          ),
+        },
+        { accessorKey: "al", header: "AL" },
+        { accessorKey: "cl", header: "CL" }
+      );
+    }
+
+    base.push(
+      { accessorKey: "task_count", header: () => <span className="block text-right">Tasks</span>, meta: catNumMeta, cell: ({ getValue }) => <span className="font-mono-num font-extrabold">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "share_pct", header: () => <span className="block text-right">Share %</span>, meta: catNumMeta, cell: ({ getValue }) => `${Number(getValue() || 0).toFixed(2)}%` },
+      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: catNumMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: catNumMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "ei_per_1k", header: () => <span className="block text-right">EI (/1k {volLabel})</span>, meta: catNumMeta, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={threshold} /> }
+    );
+    return base;
+  };
+
+  const regionCols = useMemo(() => makeDimCols("region"), [leg, threshold, volLabel]);
+  const clCols = useMemo(() => makeDimCols("cl"), [leg, threshold, volLabel]);
+  const alCols = useMemo(() => makeDimCols("al"), [leg, threshold, volLabel]);
+  const dcCols = useMemo(() => makeDimCols("source_dc"), [leg, threshold, volLabel]);
+  const dexCols = useMemo(() => makeDimCols("dexter"), [leg, threshold, volLabel]);
+
+  const trendLabels = (data?.daily_trend || []).map((d) => String(d.report_date).slice(5));
+  const trendTasks = (data?.daily_trend || []).map((d) => Number(d.task_count) || 0);
+  const trendEi = (data?.daily_trend || []).map((d) => Number(d.ei_per_1k ?? 0));
+
+  const rawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
+
+  return (
+    <div className="space-y-3">
+      <PageHeader
+        title={data?.category_3 || category3}
+        profileType="Category 3 Profile"
+        subtitle={`Complete hierarchy breakdown (Region → CL → AL → Source DC → Dexter → Agent) · ${startDate} to ${endDate}`}
+        breadcrumbs={[{ label: "Category 3", href: "/cat3" }, { label: data?.category_3 || category3 }]}
+        metaRow={
+          <>
+            <LegBadge leg={data?.is_delayed ? "DELAYED_DELIVERY" : leg} />
+            {isSafetyCat3(category3) && (
+              <span className="inline-flex items-center rounded-full border border-[var(--rose-border)] bg-[var(--rose-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--rose)]">
+                SAFETY / CRITICAL
+              </span>
+            )}
+          </>
+        }
+      />
+
+      {isError && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-2 text-[12px] text-[var(--rose)]">
+          <span>Failed to load Category 3 detail: {error instanceof Error ? error.message : String(error)}</span>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      <MetricKpiStrip
+        ariaLabel={`${category3} KPIs`}
+        loading={isLoading}
+        items={[
+          {
+            label: "Category 3 Tasks",
+            value: fmtInt(s?.task_count),
+            accentClass: leg === "REVERSE" ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[#4F46E5] dark:text-[#818CF8]",
+            sub: `${Number(s?.share_pct || 0).toFixed(2)}% of ${fmtInt(s?.total_all_tasks)} total tasks`,
+          },
+          {
+            label: `EI (/1k ${volLabel})`,
+            value: fmtEI(s?.ei_per_1k),
+            badge: <EiBadge value={s?.ei_per_1k} threshold={threshold} />,
+            sub: `OFD ${fmtInt(s?.total_ofd)} · OFP ${fmtInt(s?.total_ofp)}`,
+          },
+          {
+            label: "Leadership Footprint",
+            value: `${fmtInt(s?.cl_count)} CL · ${fmtInt(s?.al_count)} AL`,
+            sub: `${fmtInt(s?.region_count)} regions affected`,
+          },
+          {
+            label: "Hub & Agent Footprint",
+            value: `${fmtInt(s?.source_dc_count)} DC · ${fmtInt(s?.dexter_count)} Hub`,
+            sub: `${fmtInt(s?.agent_count)} attributed agents`,
+          },
+        ]}
+      />
+
+      <ProfileTabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "regions", label: "Regions", count: isLoading ? "…" : data?.by_region?.length || 0 },
+          { id: "cls", label: "CLs", count: isLoading ? "…" : data?.by_cl?.length || 0 },
+          { id: "als", label: "ALs", count: isLoading ? "…" : data?.by_al?.length || 0 },
+          { id: "dcs", label: "Source DCs", count: isLoading ? "…" : data?.by_source_dc?.length || 0 },
+          { id: "dexters", label: "Dexters", count: isLoading ? "…" : data?.by_dexter?.length || 0 },
+          { id: "agents", label: "Agents", count: isLoading ? "…" : data?.top_agents?.length || 0 },
+          { id: "tickets", label: "Tickets", count: isLoading && rawCount === 0 ? "…" : rawCount },
+        ]}
+      />
+
+      {tab === "overview" && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <Top3MiniCard
+              title="Top 3 Regions"
+              loading={isLoading}
+              items={(data?.by_region || []).slice(0, 3).map((r) => ({
+                key: r.region || "",
+                name: r.region || "Unassigned",
+                sub: `${Number(r.share_pct || 0).toFixed(1)}% · ${volLabel} ${fmtInt(leg === "REVERSE" ? r.ofp : r.ofd)}`,
+                primary: fmtInt(r.task_count),
+                href: `/regions/${encodeURIComponent(r.region || "")}`,
+              }))}
+            />
+            <Top3MiniCard
+              title="Top 3 CLs"
+              loading={isLoading}
+              items={(data?.by_cl || []).slice(0, 3).map((r) => ({
+                key: r.cl || "",
+                name: r.cl || "Unassigned",
+                sub: `${Number(r.share_pct || 0).toFixed(1)}% · ${volLabel} ${fmtInt(leg === "REVERSE" ? r.ofp : r.ofd)}`,
+                primary: fmtInt(r.task_count),
+                href: `/cl/${encodeURIComponent(r.cl || "")}`,
+              }))}
+            />
+            <Top3MiniCard
+              title="Top 3 ALs"
+              loading={isLoading}
+              items={(data?.by_al || []).slice(0, 3).map((r) => ({
+                key: r.al || "",
+                name: r.al || "Unassigned",
+                sub: `${Number(r.share_pct || 0).toFixed(1)}% · ${volLabel} ${fmtInt(leg === "REVERSE" ? r.ofp : r.ofd)}`,
+                primary: fmtInt(r.task_count),
+                href: `/al/${encodeURIComponent(r.al || "")}`,
+              }))}
+            />
+            <Top3MiniCard
+              title="Top 3 Source DCs"
+              loading={isLoading}
+              items={(data?.by_source_dc || []).slice(0, 3).map((r) => ({
+                key: r.source_dc || "",
+                name: r.source_dc || "Unassigned",
+                sub: `${Number(r.share_pct || 0).toFixed(1)}% · ${volLabel} ${fmtInt(leg === "REVERSE" ? r.ofp : r.ofd)}`,
+                primary: fmtInt(r.task_count),
+                href: `/source-dc/${encodeURIComponent(r.source_dc || "")}`,
+              }))}
+            />
+            <Top3MiniCard
+              title="Top 3 Dexters"
+              loading={isLoading}
+              items={(data?.by_dexter || []).slice(0, 3).map((r) => ({
+                key: r.dexter || "",
+                name: r.dexter || "Unassigned",
+                sub: `${r.source_dc} · ${volLabel} ${fmtInt(leg === "REVERSE" ? r.ofp : r.ofd)}`,
+                primary: fmtInt(r.task_count),
+                href: `/dexters/${encodeURIComponent(r.dexter || "")}`,
+              }))}
+            />
+            <Top3MiniCard
+              title="Top 3 Agents"
+              loading={isLoading}
+              items={(data?.top_agents || []).slice(0, 3).map((a) => ({
+                key: `${a.casper_fhr_id}-${a.agent_name}`,
+                name: a.agent_name,
+                sub: `${a.dexter} · F ${fmtInt(a.forward_task)}${(a.ofd ?? 0) > 0 ? `/${fmtInt(a.ofd)}` : ""}`,
+                primary: fmtInt(a.total_task),
+                href: agentProfileHref(a),
+              }))}
+            />
+          </div>
+          <SectionCard title="Daily Trend" subtitle={`Daily task volume and EI (/1k ${volLabel}) for this Category 3`} className="relative">
+            <LoadingOverlay active={isLoading} message="Loading trend..." />
+            <div className="h-[220px] sm:h-[250px]">
+              <MultiLineChart
+                labels={trendLabels}
+                series={[
+                  { label: "Tasks", data: trendTasks, color: "#4F46E5" },
+                  { label: `EI (/1k ${volLabel})`, data: trendEi, color: "#0F766E" },
+                ]}
+              />
+            </div>
+          </SectionCard>
+        </div>
+      )}
+
+      {tab === "regions" && (
+        <SectionCard title={`Region-wise Breakdown (${fmtInt(data?.by_region?.length)})`} bodyClassName="p-0">
+          <DataTable data={data?.by_region || []} columns={regionCols} initialSorting={[{ id: "task_count", desc: true }]} stickyFirstCol searchable defaultPageSize={20} loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
+      {tab === "cls" && (
+        <SectionCard title={`CL-wise Breakdown (${fmtInt(data?.by_cl?.length)})`} bodyClassName="p-0">
+          <DataTable data={data?.by_cl || []} columns={clCols} initialSorting={[{ id: "task_count", desc: true }]} stickyFirstCol searchable defaultPageSize={20} loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
+      {tab === "als" && (
+        <SectionCard title={`AL-wise Breakdown (${fmtInt(data?.by_al?.length)})`} bodyClassName="p-0">
+          <DataTable data={data?.by_al || []} columns={alCols} initialSorting={[{ id: "task_count", desc: true }]} stickyFirstCol searchable defaultPageSize={20} loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
+      {tab === "dcs" && (
+        <SectionCard title={`Source DC (Hub-wise) Breakdown (${fmtInt(data?.by_source_dc?.length)})`} bodyClassName="p-0">
+          <DataTable data={data?.by_source_dc || []} columns={dcCols} initialSorting={[{ id: "task_count", desc: true }]} stickyFirstCol searchable defaultPageSize={25} loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
+      {tab === "dexters" && (
+        <SectionCard title={`Dexter-wise Breakdown (${fmtInt(data?.by_dexter?.length)})`} bodyClassName="p-0">
+          <DataTable data={data?.by_dexter || []} columns={dexCols} initialSorting={[{ id: "task_count", desc: true }]} stickyFirstCol searchable defaultPageSize={25} loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
+      {tab === "agents" && (
+        <SectionCard title={`Agent-wise Breakdown (${fmtInt(data?.top_agents?.length)})`} subtitle="Attributed agents with OFD/OFP from d1_agent_view" bodyClassName="p-0">
+          <TopAgentsTable agents={data?.top_agents || []} showSourceDc showDexter defaultPageSize={25} loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
+      {tab === "tickets" && (
+        <SectionCard title={`Tickets (${fmtInt(rawCount)})`} subtitle="Recent tickets for this Category 3" bodyClassName="p-0">
+          <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={20} maxHeightClass="max-h-[540px]" loading={isLoading} fetching={isFetching} />
+        </SectionCard>
+      )}
     </div>
   );
 }

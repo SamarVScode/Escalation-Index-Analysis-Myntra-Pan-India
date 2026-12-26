@@ -266,29 +266,15 @@ export function applyFiltersToSummary(
     if (h.region) b.regions.add(h.region);
     if (h.source_dc) b.dcs.add(h.source_dc);
     b.dexters.add(h.dexter);
-    if (hasSubDCFilter) {
-      b.ofd += Number(h.ofd) || 0;
-      b.forward_task += h.forward_task;
-      b.ofp += Number(h.ofp) || 0;
-      b.reverse_task += h.reverse_task;
-    }
+    b.ofd += Number(h.ofd) || 0;
+    b.forward_task += h.forward_task;
+    b.ofp += Number(h.ofp) || 0;
+    b.reverse_task += h.reverse_task;
     if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
       b.cats.set(
         h.top_category_3,
         (b.cats.get(h.top_category_3) || 0) + (Number(h.top_category_count) || 0)
       );
-    }
-  }
-  if (!hasSubDCFilter) {
-    for (const d of by_source_dc) {
-      const k = d.al || "Unassigned";
-      const b = alMap.get(k);
-      if (b) {
-        b.ofd += Number(d.ofd) || 0;
-        b.forward_task += d.forward_task;
-        b.ofp += Number(d.ofp) || 0;
-        b.reverse_task += d.reverse_task;
-      }
     }
   }
   const by_al: ALRow[] = Array.from(alMap.values())
@@ -351,29 +337,15 @@ export function applyFiltersToSummary(
     if (h.al) b.als.add(h.al);
     if (h.source_dc) b.dcs.add(h.source_dc);
     b.dexters.add(h.dexter);
-    if (hasSubDCFilter) {
-      b.ofd += Number(h.ofd) || 0;
-      b.forward_task += h.forward_task;
-      b.ofp += Number(h.ofp) || 0;
-      b.reverse_task += h.reverse_task;
-    }
+    b.ofd += Number(h.ofd) || 0;
+    b.forward_task += h.forward_task;
+    b.ofp += Number(h.ofp) || 0;
+    b.reverse_task += h.reverse_task;
     if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
       b.cats.set(
         h.top_category_3,
         (b.cats.get(h.top_category_3) || 0) + (Number(h.top_category_count) || 0)
       );
-    }
-  }
-  if (!hasSubDCFilter) {
-    for (const d of by_source_dc) {
-      const k = d.cl || "Unassigned";
-      const b = clMap.get(k);
-      if (b) {
-        b.ofd += Number(d.ofd) || 0;
-        b.forward_task += d.forward_task;
-        b.ofp += Number(d.ofp) || 0;
-        b.reverse_task += d.reverse_task;
-      }
     }
   }
   const by_cl: CLRow[] = Array.from(clMap.values())
@@ -430,29 +402,15 @@ export function applyFiltersToSummary(
     }
     if (h.source_dc) b.dcs.add(h.source_dc);
     b.dexters.add(h.dexter);
-    if (hasSubDCFilter) {
-      b.ofd += Number(h.ofd) || 0;
-      b.forward_task += h.forward_task;
-      b.ofp += Number(h.ofp) || 0;
-      b.reverse_task += h.reverse_task;
-    }
+    b.ofd += Number(h.ofd) || 0;
+    b.forward_task += h.forward_task;
+    b.ofp += Number(h.ofp) || 0;
+    b.reverse_task += h.reverse_task;
     if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
       b.cats.set(
         h.top_category_3,
         (b.cats.get(h.top_category_3) || 0) + (Number(h.top_category_count) || 0)
       );
-    }
-  }
-  if (!hasSubDCFilter) {
-    for (const d of by_source_dc) {
-      const k = d.region || "Unassigned";
-      const b = regMap.get(k);
-      if (b) {
-        b.ofd += Number(d.ofd) || 0;
-        b.forward_task += d.forward_task;
-        b.ofp += Number(d.ofp) || 0;
-        b.reverse_task += d.reverse_task;
-      }
     }
   }
   const by_region: RegionRow[] = Array.from(regMap.values())

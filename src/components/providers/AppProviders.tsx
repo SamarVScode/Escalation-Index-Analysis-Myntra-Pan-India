@@ -44,8 +44,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            refetchOnWindowFocus: false,
-            retry: 1,
+            refetchOnWindowFocus: true,
+            refetchOnReconnect: true,
+            staleTime: 30_000,
+            gcTime: 10 * 60_000,
+            retry: 2,
           },
         },
       })

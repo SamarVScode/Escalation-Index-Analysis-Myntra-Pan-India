@@ -81,6 +81,8 @@ function aggregateWindow(rows: DailyTrendRow[], start: string, end: string) {
  */
 export function PeriodEiStrip({
   scope,
+  externalDailyTrend,
+  externalLoading,
 }: {
   scope?: {
     region?: string;
@@ -90,11 +92,14 @@ export function PeriodEiStrip({
     dexter?: string;
     leg?: string;
   };
+  externalDailyTrend?: DailyTrendRow[];
+  externalLoading?: boolean;
 }) {
   const { datesList, endDate } = useWorkspace();
   const anchorYmd = datesList.length ? datesList[datesList.length - 1] : endDate || getDefaultD1IstYmd();
 
   const win = useMemo(() => compute5Periods(anchorYmd), [anchorYmd]);
+  const useExternal = Array.isArray(externalDailyTrend);
   const query = useScopedTrend(
     {
       start_date: win.fetchStart,
@@ -107,18 +112,39 @@ export function PeriodEiStrip({
       dexter: scope?.dexter || undefined,
       leg: scope?.leg || undefined,
     },
-    Boolean(win.fetchStart && win.fetchEnd)
+    !useExternal && Boolean(win.fetchStart && win.fetchEnd)
   );
 
+  const isLoading = useExternal ? Boolean(externalLoading) : query.isLoading;
+  const isError = !useExternal && query.isError;
+  const effectiveRows = useExternal ? externalDailyTrend : query.data?.daily_trend || [];
+
   const buckets = useMemo<PeriodBucket[]>(() => {
-    const rows = query.data?.daily_trend || [];
     return win.defs.map((d) => ({
       id: d.id,
       label: d.label,
       span: d.span,
-      ...aggregateWindow(rows, d.start, d.end),
+      ...aggregateWindow(effectiveRows, d.start, d.end),
     }));
-  }, [query.data?.daily_trend, win.defs]);
+  }, [effectiveRows, win.defs]);
+
+  if (isError) {
+    return (
+      <section
+        aria-label="Period EI Snapshot"
+        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-2 text-[11.5px] text-[var(--rose)]"
+      >
+        <span>Unable to load 5-period EI snapshot.</span>
+        <button
+          type="button"
+          onClick={() => void query.refetch()}
+          className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold hover:opacity-90"
+        >
+          Retry
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -145,7 +171,7 @@ export function PeriodEiStrip({
               </span>
             </div>
 
-            {query.isLoading ? (
+            {isLoading ? (
               <div className="space-y-1.5 py-1">
                 <div className="h-4 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />
                 <div className="h-3.5 w-24 animate-pulse rounded bg-[var(--bg-subtle)]" />
