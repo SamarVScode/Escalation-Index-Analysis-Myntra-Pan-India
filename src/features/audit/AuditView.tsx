@@ -389,7 +389,7 @@ export function AuditView({
                       data={backlog.data.by_status.map((s) => s.count)}
                       centerText={fmtInt(backlog.data.total_rows)}
                       centerSubtext="tickets"
-                      sizeClassName="max-w-[176px]"
+                      sizeClassName="h-[176px] w-[176px]"
                       showLegend
                       legendLayout="list"
                     />

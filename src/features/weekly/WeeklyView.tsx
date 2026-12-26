@@ -334,6 +334,8 @@ export function WeeklyView() {
             stickyFirstCol
             defaultPageSize={25}
             maxHeightClass="max-h-[540px]"
+            loading={isLoading}
+            fetching={isFetching}
             emptyText="No entities match the selected weekly criteria."
           />
         </SectionCard>

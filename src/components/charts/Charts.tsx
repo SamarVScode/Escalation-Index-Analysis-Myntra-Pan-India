@@ -366,8 +366,8 @@ export function DonutChart({
   if (!labels.length || total <= 0) return <EmptyChart text={emptyText} />;
 
   return (
-    <div className="flex w-full flex-col items-center gap-3">
-      <div className={`relative mx-auto aspect-square w-full ${sizeClassName}`}>
+    <div className="flex w-full min-w-0 flex-col items-center gap-3 overflow-hidden">
+      <div className={`relative mx-auto h-[176px] w-[176px] max-w-full shrink-0 overflow-hidden ${sizeClassName}`}>
         <Doughnut
           data={{
             labels,
@@ -377,13 +377,14 @@ export function DonutChart({
                 backgroundColor: resolvedColors,
                 borderColor: th.isDark ? "#121826" : "#FFFFFF",
                 borderWidth: 2,
-                hoverOffset: 5,
+                hoverOffset: 4,
               },
             ],
           }}
           options={{
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
+            layout: { padding: 8 },
             cutout,
             plugins: {
               legend: { display: false },

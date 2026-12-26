@@ -69,6 +69,7 @@ interface WorkspaceContextValue {
   };
 
   filteredModel: FilteredModel | null;
+  allDexters: FilteredModel["by_dexter"];
   summaryLoading: boolean;
   summaryFetching: boolean;
   summaryError: string | null;
@@ -183,10 +184,15 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
 
   const updateUrlParams = useCallback(
     (mutate: (sp: URLSearchParams) => void, pushHistory = false) => {
-      const sp = new URLSearchParams(searchParams.toString());
+      const base =
+        typeof window !== "undefined"
+          ? window.location.search.replace(/^\?/, "")
+          : searchParams.toString();
+      const sp = new URLSearchParams(base);
       mutate(sp);
       const qs = sp.toString();
-      const target = qs ? `${pathname}?${qs}` : pathname;
+      const curPath = typeof window !== "undefined" ? window.location.pathname : pathname;
+      const target = qs ? `${curPath}?${qs}` : curPath;
       if (pushHistory) router.push(target, { scroll: false });
       else router.replace(target, { scroll: false });
     },
@@ -394,38 +400,99 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const exportActiveXlsx = useCallback(
     async (overrideView?: string, extra?: Record<string, string | number | undefined>) => {
       if (!startDate || !endDate) return;
+      const seg = (prefix: string) => {
+        const raw = pathname.slice(prefix.length).split("/")[0] || "";
+        if (!raw) return "";
+        try {
+          return decodeURIComponent(raw);
+        } catch {
+          return raw;
+        }
+      };
+
+      const AGENT_SUBDIRS = new Set(["al", "cl", "dexter", "region", "source-dc", "profile"]);
       let inferredView = overrideView || "overview";
+      let isProfileExport = false;
+      let scopedExtra: Record<string, string | number | undefined> = {};
+
       if (!overrideView) {
-        if (pathname.startsWith("/regions")) inferredView = "hierarchy";
-        else if (pathname.startsWith("/al") || pathname.startsWith("/cl")) inferredView = "al";
-        else if (pathname.startsWith("/source-dc")) inferredView = "source_dc";
-        else if (pathname.startsWith("/dexters/") && pathname !== "/dexters") {
+        if (pathname.startsWith("/regions/")) {
+          inferredView = "region_detail";
+          isProfileExport = true;
+          scopedExtra = { region: seg("/regions/") };
+        } else if (pathname.startsWith("/regions")) {
+          inferredView = "hierarchy";
+        } else if (pathname.startsWith("/cl/")) {
+          inferredView = "cl_detail";
+          isProfileExport = true;
+          scopedExtra = { cl: seg("/cl/") };
+        } else if (pathname.startsWith("/cl")) {
+          inferredView = "cl";
+        } else if (pathname.startsWith("/al/")) {
+          inferredView = "al_detail";
+          isProfileExport = true;
+          scopedExtra = { al: seg("/al/") };
+        } else if (pathname.startsWith("/al")) {
+          inferredView = "al";
+        } else if (pathname.startsWith("/source-dc/")) {
+          inferredView = "source_dc_detail";
+          isProfileExport = true;
+          scopedExtra = { source_dc: seg("/source-dc/") };
+        } else if (pathname.startsWith("/source-dc")) {
+          inferredView = "source_dc";
+        } else if (pathname.startsWith("/dexters/")) {
           inferredView = "hub_detail";
-          extra = { dexter: decodeURIComponent(pathname.slice("/dexters/".length)), ...extra };
-        } else if (pathname.startsWith("/dexters") || pathname.startsWith("/hygiene")) inferredView = "hubs";
-        else if (pathname.startsWith("/weekly")) inferredView = "weekly";
-        else if (pathname.startsWith("/agents/")) {
+          isProfileExport = true;
+          scopedExtra = { dexter: seg("/dexters/") };
+        } else if (pathname.startsWith("/dexters") || pathname.startsWith("/hygiene")) {
+          inferredView = "hubs";
+        } else if (pathname.startsWith("/weekly")) {
+          inferredView = "weekly";
+        } else if (pathname.startsWith("/agents/")) {
+          const id = seg("/agents/");
+          if (id && !AGENT_SUBDIRS.has(id)) {
+            inferredView = "agent_detail";
+            isProfileExport = true;
+            const nameParam = searchParams.get("name") || "";
+            const dcParam = searchParams.get("dc") || "";
+            const looksCasper = Boolean(nameParam || /^\d+$/.test(id));
+            scopedExtra = {
+              casper_fhr_id: looksCasper ? id : undefined,
+              agent_name: nameParam || (!looksCasper ? id : undefined),
+              dc: dcParam || undefined,
+            };
+          } else {
+            inferredView = "agents";
+          }
+        } else if (pathname.startsWith("/agents")) {
           inferredView = "agents";
-          extra = { casper_fhr_id: decodeURIComponent(pathname.slice("/agents/".length)), ...extra };
-        } else if (pathname.startsWith("/agents")) inferredView = "agents";
-        else if (pathname.startsWith("/cat3")) inferredView = "cat3";
-        else if (pathname.startsWith("/tickets") || pathname.startsWith("/backlog")) inferredView = "audit";
+        } else if (pathname.startsWith("/cat3")) {
+          inferredView = "cat3";
+        } else if (pathname.startsWith("/tickets") || pathname.startsWith("/backlog")) {
+          inferredView = "audit";
+        }
       }
 
       setExportingXlsx(true);
       try {
+        const baseFilters = isProfileExport
+          ? {}
+          : {
+              region: filters.region,
+              cl: filters.cl,
+              al: filters.al,
+              source_dc: filters.source_dc,
+              dexter: filters.dexter,
+              data_status: filters.data_status,
+              category_3: filters.category_3,
+              leg: filters.leg,
+            };
         const fname = await downloadEscXlsx({
           view: inferredView,
           start_date: startDate,
           end_date: endDate,
-          region: filters.region,
-          cl: filters.cl,
-          al: filters.al,
-          source_dc: filters.source_dc,
-          dexter: filters.dexter,
-          data_status: filters.data_status,
-          category_3: filters.category_3,
-          leg: filters.leg,
+          ...baseFilters,
+          ...scopedExtra,
           ...extra,
         });
         showToast(`Downloaded ${fname}`, "emerald");
@@ -462,6 +529,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     filtersMeta: filtersQuery.data,
     cascadingOptions,
     filteredModel,
+    allDexters: summaryQuery.data?.by_dexter || [],
     summaryLoading: summaryQuery.isLoading,
     summaryFetching: summaryQuery.isFetching,
     summaryError,

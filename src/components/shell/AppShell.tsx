@@ -242,8 +242,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return ALL_NAV_ITEMS.find((n) => pathname.startsWith(`${n.href}/`)) || ALL_NAV_ITEMS[0];
   }, [pathname, profileMeta]);
 
-  const currentSearchString = searchParams.toString();
-  const buildNavHref = (base: string) => (currentSearchString ? `${base}?${currentSearchString}` : base);
+  const buildNavHref = (base: string) => {
+    const sp = new URLSearchParams();
+    for (const key of ["start", "end", "preset"]) {
+      const val = searchParams.get(key);
+      if (val) sp.set(key, val);
+    }
+    const qs = sp.toString();
+    return qs ? `${base}?${qs}` : base;
+  };
   const buildProfileBackHref = (base: string) => {
     const sp = new URLSearchParams();
     const s = searchParams.get("start");
@@ -396,11 +403,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <NavigationProgress />
-      <aside className={`hidden shrink-0 transition-[width] duration-200 lg:block ${sidebarCollapsed ? "w-[58px]" : "w-[220px]"}`}>
-        <div className="sticky top-0 h-screen">{SidebarContent}</div>
-      </aside>
+      {!isFocusedProfile && (
+        <aside className={`hidden shrink-0 transition-[width] duration-200 lg:block ${sidebarCollapsed ? "w-[58px]" : "w-[220px]"}`}>
+          <div className="sticky top-0 h-screen">{SidebarContent}</div>
+        </aside>
+      )}
 
-      {mobileMenuOpen && (
+      {!isFocusedProfile && mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex bg-slate-950/50 lg:hidden">
           <div className="h-full w-[240px]">{SidebarContent}</div>
           <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
@@ -411,14 +420,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-2.5 sm:px-4">
             <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                className="cursor-pointer rounded-md border border-[var(--border-hairline)] p-1.5 text-[var(--ink-secondary)] lg:hidden"
-                aria-label="Open menu"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
+              {!isFocusedProfile && (
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(true)}
+                  className="cursor-pointer rounded-md border border-[var(--border-hairline)] p-1.5 text-[var(--ink-secondary)] lg:hidden"
+                  aria-label="Open menu"
+                >
+                  <Menu className="h-4 w-4" />
+                </button>
+              )}
               {isFocusedProfile && profileMeta ? (
                 <div className="flex min-w-0 items-center gap-2">
                   <Link
@@ -519,11 +530,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 disabled={exportingXlsx}
                 onClick={() => exportActiveXlsx()}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50"
-                title="Download Excel report for active view"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--emerald-border)] bg-[var(--emerald-soft)]/70 px-2.5 py-1.5 text-[12px] font-bold text-[var(--emerald)] transition-colors hover:bg-[var(--emerald-soft)] disabled:opacity-50"
+                title="Download Excel report (.xlsx) for this page"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--emerald)]" />
-                <span className="hidden sm:inline">{exportingXlsx ? "Exporting..." : "XLSX"}</span>
+                <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                <span>{exportingXlsx ? "Exporting..." : "XLSX"}</span>
               </button>
 
               <button

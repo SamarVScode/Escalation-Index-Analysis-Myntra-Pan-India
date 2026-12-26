@@ -130,6 +130,44 @@ function KpiCell({
   );
 }
 
+export interface MetricKpiItem {
+  label: string;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  badge?: React.ReactNode;
+  accentClass?: string;
+}
+
+/** Entity- or dimension-scoped 4-card KPI strip for directories and sub-pages. */
+export function MetricKpiStrip({
+  items,
+  loading,
+  ariaLabel = "Page KPIs",
+}: {
+  items: MetricKpiItem[];
+  loading?: boolean;
+  ariaLabel?: string;
+}) {
+  const placeholder = <div className="h-7 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />;
+  return (
+    <section
+      aria-label={ariaLabel}
+      className="grid grid-cols-1 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"
+    >
+      {items.map((item) => (
+        <KpiCell
+          key={item.label}
+          label={item.label}
+          value={loading ? placeholder : item.value}
+          badge={item.badge}
+          accentClass={item.accentClass}
+          sub={loading ? "Loading..." : item.sub}
+        />
+      ))}
+    </section>
+  );
+}
+
 export function SummaryKpiStrip({
   summary,
   loading,

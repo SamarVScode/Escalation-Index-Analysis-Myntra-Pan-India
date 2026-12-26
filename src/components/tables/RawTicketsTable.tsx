@@ -23,11 +23,15 @@ export function RawTicketsTable({
   emptyText = "No tickets found for this range.",
   maxHeightClass = "max-h-[460px]",
   defaultPageSize = 15,
+  loading = false,
+  fetching = false,
 }: {
   rows: RawTicketRow[];
   emptyText?: string;
   maxHeightClass?: string;
   defaultPageSize?: number;
+  loading?: boolean;
+  fetching?: boolean;
 }) {
   const [legFilter, setLegFilter] = useState<LegFilter>("ALL");
 
@@ -171,6 +175,8 @@ export function RawTicketsTable({
       searchable
       searchPlaceholder="Search AWB, agent, ID, Cat 3..."
       maxHeightClass={maxHeightClass}
+      loading={loading}
+      fetching={fetching}
       emptyText={emptyText}
       toolbarExtra={
         <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 text-[11px] font-semibold">

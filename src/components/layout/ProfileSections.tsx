@@ -142,9 +142,9 @@ export function Category3Card({
             colors={colors}
             centerText={fmtInt(total)}
             centerSubtext="tasks"
-            sizeClassName="max-w-[176px]"
+            sizeClassName="h-[180px] w-[180px]"
             showLegend
-            legendLayout="grid"
+            legendLayout="list"
           />
           {top.some((c) => c.is_delayed) && (
             <div className="border-t border-[var(--border-soft)] pt-2 text-[11px] text-[var(--ink-muted)]">

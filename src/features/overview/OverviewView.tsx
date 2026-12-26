@@ -17,7 +17,7 @@ import { ProfileTrendCard } from "@/components/layout/ProfileSections";
 import { DonutChart, getDistinctCatColor } from "@/components/charts/Charts";
 
 export function OverviewView() {
-  const { filteredModel, summaryLoading } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
   const s = filteredModel?.summary;
   const [showZeroDenomParents, setShowZeroDenomParents] = useState(false);
 
@@ -155,21 +155,30 @@ export function OverviewView() {
         subtitle="Network-wide escalation health. Forward counts include DELAYED_DELIVERY tasks."
       />
       <SummaryKpiStrip summary={s} loading={summaryLoading} />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
+
+      {/* Row 2: Perfectly balanced Trend + Forward/Reverse Split */}
+      <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
+        <div className="min-w-0 xl:col-span-8">
           <ProfileTrendCard title="Network Trend" dailyTrend={filteredModel?.daily_trend || []} loading={summaryLoading} />
         </div>
-        <div className="flex min-w-0 flex-col gap-5">
-          <SectionCard title="Forward vs Reverse Split" subtitle="Share of total escalation tasks" bodyClassName="p-4">
-            <DonutChart
-              labels={["Forward (incl. Delayed)", "Reverse"]}
-              data={[fwdTotal, revTotal]}
-              colors={["#4F46E5", "#0F766E"]}
-              centerText={fmtInt(s?.total_tasks)}
-              centerSubtext="total"
-              sizeClassName="max-w-[168px]"
-            />
-            <div className="mt-4 grid grid-cols-2 gap-2.5 text-[12px]">
+        <div className="min-w-0 xl:col-span-4">
+          <SectionCard
+            title="Forward vs Reverse Split"
+            subtitle="Share of total escalation tasks"
+            className="flex h-full flex-col"
+            bodyClassName="flex flex-1 flex-col justify-between p-4"
+          >
+            <div className="flex flex-1 items-center justify-center py-1">
+              <DonutChart
+                labels={["Forward (incl. Delayed)", "Reverse"]}
+                data={[fwdTotal, revTotal]}
+                colors={["#4F46E5", "#0F766E"]}
+                centerText={fmtInt(s?.total_tasks)}
+                centerSubtext="total"
+                sizeClassName="h-[172px] w-[172px]"
+              />
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2.5 text-[12px]">
               <div className="rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-3 py-2.5 dark:border-[#4f46e5]/40 dark:bg-[#4f46e5]/15">
                 <div className="flex items-center justify-between font-bold text-[#4F46E5] dark:text-[#A5B4FC]">
                   <span>Forward</span>
@@ -196,6 +205,12 @@ export function OverviewView() {
               </div>
             </div>
           </SectionCard>
+        </div>
+      </div>
+
+      {/* Row 3: Perfectly balanced Top Category 3 Drivers + Breaching Dexter Hubs */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+        <div className="min-w-0 xl:col-span-4">
           <RankedNumbersCard
             title="Top Category 3 Drivers"
             subtitle="Delayed categories count as Forward"
@@ -211,39 +226,43 @@ export function OverviewView() {
             }))}
           />
         </div>
+        <div className="min-w-0 xl:col-span-8">
+          <SectionCard
+            title={`Breaching Dexter Hubs (${fmtInt(breaching.length)})`}
+            subtitle={`Forward EI > ${FWD_EI_THRESHOLD} or Reverse EI > ${REV_EI_THRESHOLD}`}
+            bodyClassName="p-0"
+          >
+            <DataTable
+              data={breaching}
+              columns={columns}
+              initialSorting={[{ id: "total_tasks", desc: true }]}
+              stickyFirstCol
+              searchable
+              searchPlaceholder="Search breaching hub, Source DC, region..."
+              defaultPageSize={10}
+              maxHeightClass="max-h-[440px]"
+              loading={summaryLoading}
+              fetching={summaryFetching}
+              emptyText="No breaches in current scope."
+              toolbarExtra={
+                hiddenParentCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowZeroDenomParents((v) => !v)}
+                    className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      showZeroDenomParents
+                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                    }`}
+                  >
+                    {showZeroDenomParents ? "Hide" : "Show"} zero-OFD Direct DC rows ({fmtInt(hiddenParentCount)})
+                  </button>
+                ) : undefined
+              }
+            />
+          </SectionCard>
+        </div>
       </div>
-      <SectionCard
-        title={`Breaching Dexter Hubs (${fmtInt(breaching.length)})`}
-        subtitle={`Forward EI > ${FWD_EI_THRESHOLD} or Reverse EI > ${REV_EI_THRESHOLD}`}
-        bodyClassName="p-0"
-      >
-        <DataTable
-          data={breaching}
-          columns={columns}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
-          stickyFirstCol
-          searchable
-          searchPlaceholder="Search breaching hub, Source DC, region..."
-          defaultPageSize={15}
-          maxHeightClass="max-h-[460px]"
-          emptyText="No breaches in current scope."
-          toolbarExtra={
-            hiddenParentCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => setShowZeroDenomParents((v) => !v)}
-                className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  showZeroDenomParents
-                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                }`}
-              >
-                {showZeroDenomParents ? "Hide" : "Show"} zero-OFD Direct DC rows ({fmtInt(hiddenParentCount)})
-              </button>
-            ) : undefined
-          }
-        />
-      </SectionCard>
     </div>
   );
 }

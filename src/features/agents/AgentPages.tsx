@@ -41,7 +41,7 @@ export function AgentsListView() {
     }),
     [startDate, endDate, filters]
   );
-  const { data, isLoading } = useAgentAnalytics(params, Boolean(startDate && endDate));
+  const { data, isLoading, isFetching } = useAgentAnalytics(params, Boolean(startDate && endDate));
 
   const agents = useMemo(
     () => [...(data?.agents || [])].sort((a, b) => b.total_task - a.total_task),
@@ -60,17 +60,30 @@ export function AgentsListView() {
         ),
       },
       {
-        accessorKey: "casper_fhr_id",
-        header: "Casper ID",
+        accessorKey: "total_task",
+        header: () => <span className="block text-right">Total Tasks</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span>,
+      },
+      {
+        accessorKey: "forward_task",
+        header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+        meta: numMeta,
         cell: ({ getValue }) => (
-          <span className="font-mono-num text-[12px] text-[var(--ink-secondary)]">
-            {String(getValue() || "NA") === "NA" ? "—" : String(getValue())}
-          </span>
+          <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
+        ),
+      },
+      {
+        accessorKey: "reverse_task",
+        header: () => <span className="block text-right">Rev</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => (
+          <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span>
         ),
       },
       { accessorKey: "region", header: "Region" },
-      { accessorKey: "cl", header: "CL" },
       { accessorKey: "al", header: "AL" },
+      { accessorKey: "cl", header: "CL" },
       {
         accessorKey: "source_dc",
         header: "Source DC",
@@ -90,22 +103,14 @@ export function AgentsListView() {
         ),
       },
       {
-        accessorKey: "forward_task",
-        header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
-        meta: numMeta,
+        accessorKey: "casper_fhr_id",
+        header: "Casper ID",
         cell: ({ getValue }) => (
-          <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
+          <span className="font-mono-num text-[12px] text-[var(--ink-secondary)]">
+            {String(getValue() || "NA") === "NA" ? "—" : String(getValue())}
+          </span>
         ),
       },
-      {
-        accessorKey: "reverse_task",
-        header: () => <span className="block text-right">Rev</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => (
-          <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span>
-        ),
-      },
-      { accessorKey: "total_task", header: () => <span className="block text-right">Total</span>, meta: numMeta, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "active_days", header: () => <span className="block text-right">Days</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
     ],
@@ -126,12 +131,16 @@ export function AgentsListView() {
           <div key={k.label} className={`px-4 py-3.5 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
             <div className="text-[12px] font-bold text-[var(--ink-secondary)]">{k.label}</div>
             <div className={`mt-1 font-mono-num text-[24px] font-extrabold leading-tight ${k.cls || "text-[var(--ink-primary)]"}`}>
-              {isLoading ? "…" : k.value}
+              {isLoading ? (
+                <div className="h-7 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />
+              ) : (
+                k.value
+              )}
             </div>
           </div>
         ))}
       </section>
-      <SectionCard title={`All Agents (${fmtInt(agents.length)})`} bodyClassName="p-0">
+      <SectionCard title={`All Agents (${isLoading && !agents.length ? "…" : fmtInt(agents.length)})`} bodyClassName="p-0">
         <DataTable
           data={agents}
           columns={columns}
@@ -141,7 +150,9 @@ export function AgentsListView() {
           searchPlaceholder="Search agent, Casper ID, DC, region, Cat 3..."
           defaultPageSize={25}
           maxHeightClass="max-h-[580px]"
-          emptyText={isLoading ? "Loading agents..." : "No agents match current filters."}
+          loading={isLoading}
+          fetching={isFetching}
+          emptyText="No agents match current filters."
         />
       </SectionCard>
     </div>
@@ -157,7 +168,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
   const casper = looksLikeCasper ? agentId : "";
   const agentName = name || (looksLikeCasper ? "" : agentId);
 
-  const { data, isLoading } = useAgentDetail(casper, agentName, dc, startDate, endDate);
+  const { data, isLoading, isFetching } = useAgentDetail(casper, agentName, dc, startDate, endDate);
   const agent = data?.agent;
   const s = data?.summary;
 
@@ -170,6 +181,8 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
   const fwdPct = totalTasks > 0 ? ((fwdTasks / totalTasks) * 100).toFixed(1) : "0.0";
   const revPct = totalTasks > 0 ? ((revTasks / totalTasks) * 100).toFixed(1) : "0.0";
   const placeholder = <div className="h-7 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />;
+
+  const totalRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
 
   return (
     <div className="space-y-5">
@@ -294,11 +307,11 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
       </div>
 
       <SectionCard
-        title={`Agent Ticket History (${fmtInt(data?.raw_count ?? data?.raw_rows?.length ?? 0)})`}
+        title={`Agent Ticket History (${isLoading && totalRawCount === 0 ? "…" : fmtInt(totalRawCount)})`}
         subtitle="Forward, Reverse and Delayed Delivery tickets attributed to this agent"
         bodyClassName="p-0"
       >
-        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} />
+        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} loading={isLoading} fetching={isFetching} />
       </SectionCard>
     </div>
   );

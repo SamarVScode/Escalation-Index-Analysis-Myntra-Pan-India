@@ -17,7 +17,7 @@ import {
 import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
-import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { MetricKpiStrip, PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 
 function rollupSummary(rows: DexterRow[]): SummaryKpi {
@@ -97,7 +97,7 @@ function dexterColumns(): ColumnDef<DexterRow, unknown>[] {
 }
 
 export function RegionsListView() {
-  const { filteredModel, summaryLoading } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
   const rows = filteredModel?.by_region || [];
   const ranked = useMemo(
     () => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10),
@@ -127,10 +127,41 @@ export function RegionsListView() {
     ],
     []
   );
+  const regStats = useMemo(() => {
+    const breaching = rows.filter(
+      (r) =>
+        (r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
+        (r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD)
+    ).length;
+    const dcs = rows.reduce((a, r) => a + (Number(r.source_dc_count) || 0), 0);
+    const dexs = rows.reduce((a, r) => a + (Number(r.dexter_count) || 0), 0);
+    const worst = ranked[0];
+    return { breaching, dcs, dexs, worst };
+  }, [rows, ranked]);
   return (
     <div className="space-y-5">
       <PageHeader title="Regions" subtitle="Regional escalation performance. Click a region to open its focused profile." />
-      <SummaryKpiStrip summary={filteredModel?.summary} loading={summaryLoading} />
+      <MetricKpiStrip
+        ariaLabel="Regions directory KPIs"
+        loading={summaryLoading}
+        items={[
+          { label: "Total Regions / Zones", value: fmtInt(rows.length), sub: "Active zones in range" },
+          {
+            label: "Breaching Regions",
+            value: fmtInt(regStats.breaching),
+            accentClass: regStats.breaching > 0 ? "text-[var(--rose)]" : "text-[var(--emerald)]",
+            sub: `Fwd > ${FWD_EI_THRESHOLD} or Rev > ${REV_EI_THRESHOLD}`,
+          },
+          {
+            label: "Highest Fwd EI Region",
+            value: regStats.worst ? regStats.worst.region : "—",
+            accentClass: "text-[#4F46E5] dark:text-[#818CF8]",
+            badge: regStats.worst ? <EiBadge value={regStats.worst.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} /> : undefined,
+            sub: regStats.worst ? `Fwd ${fmtInt(regStats.worst.forward_task)} / ${fmtInt(regStats.worst.ofd)} OFD` : "—",
+          },
+          { label: "Mapped Source DCs", value: fmtInt(regStats.dcs), sub: `${fmtInt(regStats.dexs)} Dexter rows across zones` },
+        ]}
+      />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <SectionCard title={`All Regions (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
           <DataTable
@@ -142,6 +173,8 @@ export function RegionsListView() {
             searchPlaceholder="Search region, top Cat 3..."
             defaultPageSize={15}
             maxHeightClass="max-h-[460px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
           />
         </SectionCard>
         <RankedNumbersCard
@@ -163,9 +196,8 @@ export function RegionsListView() {
 }
 
 export function RegionProfileView({ region }: { region: string }) {
-  const { filteredModel, summaryLoading, startDate, endDate } = useWorkspace();
-  const allDex = filteredModel?.by_dexter || [];
-  const scopeDex = useMemo(() => allDex.filter((d) => d.region === region), [allDex, region]);
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const scopeDex = useMemo(() => allDexters.filter((d) => d.region === region), [allDexters, region]);
   const clGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
     scopeDex.forEach((d) => map.set(d.cl || "Unassigned", [...(map.get(d.cl || "Unassigned") || []), d]));
@@ -218,6 +250,8 @@ export function RegionProfileView({ region }: { region: string }) {
           searchPlaceholder="Search CL..."
           defaultPageSize={15}
           maxHeightClass="max-h-[400px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
       </SectionCard>
       <SectionCard title={`Dexter Hubs in Region (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
@@ -230,6 +264,8 @@ export function RegionProfileView({ region }: { region: string }) {
           searchPlaceholder="Search Dexter, Source DC..."
           defaultPageSize={15}
           maxHeightClass="max-h-[480px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
       </SectionCard>
     </div>
@@ -237,7 +273,7 @@ export function RegionProfileView({ region }: { region: string }) {
 }
 
 export function CLListView() {
-  const { filteredModel, summaryLoading } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
   const rows = filteredModel?.by_cl || [];
   const columns = useMemo<ColumnDef<CLRow, unknown>[]>(
     () => [
@@ -255,10 +291,41 @@ export function CLListView() {
     []
   );
   const ranked = useMemo(() => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10), [rows]);
+  const clStats = useMemo(() => {
+    const breaching = rows.filter(
+      (r) =>
+        (r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
+        (r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD)
+    ).length;
+    const als = rows.reduce((a, r) => a + (Number(r.al_count) || 0), 0);
+    const dcs = rows.reduce((a, r) => a + (Number(r.source_dc_count) || 0), 0);
+    const worst = ranked[0];
+    return { breaching, als, dcs, worst };
+  }, [rows, ranked]);
   return (
     <div className="space-y-5">
       <PageHeader title="CL View" subtitle="Cluster Lead performance. Click a CL to open its focused profile." />
-      <SummaryKpiStrip summary={filteredModel?.summary} loading={summaryLoading} />
+      <MetricKpiStrip
+        ariaLabel="CL directory KPIs"
+        loading={summaryLoading}
+        items={[
+          { label: "Total CLs", value: fmtInt(rows.length), sub: `${fmtInt(clStats.als)} Area Leads reporting` },
+          {
+            label: "Breaching CLs",
+            value: fmtInt(clStats.breaching),
+            accentClass: clStats.breaching > 0 ? "text-[var(--rose)]" : "text-[var(--emerald)]",
+            sub: `Fwd > ${FWD_EI_THRESHOLD} or Rev > ${REV_EI_THRESHOLD}`,
+          },
+          {
+            label: "Highest Fwd EI CL",
+            value: clStats.worst ? clStats.worst.cl : "—",
+            accentClass: "text-[#4F46E5] dark:text-[#818CF8]",
+            badge: clStats.worst ? <EiBadge value={clStats.worst.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} /> : undefined,
+            sub: clStats.worst ? `Fwd ${fmtInt(clStats.worst.forward_task)} / ${fmtInt(clStats.worst.ofd)} OFD` : "—",
+          },
+          { label: "Source DCs Covered", value: fmtInt(clStats.dcs), sub: rows.length > 0 ? `Avg ${(clStats.dcs / rows.length).toFixed(1)} DCs / CL` : "—" },
+        ]}
+      />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <SectionCard title={`All CLs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
           <DataTable
@@ -270,6 +337,8 @@ export function CLListView() {
             searchPlaceholder="Search CL, region..."
             defaultPageSize={15}
             maxHeightClass="max-h-[460px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
           />
         </SectionCard>
         <RankedNumbersCard
@@ -291,8 +360,8 @@ export function CLListView() {
 }
 
 export function CLProfileView({ cl }: { cl: string }) {
-  const { filteredModel, summaryLoading, startDate, endDate } = useWorkspace();
-  const scopeDex = useMemo(() => (filteredModel?.by_dexter || []).filter((d) => d.cl === cl), [filteredModel, cl]);
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const scopeDex = useMemo(() => allDexters.filter((d) => d.cl === cl), [allDexters, cl]);
   const alGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
     scopeDex.forEach((d) => map.set(d.al || "Unassigned", [...(map.get(d.al || "Unassigned") || []), d]));
@@ -342,6 +411,8 @@ export function CLProfileView({ cl }: { cl: string }) {
           searchPlaceholder="Search AL..."
           defaultPageSize={15}
           maxHeightClass="max-h-[400px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
       </SectionCard>
       <SectionCard title={`Dexter Hubs in CL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
@@ -354,6 +425,8 @@ export function CLProfileView({ cl }: { cl: string }) {
           searchPlaceholder="Search Dexter, Source DC..."
           defaultPageSize={15}
           maxHeightClass="max-h-[480px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
       </SectionCard>
     </div>
@@ -361,7 +434,7 @@ export function CLProfileView({ cl }: { cl: string }) {
 }
 
 export function ALListView() {
-  const { filteredModel, summaryLoading } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
   const rows = filteredModel?.by_al || [];
   const columns = useMemo<ColumnDef<ALRow, unknown>[]>(
     () => [
@@ -378,10 +451,41 @@ export function ALListView() {
     []
   );
   const ranked = useMemo(() => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10), [rows]);
+  const alStats = useMemo(() => {
+    const breaching = rows.filter(
+      (r) =>
+        (r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
+        (r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD)
+    ).length;
+    const dcs = rows.reduce((a, r) => a + (Number(r.source_dc_count) || 0), 0);
+    const dexs = rows.reduce((a, r) => a + (Number(r.dexter_count) || 0), 0);
+    const worst = ranked[0];
+    return { breaching, dcs, dexs, worst };
+  }, [rows, ranked]);
   return (
     <div className="space-y-5">
       <PageHeader title="AL View" subtitle="Area Lead performance. Click an AL to open its focused profile." />
-      <SummaryKpiStrip summary={filteredModel?.summary} loading={summaryLoading} />
+      <MetricKpiStrip
+        ariaLabel="AL directory KPIs"
+        loading={summaryLoading}
+        items={[
+          { label: "Total ALs", value: fmtInt(rows.length), sub: "Active Area Leads in range" },
+          {
+            label: "Breaching ALs",
+            value: fmtInt(alStats.breaching),
+            accentClass: alStats.breaching > 0 ? "text-[var(--rose)]" : "text-[var(--emerald)]",
+            sub: `Fwd > ${FWD_EI_THRESHOLD} or Rev > ${REV_EI_THRESHOLD}`,
+          },
+          {
+            label: "Highest Fwd EI AL",
+            value: alStats.worst ? alStats.worst.al : "—",
+            accentClass: "text-[#4F46E5] dark:text-[#818CF8]",
+            badge: alStats.worst ? <EiBadge value={alStats.worst.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} /> : undefined,
+            sub: alStats.worst ? `Fwd ${fmtInt(alStats.worst.forward_task)} / ${fmtInt(alStats.worst.ofd)} OFD` : "—",
+          },
+          { label: "Source DCs Covered", value: fmtInt(alStats.dcs), sub: `${fmtInt(alStats.dexs)} Dexter rows across ALs` },
+        ]}
+      />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <SectionCard title={`All ALs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
           <DataTable
@@ -393,6 +497,8 @@ export function ALListView() {
             searchPlaceholder="Search AL, CL..."
             defaultPageSize={15}
             maxHeightClass="max-h-[460px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
           />
         </SectionCard>
         <RankedNumbersCard
@@ -414,8 +520,8 @@ export function ALListView() {
 }
 
 export function ALProfileView({ al }: { al: string }) {
-  const { filteredModel, summaryLoading, startDate, endDate } = useWorkspace();
-  const scopeDex = useMemo(() => (filteredModel?.by_dexter || []).filter((d) => d.al === al), [filteredModel, al]);
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const scopeDex = useMemo(() => allDexters.filter((d) => d.al === al), [allDexters, al]);
   const dcGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
     scopeDex.forEach((d) => map.set(d.source_dc || "Unassigned", [...(map.get(d.source_dc || "Unassigned") || []), d]));
@@ -468,6 +574,8 @@ export function ALProfileView({ al }: { al: string }) {
           searchPlaceholder="Search Source DC..."
           defaultPageSize={15}
           maxHeightClass="max-h-[400px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
       </SectionCard>
       <SectionCard title={`Dexter Hubs in AL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
@@ -480,6 +588,8 @@ export function ALProfileView({ al }: { al: string }) {
           searchPlaceholder="Search Dexter, Source DC..."
           defaultPageSize={15}
           maxHeightClass="max-h-[480px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
       </SectionCard>
     </div>

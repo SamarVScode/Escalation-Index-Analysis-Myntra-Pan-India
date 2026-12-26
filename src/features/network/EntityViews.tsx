@@ -16,7 +16,7 @@ import {
 import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
-import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { MetricKpiStrip, PageHeader, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
@@ -161,58 +161,77 @@ function dexterDirectoryColumns(): ColumnDef<DexterRow, unknown>[] {
 }
 
 export function SourceDCListView() {
-  const { filteredModel, summaryLoading } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
   const rows = filteredModel?.by_source_dc || [];
-  const ranked = useMemo(
-    () =>
-      [...rows]
-        .filter((r) => (Number(r.ofd) || 0) > 0)
-        .sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0))
-        .slice(0, 10),
-    [rows]
-  );
   const columns = useMemo(() => sourceDcColumns(), []);
+  const stats = useMemo(() => {
+    const breaching = rows.filter(
+      (r) =>
+        (r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
+        (r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD)
+    ).length;
+    const childHubs = rows.reduce((a, r) => a + (Number(r.child_dexter_count ?? r.dexter_count) || 0), 0);
+    const worst = [...rows]
+      .filter((r) => (Number(r.ofd) || 0) > 0)
+      .sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0))[0];
+    return { breaching, childHubs, worst };
+  }, [rows]);
   return (
     <div className="space-y-5">
       <PageHeader
         title="Source DC"
         subtitle="Source DC directory and child hub count. Click any Source DC to open its focused profile."
       />
-      <SummaryKpiStrip summary={filteredModel?.summary} loading={summaryLoading} />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <SectionCard title={`All Source DCs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
-          <DataTable
-            data={rows}
-            columns={columns}
-            initialSorting={[{ id: "total_tasks", desc: true }]}
-            stickyFirstCol
-            searchable
-            searchPlaceholder="Search Source DC, region, AL, CL..."
-            defaultPageSize={20}
-            maxHeightClass="max-h-[520px]"
-          />
-        </SectionCard>
-        <RankedNumbersCard
-          title="Highest Forward EI Source DCs"
-          subtitle="Top 10 (OFD > 0) · click to open profile"
-          valueLabel="Fwd EI"
-          items={ranked.map((r) => ({
-            key: r.source_dc,
-            label: r.source_dc,
-            sublabel: `${fmtInt(r.child_dexter_count ?? r.dexter_count)} hubs · Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)}`,
-            value: r.fwd_task_per_1k,
-            threshold: FWD_EI_THRESHOLD,
-            href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
-          }))}
+      <MetricKpiStrip
+        ariaLabel="Source DC directory KPIs"
+        loading={summaryLoading}
+        items={[
+          {
+            label: "Total Source DCs",
+            value: fmtInt(rows.length),
+            sub: "Parent DCs per dc_mapping",
+          },
+          {
+            label: "Breaching Source DCs",
+            value: fmtInt(stats.breaching),
+            accentClass: stats.breaching > 0 ? "text-[var(--rose)]" : "text-[var(--emerald)]",
+            sub: `Fwd > ${FWD_EI_THRESHOLD} or Rev > ${REV_EI_THRESHOLD}`,
+          },
+          {
+            label: "Highest Fwd EI Source DC",
+            value: stats.worst ? stats.worst.source_dc : "—",
+            accentClass: "text-[#4F46E5] dark:text-[#818CF8]",
+            badge: stats.worst ? <EiBadge value={stats.worst.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} /> : undefined,
+            sub: stats.worst ? `Fwd ${fmtInt(stats.worst.forward_task)} / ${fmtInt(stats.worst.ofd)} OFD` : "No OFD volume",
+          },
+          {
+            label: "Total Child Hubs",
+            value: fmtInt(stats.childHubs),
+            sub: rows.length > 0 ? `Avg ${(stats.childHubs / rows.length).toFixed(1)} hubs / DC` : "—",
+          },
+        ]}
+      />
+      <SectionCard title={`All Source DCs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0">
+        <DataTable
+          data={rows}
+          columns={columns}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search Source DC, region, AL, CL..."
+          defaultPageSize={25}
+          maxHeightClass="max-h-[620px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
-      </div>
+      </SectionCard>
     </div>
   );
 }
 
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const { startDate, endDate } = useWorkspace();
-  const { data, isLoading } = useSourceDcDetail(sourceDc, startDate, endDate);
+  const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate);
 
   const dexterRows = data?.dexters || [];
   const childHubCount = useMemo(
@@ -273,6 +292,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
 
   const meta = data?.meta;
   const agentsCount = data?.top_agents?.length || 0;
+  const srcRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
 
   return (
     <div className="space-y-5">
@@ -342,35 +362,39 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
           searchPlaceholder="Search child Dexter hub, city..."
           defaultPageSize={15}
           maxHeightClass="max-h-[440px]"
-          emptyText={isLoading ? "Loading child Dexters..." : "No mapped Dexter hubs in this range."}
+          loading={isLoading}
+          fetching={isFetching}
+          emptyText="No mapped Dexter hubs in this range."
         />
       </SectionCard>
 
       <SectionCard
-        title={`Top Defaulting Agents (${fmtInt(agentsCount)})`}
+        title={`Top Defaulting Agents (${isLoading && !agentsCount ? "…" : fmtInt(agentsCount)})`}
         subtitle="Click any agent to open their dedicated profile. Searchable, sortable & paginated."
         bodyClassName="p-0"
       >
-        {isLoading ? (
-          <div className="px-4 py-8 text-center text-[12.5px] text-[var(--ink-muted)]">Loading agents...</div>
-        ) : (
-          <TopAgentsTable agents={data?.top_agents || []} showDexter defaultPageSize={15} />
-        )}
+        <TopAgentsTable
+          agents={data?.top_agents || []}
+          showDexter
+          defaultPageSize={15}
+          loading={isLoading}
+          fetching={isFetching}
+        />
       </SectionCard>
 
       <SectionCard
-        title={`Tickets (${fmtInt(data?.raw_count ?? data?.raw_rows?.length ?? 0)})`}
+        title={`Tickets (${isLoading && srcRawCount === 0 ? "…" : fmtInt(srcRawCount)})`}
         subtitle="Forward, Reverse and Delayed Delivery tickets for this Source DC"
         bodyClassName="p-0"
       >
-        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} />
+        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} loading={isLoading} fetching={isFetching} />
       </SectionCard>
     </div>
   );
 }
 
 export function DextersListView() {
-  const { filteredModel, summaryLoading } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
   const [hideParentRows, setHideParentRows] = useState(false);
 
   const allRows = filteredModel?.by_dexter || [];
@@ -380,15 +404,19 @@ export function DextersListView() {
     [allRows, hideParentRows]
   );
 
-  const ranked = useMemo(
-    () =>
-      [...rows]
-        .filter((r) => (Number(r.ofd) || 0) > 0)
-        .sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0))
-        .slice(0, 10),
-    [rows]
-  );
   const columns = useMemo(() => dexterDirectoryColumns(), []);
+  const stats = useMemo(() => {
+    const breaching = rows.filter(
+      (r) =>
+        (Number(r.ofd) > 0 && r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
+        (Number(r.ofp) > 0 && r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD)
+    ).length;
+    const anomalies = rows.filter((r) => String(r.data_status || "OK") !== "OK").length;
+    const worst = [...rows]
+      .filter((r) => (Number(r.ofd) || 0) > 0 && !isDirectParentDc(r))
+      .sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0))[0];
+    return { breaching, anomalies, worst };
+  }, [rows]);
 
   return (
     <div className="space-y-5">
@@ -396,59 +424,76 @@ export function DextersListView() {
         title="Dexters"
         subtitle="Dexter hub directory with parent Source DC link. Direct parent-DC rows are labeled 'Direct DC'."
       />
-      <SummaryKpiStrip summary={filteredModel?.summary} loading={summaryLoading} />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <SectionCard title={`All Dexter Hubs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
-          <DataTable
-            data={rows}
-            columns={columns}
-            initialSorting={[{ id: "total_tasks", desc: true }]}
-            stickyFirstCol
-            searchable
-            searchPlaceholder="Search Dexter, Source DC, AL, CL..."
-            defaultPageSize={20}
-            maxHeightClass="max-h-[540px]"
-            toolbarExtra={
-              parentCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setHideParentRows((v) => !v)}
-                  className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                    hideParentRows
-                      ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                      : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                  }`}
-                >
-                  {hideParentRows ? "Showing child hubs only" : "Hide parent direct rows"} ({fmtInt(parentCount)})
-                </button>
-              ) : undefined
-            }
-          />
-        </SectionCard>
-        <RankedNumbersCard
-          title="Highest Forward EI Dexters"
-          subtitle="Top 10 (OFD > 0) · click to open profile"
-          valueLabel="Fwd EI"
-          items={ranked.map((r) => ({
-            key: r.dexter,
-            label: r.dexter,
-            sublabel: `${r.source_dc} · Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)}`,
-            value: r.fwd_task_per_1k,
-            threshold: FWD_EI_THRESHOLD,
-            href: `/dexters/${encodeURIComponent(r.dexter)}`,
-          }))}
+      <MetricKpiStrip
+        ariaLabel="Dexters directory KPIs"
+        loading={summaryLoading}
+        items={[
+          {
+            label: hideParentRows ? "Child Dexter Hubs" : "Total Dexter Rows",
+            value: fmtInt(rows.length),
+            sub: `${fmtInt(allRows.length - parentCount)} child hubs · ${fmtInt(parentCount)} Direct DC`,
+          },
+          {
+            label: "Breaching Hubs",
+            value: fmtInt(stats.breaching),
+            accentClass: stats.breaching > 0 ? "text-[var(--rose)]" : "text-[var(--emerald)]",
+            sub: `Fwd > ${FWD_EI_THRESHOLD} or Rev > ${REV_EI_THRESHOLD} (with vol)`,
+          },
+          {
+            label: "Highest Fwd EI Child Hub",
+            value: stats.worst ? stats.worst.dexter : "—",
+            accentClass: "text-[#4F46E5] dark:text-[#818CF8]",
+            badge: stats.worst ? <EiBadge value={stats.worst.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} /> : undefined,
+            sub: stats.worst ? `${stats.worst.source_dc} · ${fmtInt(stats.worst.forward_task)} / ${fmtInt(stats.worst.ofd)} OFD` : "No child OFD",
+          },
+          {
+            label: "Zero OFD / OFP Anomalies",
+            value: fmtInt(stats.anomalies),
+            accentClass: stats.anomalies > 0 ? "text-[var(--amber)]" : "text-[var(--emerald)]",
+            sub: "Status ≠ OK in current scope",
+          },
+        ]}
+      />
+      <SectionCard title={`All Dexter Hubs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0">
+        <DataTable
+          data={rows}
+          columns={columns}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search Dexter, Source DC, AL, CL..."
+          defaultPageSize={25}
+          maxHeightClass="max-h-[620px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
+          toolbarExtra={
+            parentCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => setHideParentRows((v) => !v)}
+                className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+                  hideParentRows
+                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                }`}
+              >
+                {hideParentRows ? "Showing child hubs only" : "Hide parent direct rows"} ({fmtInt(parentCount)})
+              </button>
+            ) : undefined
+          }
         />
-      </div>
+      </SectionCard>
     </div>
   );
 }
 
 export function DexterProfileView({ dexter }: { dexter: string }) {
   const { startDate, endDate } = useWorkspace();
-  const { data, isLoading } = useHubDetail(dexter, startDate, endDate);
+  const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate);
   const hub = data?.hub;
   const isParent = Boolean(hub && isDirectParentDc({ dexter, source_dc: hub.source_dc }));
   const agentsCount = data?.top_agents?.length || 0;
+  const dexRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
 
   return (
     <div className="space-y-5">
@@ -512,23 +557,24 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
       </div>
 
       <SectionCard
-        title={`Agent Defaulters (${fmtInt(agentsCount)})`}
+        title={`Agent Defaulters (${isLoading && !agentsCount ? "…" : fmtInt(agentsCount)})`}
         subtitle="Attributed agents in this Dexter hub. Searchable, sortable & paginated."
         bodyClassName="p-0"
       >
-        {isLoading ? (
-          <div className="px-4 py-8 text-center text-[12.5px] text-[var(--ink-muted)]">Loading agents...</div>
-        ) : (
-          <TopAgentsTable agents={data?.top_agents || []} defaultPageSize={15} />
-        )}
+        <TopAgentsTable
+          agents={data?.top_agents || []}
+          defaultPageSize={15}
+          loading={isLoading}
+          fetching={isFetching}
+        />
       </SectionCard>
 
       <SectionCard
-        title={`Tickets (${fmtInt(data?.raw_count ?? data?.raw_rows?.length ?? 0)})`}
+        title={`Tickets (${isLoading && dexRawCount === 0 ? "…" : fmtInt(dexRawCount)})`}
         subtitle="Forward, Reverse and Delayed Delivery tickets for this Dexter hub"
         bodyClassName="p-0"
       >
-        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} />
+        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} loading={isLoading} fetching={isFetching} />
       </SectionCard>
     </div>
   );

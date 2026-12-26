@@ -27,7 +27,7 @@ import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 export function Cat3View() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { filteredModel, summaryLoading, startDate, endDate, setFilter, openPivotModal } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, setFilter, openPivotModal } = useWorkspace();
 
   const [safetyOnly, setSafetyOnly] = useState(false);
   const [matrixDim, setMatrixDim] = useState<"region" | "cl" | "al" | "source_dc" | "dexter">("al");
@@ -226,6 +226,8 @@ export function Cat3View() {
             searchPlaceholder="Search Category 3..."
             defaultPageSize={25}
             maxHeightClass="max-h-[460px]"
+            loading={summaryLoading}
+            fetching={summaryFetching}
             toolbarExtra={
               <button
                 type="button"

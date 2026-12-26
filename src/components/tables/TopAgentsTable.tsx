@@ -31,11 +31,15 @@ export function TopAgentsTable({
   showDexter = false,
   showSourceDc = false,
   defaultPageSize = 15,
+  loading = false,
+  fetching = false,
 }: {
   agents: TopAgentRow[];
   showDexter?: boolean;
   showSourceDc?: boolean;
   defaultPageSize?: number;
+  loading?: boolean;
+  fetching?: boolean;
 }) {
   const columns = useMemo<ColumnDef<TopAgentRow, unknown>[]>(() => {
     const cols: ColumnDef<TopAgentRow, unknown>[] = [
@@ -178,6 +182,8 @@ export function TopAgentsTable({
       searchable
       searchPlaceholder="Search agent, Casper ID, hub, Cat 3..."
       maxHeightClass="max-h-[480px]"
+      loading={loading}
+      fetching={fetching}
       emptyText="No attributed agent tasks in this range. Agent attribution is mapped directly from the Raw sheet's FWD/REV agent columns."
     />
   );

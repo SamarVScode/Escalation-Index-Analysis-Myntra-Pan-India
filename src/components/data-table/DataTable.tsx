@@ -47,6 +47,9 @@ interface DataTableProps<T> {
   searchable?: boolean;
   searchPlaceholder?: string;
   toolbarExtra?: React.ReactNode;
+  loading?: boolean;
+  fetching?: boolean;
+  skeletonRows?: number;
 }
 
 function rowMatchesQuery<T>(row: T, needle: string): boolean {
@@ -80,6 +83,9 @@ export function DataTable<T>({
   searchable = false,
   searchPlaceholder = "Search rows...",
   toolbarExtra,
+  loading = false,
+  fetching = false,
+  skeletonRows = 8,
 }: DataTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [clientPageSize, setClientPageSize] = useState<number>(defaultPageSize);
@@ -158,7 +164,17 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="flex flex-col">
+    <div className="relative flex flex-col">
+      {(loading || fetching) && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Loading table data"
+          className="pointer-events-none h-[2.5px] w-full overflow-hidden bg-[var(--accent-soft)]"
+        >
+          <div className="h-full w-1/3 animate-[navSlide_1.1s_ease-in-out_infinite] rounded-full bg-[var(--accent)]" />
+        </div>
+      )}
       {(searchable || toolbarExtra) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/30 px-3 py-2 sm:px-4">
           <div className="flex flex-wrap items-center gap-2">{toolbarExtra}</div>
@@ -236,8 +252,25 @@ export function DataTable<T>({
               </tr>
             ))}
           </thead>
-          <tbody>
-            {rows.length === 0 ? (
+          <tbody className={fetching && !loading && rows.length > 0 ? "opacity-65 transition-opacity" : "transition-opacity"}>
+            {loading && rows.length === 0 ? (
+              Array.from({ length: skeletonRows }).map((_, rIdx) => (
+                <tr key={`sk-${rIdx}`} className="border-b border-[var(--border-soft)] last:border-b-0">
+                  {columns.map((col, cIdx) => {
+                    const meta = col.meta as { numeric?: boolean } | undefined;
+                    return (
+                      <td key={`sk-${rIdx}-${cIdx}`} className="h-9 px-3">
+                        <div
+                          className={`h-3.5 animate-pulse rounded bg-[var(--bg-subtle)] ${
+                            meta?.numeric ? "ml-auto w-12" : cIdx === 0 ? "w-28" : "w-20"
+                          }`}
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))
+            ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-4 py-10 text-center text-[12.5px] text-[var(--ink-muted)]">
                   {searchQuery.trim() ? `No matches for "${searchQuery.trim()}".` : emptyText}
