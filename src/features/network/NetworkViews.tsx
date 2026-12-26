@@ -20,7 +20,7 @@ import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
-import { MetricKpiStrip, PageHeader, ProfileTabs, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { MetricKpiStrip, PageHeader, ProfileTabs, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
@@ -47,12 +47,21 @@ function toTopAgentRows(agents: AgentEntityRow[] = []): TopAgentRow[] {
   }));
 }
 
-function rollupSummary(rows: DexterRow[]): SummaryKpi {
+function rollupSummary(rows: DexterRow[]): SummaryKpi & {
+  ofd: number;
+  forward_task: number;
+  ofp: number;
+  reverse_task: number;
+} {
   const ofd = rows.reduce((a, r) => a + (Number(r.ofd) || 0), 0);
   const fwd = rows.reduce((a, r) => a + (Number(r.forward_task) || 0), 0);
   const ofp = rows.reduce((a, r) => a + (Number(r.ofp) || 0), 0);
   const rev = rows.reduce((a, r) => a + (Number(r.reverse_task) || 0), 0);
   return {
+    ofd,
+    forward_task: fwd,
+    ofp,
+    reverse_task: rev,
     total_ofd: ofd,
     total_forward_task: fwd,
     fwd_task_per_1k: calcWeightedEI(fwd, ofd),
@@ -189,35 +198,20 @@ export function RegionsListView() {
           { label: "Mapped Source DCs", value: fmtInt(regStats.dcs), sub: `${fmtInt(regStats.dexs)} Dexter rows across zones` },
         ]}
       />
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-        <SectionCard title={`All Regions (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
-          <DataTable
-            data={rows}
-            columns={columns}
-            initialSorting={[{ id: "total_tasks", desc: true }]}
-            stickyFirstCol
-            searchable
-            searchPlaceholder="Search region, top Cat 3..."
-            defaultPageSize={15}
-            maxHeightClass="max-h-[460px]"
-            loading={summaryLoading}
-            fetching={summaryFetching}
-          />
-        </SectionCard>
-        <RankedNumbersCard
-          title="Highest Forward EI Regions"
-          subtitle="Click a region to open its profile"
-          valueLabel="Fwd EI"
-          items={ranked.map((r) => ({
-            key: r.region,
-            label: r.region,
-            sublabel: `Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)} · Rev ${fmtInt(r.reverse_task)} / ${fmtInt(r.ofp)}`,
-            value: r.fwd_task_per_1k,
-            threshold: FWD_EI_THRESHOLD,
-            href: `/regions/${encodeURIComponent(r.region)}`,
-          }))}
+      <SectionCard title={`All Regions (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0">
+        <DataTable
+          data={rows}
+          columns={columns}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search region, top Cat 3..."
+          defaultPageSize={15}
+          maxHeightClass="max-h-[560px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
-      </div>
+      </SectionCard>
     </div>
   );
 }
@@ -538,35 +532,20 @@ export function CLListView() {
           { label: "Source DCs Covered", value: fmtInt(clStats.dcs), sub: rows.length > 0 ? `Avg ${(clStats.dcs / rows.length).toFixed(1)} DCs / CL` : "—" },
         ]}
       />
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-        <SectionCard title={`All CLs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
-          <DataTable
-            data={rows}
-            columns={columns}
-            initialSorting={[{ id: "total_tasks", desc: true }]}
-            stickyFirstCol
-            searchable
-            searchPlaceholder="Search CL, region..."
-            defaultPageSize={15}
-            maxHeightClass="max-h-[460px]"
-            loading={summaryLoading}
-            fetching={summaryFetching}
-          />
-        </SectionCard>
-        <RankedNumbersCard
-          title="Highest Forward EI CLs"
-          subtitle="Click a CL to open its profile"
-          valueLabel="Fwd EI"
-          items={ranked.map((r) => ({
-            key: r.cl,
-            label: r.cl,
-            sublabel: `Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)} · Rev ${fmtInt(r.reverse_task)} / ${fmtInt(r.ofp)}`,
-            value: r.fwd_task_per_1k,
-            threshold: FWD_EI_THRESHOLD,
-            href: `/cl/${encodeURIComponent(r.cl)}`,
-          }))}
+      <SectionCard title={`All CLs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0">
+        <DataTable
+          data={rows}
+          columns={columns}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search CL, region..."
+          defaultPageSize={15}
+          maxHeightClass="max-h-[560px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
-      </div>
+      </SectionCard>
     </div>
   );
 }
@@ -836,35 +815,20 @@ export function ALListView() {
           { label: "Source DCs Covered", value: fmtInt(alStats.dcs), sub: `${fmtInt(alStats.dexs)} Dexter rows across ALs` },
         ]}
       />
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-        <SectionCard title={`All ALs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
-          <DataTable
-            data={rows}
-            columns={columns}
-            initialSorting={[{ id: "total_tasks", desc: true }]}
-            stickyFirstCol
-            searchable
-            searchPlaceholder="Search AL, CL..."
-            defaultPageSize={15}
-            maxHeightClass="max-h-[460px]"
-            loading={summaryLoading}
-            fetching={summaryFetching}
-          />
-        </SectionCard>
-        <RankedNumbersCard
-          title="Highest Forward EI ALs"
-          subtitle="Click an AL to open its profile"
-          valueLabel="Fwd EI"
-          items={ranked.map((r) => ({
-            key: r.al,
-            label: r.al,
-            sublabel: `Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)} · Rev ${fmtInt(r.reverse_task)} / ${fmtInt(r.ofp)}`,
-            value: r.fwd_task_per_1k,
-            threshold: FWD_EI_THRESHOLD,
-            href: `/al/${encodeURIComponent(r.al)}`,
-          }))}
+      <SectionCard title={`All ALs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0">
+        <DataTable
+          data={rows}
+          columns={columns}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search AL, CL..."
+          defaultPageSize={20}
+          maxHeightClass="max-h-[580px]"
+          loading={summaryLoading}
+          fetching={summaryFetching}
         />
-      </div>
+      </SectionCard>
     </div>
   );
 }

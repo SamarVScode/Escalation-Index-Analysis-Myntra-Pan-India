@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -8,11 +8,11 @@ import { useAgentAnalytics } from "@/lib/api/hooks";
 import {
   FWD_EI_THRESHOLD,
   REV_EI_THRESHOLD,
-  type DexterRow,
+  type SourceDCRow,
 } from "@/lib/contracts/escalation";
 import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
-import { DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
+import { EiBadge, isDirectParentDc } from "@/components/ui/Badges";
 import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { ProfileTrendCard, Top3MiniCard, type MiniTopItem } from "@/components/layout/ProfileSections";
@@ -22,7 +22,6 @@ import { agentProfileHref } from "@/components/tables/TopAgentsTable";
 export function OverviewView() {
   const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, filters } = useWorkspace();
   const s = filteredModel?.summary;
-  const [showZeroDenomParents, setShowZeroDenomParents] = useState(false);
 
   const agentTopQuery = useAgentAnalytics(
     {
@@ -103,60 +102,56 @@ export function OverviewView() {
     return { cls, als, dcs, dexters, agents };
   }, [filteredModel, agentTopQuery.data?.agents]);
 
-  const breaching = useMemo(() => {
-    const list = (filteredModel?.by_dexter || []).filter((h) => {
-      const isParent = isDirectParentDc(h);
-      const isZeroDenomParent = isParent && (Number(h.ofd) || 0) === 0 && (Number(h.ofp) || 0) === 0;
-      if (isZeroDenomParent && !showZeroDenomParents) return false;
-      return (
-        (h.fwd_task_per_1k !== null && h.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
-        (h.rev_task_per_1k !== null && h.rev_task_per_1k > REV_EI_THRESHOLD)
-      );
-    });
-    return [...list].sort((a, b) => {
-      // Never float direct parent rows with OFD === 0 above real child hub breaches
-      const aZeroParent = isDirectParentDc(a) && (Number(a.ofd) || 0) === 0 ? 1 : 0;
-      const bZeroParent = isDirectParentDc(b) && (Number(b.ofd) || 0) === 0 ? 1 : 0;
-      if (aZeroParent !== bZeroParent) return aZeroParent - bZeroParent;
-      const ra = Math.max((a.fwd_task_per_1k ?? 0) / FWD_EI_THRESHOLD, (a.rev_task_per_1k ?? 0) / REV_EI_THRESHOLD);
-      const rb = Math.max((b.fwd_task_per_1k ?? 0) / FWD_EI_THRESHOLD, (b.rev_task_per_1k ?? 0) / REV_EI_THRESHOLD);
-      return rb - ra;
-    });
-  }, [filteredModel?.by_dexter, showZeroDenomParents]);
+  const breachingSourceDcs = useMemo(() => {
+    const list = (filteredModel?.by_source_dc || []).filter(
+      (dc) =>
+        (dc.fwd_task_per_1k !== null && dc.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
+        (dc.rev_task_per_1k !== null && dc.rev_task_per_1k > REV_EI_THRESHOLD)
+    );
+    return [...list]
+      .sort((a, b) => (b.total_tasks || 0) - (a.total_tasks || 0))
+      .slice(0, 10);
+  }, [filteredModel?.by_source_dc]);
 
-  const columns = useMemo<ColumnDef<DexterRow, unknown>[]>(
+  const totalBreachingSourceDcs = useMemo(
+    () =>
+      (filteredModel?.by_source_dc || []).filter(
+        (dc) =>
+          (dc.fwd_task_per_1k !== null && dc.fwd_task_per_1k > FWD_EI_THRESHOLD) ||
+          (dc.rev_task_per_1k !== null && dc.rev_task_per_1k > REV_EI_THRESHOLD)
+      ).length,
+    [filteredModel?.by_source_dc]
+  );
+
+  const columns = useMemo<ColumnDef<SourceDCRow, unknown>[]>(
     () => [
-      {
-        accessorKey: "dexter",
-        header: "Dexter",
-        cell: ({ row }) => {
-          const isParent = isDirectParentDc(row.original);
-          return (
-            <span className="inline-flex items-center gap-1.5">
-              <AppLink
-                href={`/dexters/${encodeURIComponent(row.original.dexter)}`}
-                className="font-semibold text-[var(--accent)] hover:underline"
-              >
-                {row.original.dexter}
-              </AppLink>
-              {isParent && <DirectDcBadge />}
-            </span>
-          );
-        },
-      },
       {
         accessorKey: "source_dc",
         header: "Source DC",
         cell: ({ row }) => (
           <AppLink
             href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`}
-            className="hover:text-[var(--accent)] hover:underline"
+            className="font-semibold text-[var(--accent)] hover:underline"
           >
             {row.original.source_dc}
           </AppLink>
         ),
       },
       { accessorKey: "region", header: "Region" },
+      {
+        accessorKey: "al",
+        header: "AL",
+        cell: ({ getValue }) => {
+          const al = String(getValue() || "");
+          return al && al !== "Unassigned" ? (
+            <AppLink href={`/al/${encodeURIComponent(al)}`} className="hover:text-[var(--accent)] hover:underline">
+              {al}
+            </AppLink>
+          ) : (
+            <span className="text-[var(--ink-faint)]">—</span>
+          );
+        },
+      },
       {
         accessorKey: "ofd",
         header: () => <span className="block text-right">OFD</span>,
@@ -177,12 +172,13 @@ export function OverviewView() {
         accessorKey: "fwd_task_per_1k",
         header: () => <span className="block text-right">Fwd EI</span>,
         meta: { numeric: true },
-        cell: ({ row, getValue }) =>
-          isDirectParentDc(row.original) && (Number(row.original.ofd) || 0) === 0 ? (
-            <span className="text-[11px] font-medium text-[var(--ink-faint)]">Direct DC</span>
-          ) : (
-            <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />
-          ),
+        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />,
+      },
+      {
+        accessorKey: "ofp",
+        header: () => <span className="block text-right">OFP</span>,
+        meta: { numeric: true },
+        cell: ({ getValue }) => fmtInt(getValue() as number),
       },
       {
         accessorKey: "reverse_task",
@@ -208,14 +204,6 @@ export function OverviewView() {
       },
     ],
     []
-  );
-
-  const hiddenParentCount = useMemo(
-    () =>
-      (filteredModel?.by_dexter || []).filter(
-        (h) => isDirectParentDc(h) && (Number(h.ofd) || 0) === 0 && (Number(h.ofp) || 0) === 0
-      ).length,
-    [filteredModel?.by_dexter]
   );
 
   const topCats = (filteredModel?.by_category_3 || []).slice(0, 8);
@@ -336,37 +324,28 @@ export function OverviewView() {
         </div>
         <div className="min-w-0 xl:col-span-8">
           <SectionCard
-            title={`Breaching Dexter Hubs (${fmtInt(breaching.length)})`}
-            subtitle={`Forward EI > ${FWD_EI_THRESHOLD} or Reverse EI > ${REV_EI_THRESHOLD}`}
+            title={`Breaching Source DCs — Top 10 (of ${fmtInt(totalBreachingSourceDcs)})`}
+            subtitle={`Overall Source DCs breaching Forward EI > ${FWD_EI_THRESHOLD} or Reverse EI > ${REV_EI_THRESHOLD}`}
+            actions={
+              <AppLink
+                href="/source-dc"
+                className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent)] hover:opacity-90"
+              >
+                View all →
+              </AppLink>
+            }
             bodyClassName="p-0"
           >
             <DataTable
-              data={breaching}
+              data={breachingSourceDcs}
               columns={columns}
               initialSorting={[{ id: "total_tasks", desc: true }]}
               stickyFirstCol
-              searchable
-              searchPlaceholder="Search breaching hub, Source DC, region..."
               defaultPageSize={10}
               maxHeightClass="max-h-[440px]"
               loading={summaryLoading}
               fetching={summaryFetching}
-              emptyText="No breaches in current scope."
-              toolbarExtra={
-                hiddenParentCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowZeroDenomParents((v) => !v)}
-                    className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                      showZeroDenomParents
-                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                        : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                    }`}
-                  >
-                    {showZeroDenomParents ? "Hide" : "Show"} zero-OFD Direct DC rows ({fmtInt(hiddenParentCount)})
-                  </button>
-                ) : undefined
-              }
+              emptyText="No breaching Source DCs in current scope."
             />
           </SectionCard>
         </div>

@@ -138,96 +138,72 @@ export function applyFiltersToSummary(
     filters.region || filters.cl || filters.al || filters.source_dc || hasSubDCFilter
   );
 
-  // Source DCs
-  let by_source_dc: SourceDCRow[];
-  if (!hasSubDCFilter && Array.isArray(base.by_source_dc) && base.by_source_dc.length) {
-    by_source_dc = base.by_source_dc
-      .filter((dc) => {
-        if (filters.region && dc.region !== filters.region) return false;
-        if (filters.cl && dc.cl !== filters.cl) return false;
-        if (filters.al && dc.al !== filters.al) return false;
-        if (filters.source_dc && dc.source_dc !== filters.source_dc) return false;
-        return true;
-      })
-      .map((dc) => {
-        const fwd = legF === "REVERSE" ? 0 : Number(dc.forward_task) || 0;
-        const rev = legF === "FORWARD" ? 0 : Number(dc.reverse_task) || 0;
-        return {
-          ...dc,
-          forward_task: fwd,
-          reverse_task: rev,
-          fwd_task_per_1k: calcWeightedEI(fwd, dc.ofd),
-          rev_task_per_1k: calcWeightedEI(rev, dc.ofp),
-          total_tasks: fwd + rev,
-        };
-      });
-  } else {
-    const dcMap = new Map<
-      string,
-      SourceDCRow & { cats: Map<string, number>; childCount: number }
-    >();
-    for (const h of dexRows) {
-      const k = h.source_dc || "Unassigned";
-      let b = dcMap.get(k);
-      if (!b) {
-        b = {
-          source_dc: k,
-          region: h.region || "Unassigned",
-          al: h.al || "Unassigned",
-          cl: h.cl || "Unassigned",
-          ofd: 0,
-          forward_task: 0,
-          ofp: 0,
-          reverse_task: 0,
-          fwd_task_per_1k: null,
-          rev_task_per_1k: null,
-          total_tasks: 0,
-          dexter_count: 0,
-          childCount: 0,
-          top_category_3: null,
-          top_category_count: 0,
-          cats: new Map(),
-        };
-        dcMap.set(k, b);
-      }
-      b.ofd += Number(h.ofd) || 0;
-      b.forward_task += h.forward_task;
-      b.ofp += Number(h.ofp) || 0;
-      b.reverse_task += h.reverse_task;
-      b.dexter_count += 1;
-      if ((h.dexter || "").toUpperCase() !== k.toUpperCase()) {
-        b.childCount += 1;
-      }
-      if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
-        b.cats.set(
-          h.top_category_3,
-          (b.cats.get(h.top_category_3) || 0) + (Number(h.top_category_count) || 0)
-        );
-      }
+  // Source DCs — always sum strictly from dexRows (mapped by dc_mapping)
+  const dcMap = new Map<
+    string,
+    SourceDCRow & { cats: Map<string, number>; childCount: number }
+  >();
+  for (const h of dexRows) {
+    const k = h.source_dc || "Unassigned";
+    let b = dcMap.get(k);
+    if (!b) {
+      b = {
+        source_dc: k,
+        region: h.region || "Unassigned",
+        al: h.al || "Unassigned",
+        cl: h.cl || "Unassigned",
+        ofd: 0,
+        forward_task: 0,
+        ofp: 0,
+        reverse_task: 0,
+        fwd_task_per_1k: null,
+        rev_task_per_1k: null,
+        total_tasks: 0,
+        dexter_count: 0,
+        childCount: 0,
+        top_category_3: null,
+        top_category_count: 0,
+        cats: new Map(),
+      };
+      dcMap.set(k, b);
     }
-    by_source_dc = Array.from(dcMap.values())
-      .map((b) => {
-        const top = pickTopCat(b.cats);
-        return {
-          source_dc: b.source_dc,
-          region: b.region,
-          al: b.al,
-          cl: b.cl,
-          ofd: b.ofd,
-          forward_task: b.forward_task,
-          ofp: b.ofp,
-          reverse_task: b.reverse_task,
-          fwd_task_per_1k: calcWeightedEI(b.forward_task, b.ofd),
-          rev_task_per_1k: calcWeightedEI(b.reverse_task, b.ofp),
-          total_tasks: b.forward_task + b.reverse_task,
-          dexter_count: b.dexter_count,
-          child_dexter_count: b.childCount,
-          top_category_3: top.name,
-          top_category_count: top.count,
-        };
-      })
-      .sort((a, b) => b.total_tasks - a.total_tasks);
+    b.ofd += Number(h.ofd) || 0;
+    b.forward_task += h.forward_task;
+    b.ofp += Number(h.ofp) || 0;
+    b.reverse_task += h.reverse_task;
+    b.dexter_count += 1;
+    if ((h.dexter || "").toUpperCase() !== k.toUpperCase()) {
+      b.childCount += 1;
+    }
+    if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
+      b.cats.set(
+        h.top_category_3,
+        (b.cats.get(h.top_category_3) || 0) + (Number(h.top_category_count) || 0)
+      );
+    }
   }
+  const by_source_dc: SourceDCRow[] = Array.from(dcMap.values())
+    .map((b) => {
+      const top = pickTopCat(b.cats);
+      return {
+        source_dc: b.source_dc,
+        region: b.region,
+        al: b.al,
+        cl: b.cl,
+        ofd: b.ofd,
+        forward_task: b.forward_task,
+        ofp: b.ofp,
+        reverse_task: b.reverse_task,
+        fwd_task_per_1k: calcWeightedEI(b.forward_task, b.ofd),
+        rev_task_per_1k: calcWeightedEI(b.reverse_task, b.ofp),
+        total_tasks: b.forward_task + b.reverse_task,
+        dexter_count: b.dexter_count,
+        child_dexter_count: b.childCount,
+        top_category_3: top.name,
+        top_category_count: top.count,
+      };
+    })
+    .sort((a, b) => b.total_tasks - a.total_tasks);
 
   // ALs
   const alMap = new Map<
