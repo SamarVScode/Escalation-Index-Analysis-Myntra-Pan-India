@@ -1,7 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
+import { DataTable } from "@/components/data-table/DataTable";
 import type { TopAgentRow } from "@/lib/contracts/escalation";
 import { fmtInt } from "@/lib/aggregation/math";
 
@@ -22,74 +24,161 @@ export function agentProfileHref(row: {
   return `/agents/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`;
 }
 
+const numMeta = { numeric: true } as const;
+
 export function TopAgentsTable({
   agents,
   showDexter = false,
   showSourceDc = false,
+  defaultPageSize = 15,
 }: {
   agents: TopAgentRow[];
   showDexter?: boolean;
   showSourceDc?: boolean;
+  defaultPageSize?: number;
 }) {
-  if (!agents.length) {
-    return (
-      <div className="rounded-lg border border-dashed border-[var(--border-hairline)] px-4 py-8 text-center text-[12.5px] text-[var(--ink-muted)]">
-        No attributed agent tasks in this range. Agent attribution is mapped directly from the Raw sheet&apos;s FWD/REV agent columns.
-      </div>
-    );
-  }
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-[13px]">
-        <thead>
-          <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 text-[12px] text-[var(--ink-muted)]">
-            <th className="px-3 py-2 text-left font-semibold">#</th>
-            <th className="px-3 py-2 text-left font-semibold">Agent</th>
-            <th className="px-3 py-2 text-left font-semibold">Casper ID</th>
-            {showDexter && <th className="px-3 py-2 text-left font-semibold">Dexter</th>}
-            {showSourceDc && <th className="px-3 py-2 text-left font-semibold">Source DC</th>}
-            <th className="px-3 py-2 text-right font-semibold">Forward (incl. Delayed)</th>
-            <th className="px-3 py-2 text-right font-semibold">Reverse</th>
-            <th className="px-3 py-2 text-right font-semibold">Total Tasks</th>
-            <th className="px-3 py-2 text-right font-semibold">Share</th>
-            <th className="px-3 py-2 text-left font-semibold">Top Category 3</th>
-          </tr>
-        </thead>
-        <tbody>
-          {agents.map((a, idx) => (
-            <tr
-              key={`${a.casper_fhr_id}-${a.agent_name}`}
-              className="border-b border-[var(--border-soft)] last:border-b-0 hover:bg-[var(--bg-subtle)]/50"
+  const columns = useMemo<ColumnDef<TopAgentRow, unknown>[]>(() => {
+    const cols: ColumnDef<TopAgentRow, unknown>[] = [
+      {
+        id: "rank",
+        header: "#",
+        accessorFn: (r, idx) => r.rank || idx + 1,
+        meta: numMeta,
+        cell: ({ row }) => (
+          <span className="font-mono-num text-[var(--ink-muted)]">{row.original.rank || row.index + 1}</span>
+        ),
+      },
+      {
+        accessorKey: "agent_name",
+        header: "Agent",
+        cell: ({ row }) => (
+          <AppLink
+            href={agentProfileHref(row.original)}
+            className="font-semibold text-[var(--accent)] hover:underline"
+          >
+            {row.original.agent_name}
+          </AppLink>
+        ),
+      },
+      {
+        accessorKey: "casper_fhr_id",
+        header: "Casper ID",
+        cell: ({ getValue }) => {
+          const val = String(getValue() || "").trim();
+          return (
+            <span className="font-mono-num text-[12px] text-[var(--ink-secondary)]">
+              {val && val.toUpperCase() !== "NA" ? val : "—"}
+            </span>
+          );
+        },
+      },
+    ];
+
+    if (showDexter) {
+      cols.push({
+        accessorKey: "dexter",
+        header: "Dexter",
+        cell: ({ getValue }) => {
+          const dx = String(getValue() || "").trim();
+          return dx ? (
+            <AppLink
+              href={`/dexters/${encodeURIComponent(dx)}`}
+              className="text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline"
             >
-              <td className="px-3 py-2 font-mono-num text-[var(--ink-muted)]">{a.rank || idx + 1}</td>
-              <td className="px-3 py-2">
-                <AppLink
-                  href={agentProfileHref(a)}
-                  className="font-semibold text-[var(--accent)] hover:underline"
-                >
-                  {a.agent_name}
-                </AppLink>
-              </td>
-              <td className="px-3 py-2 font-mono-num text-[12px] text-[var(--ink-secondary)]">
-                {a.casper_fhr_id && a.casper_fhr_id !== "NA" ? a.casper_fhr_id : "—"}
-              </td>
-              {showDexter && <td className="px-3 py-2 text-[var(--ink-secondary)]">{a.dexter || "—"}</td>}
-              {showSourceDc && <td className="px-3 py-2 text-[var(--ink-secondary)]">{a.source_dc || "—"}</td>}
-              <td className="px-3 py-2 text-right font-mono-num">{fmtInt(a.forward_task)}</td>
-              <td className="px-3 py-2 text-right font-mono-num">{fmtInt(a.reverse_task)}</td>
-              <td className="px-3 py-2 text-right font-mono-num font-bold text-[var(--ink-primary)]">
-                {fmtInt(a.total_task)}
-              </td>
-              <td className="px-3 py-2 text-right font-mono-num text-[var(--ink-muted)]">
-                {Number(a.share_pct || 0).toFixed(1)}%
-              </td>
-              <td className="max-w-[220px] truncate px-3 py-2 text-[12px] text-[var(--ink-secondary)]" title={a.top_category_3 || ""}>
-                {a.top_category_3 || "—"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              {dx}
+            </AppLink>
+          ) : (
+            <span className="text-[var(--ink-faint)]">—</span>
+          );
+        },
+      });
+    }
+
+    if (showSourceDc) {
+      cols.push({
+        accessorKey: "source_dc",
+        header: "Source DC",
+        cell: ({ getValue }) => {
+          const dc = String(getValue() || "").trim();
+          return dc ? (
+            <AppLink
+              href={`/source-dc/${encodeURIComponent(dc)}`}
+              className="text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline"
+            >
+              {dc}
+            </AppLink>
+          ) : (
+            <span className="text-[var(--ink-faint)]">—</span>
+          );
+        },
+      });
+    }
+
+    cols.push(
+      {
+        accessorKey: "forward_task",
+        header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => (
+          <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">
+            {fmtInt(getValue() as number)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "reverse_task",
+        header: () => <span className="block text-right">Reverse</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => (
+          <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">
+            {fmtInt(getValue() as number)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "total_task",
+        header: () => <span className="block text-right">Total</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => (
+          <span className="font-extrabold text-[var(--ink-primary)]">{fmtInt(getValue() as number)}</span>
+        ),
+      },
+      {
+        accessorKey: "share_pct",
+        header: () => <span className="block text-right">Share</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => (
+          <span className="text-[var(--ink-muted)]">{Number(getValue() || 0).toFixed(1)}%</span>
+        ),
+      },
+      {
+        accessorKey: "top_category_3",
+        header: "Top Category 3",
+        cell: ({ getValue }) => {
+          const val = String(getValue() || "").trim();
+          return (
+            <span className="block max-w-[230px] truncate text-[12px] text-[var(--ink-secondary)]" title={val}>
+              {val || "—"}
+            </span>
+          );
+        },
+      }
+    );
+
+    return cols;
+  }, [showDexter, showSourceDc]);
+
+  return (
+    <DataTable
+      data={agents}
+      columns={columns}
+      initialSorting={[{ id: "total_task", desc: true }]}
+      defaultPageSize={defaultPageSize}
+      stickyFirstCol
+      searchable
+      searchPlaceholder="Search agent, Casper ID, hub, Cat 3..."
+      maxHeightClass="max-h-[480px]"
+      emptyText="No attributed agent tasks in this range. Agent attribution is mapped directly from the Raw sheet's FWD/REV agent columns."
+    />
   );
 }

@@ -1,16 +1,21 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Search } from "lucide-react";
+import { Building2, IdCard, User, Users, Warehouse } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useAgentAnalytics, useAgentDetail } from "@/lib/api/hooks";
-import type { AgentEntityRow } from "@/lib/contracts/escalation";
-import { fmtInt } from "@/lib/aggregation/math";
+import {
+  FWD_EI_THRESHOLD,
+  REV_EI_THRESHOLD,
+  type AgentEntityRow,
+} from "@/lib/contracts/escalation";
+import { fmtEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
-import { PageHeader, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { CopyButton, EiBadge } from "@/components/ui/Badges";
+import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
@@ -19,7 +24,6 @@ const numMeta = { numeric: true } as const;
 
 export function AgentsListView() {
   const { startDate, endDate, filters } = useWorkspace();
-  const [q, setQ] = useState("");
 
   const params = useMemo(
     () => ({
@@ -39,17 +43,10 @@ export function AgentsListView() {
   );
   const { data, isLoading } = useAgentAnalytics(params, Boolean(startDate && endDate));
 
-  const agents = useMemo(() => {
-    const list = [...(data?.agents || [])].sort((a, b) => b.total_task - a.total_task);
-    const needle = q.trim().toLowerCase();
-    if (!needle) return list;
-    return list.filter((a) =>
-      [a.agent_name, a.casper_fhr_id, a.region, a.cl, a.al, a.source_dc, a.dc, a.top_category_3 || ""]
-        .join(" ")
-        .toLowerCase()
-        .includes(needle)
-    );
-  }, [data?.agents, q]);
+  const agents = useMemo(
+    () => [...(data?.agents || [])].sort((a, b) => b.total_task - a.total_task),
+    [data?.agents]
+  );
 
   const columns = useMemo<ColumnDef<AgentEntityRow, unknown>[]>(
     () => [
@@ -92,9 +89,23 @@ export function AgentsListView() {
           </AppLink>
         ),
       },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "total_task", header: () => <span className="block text-right">Total</span>, meta: numMeta, cell: ({ getValue }) => <span className="font-bold">{fmtInt(getValue() as number)}</span> },
+      {
+        accessorKey: "forward_task",
+        header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => (
+          <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
+        ),
+      },
+      {
+        accessorKey: "reverse_task",
+        header: () => <span className="block text-right">Rev</span>,
+        meta: numMeta,
+        cell: ({ getValue }) => (
+          <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span>
+        ),
+      },
+      { accessorKey: "total_task", header: () => <span className="block text-right">Total</span>, meta: numMeta, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "active_days", header: () => <span className="block text-right">Days</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
     ],
@@ -104,42 +115,32 @@ export function AgentsListView() {
   const summary = data?.summary;
   return (
     <div className="space-y-5">
-      <PageHeader title="Agents" subtitle="Agent-level escalation rollup with attributed tasks. Click an agent to open their profile." />
-      <section className="grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:grid-cols-4">
+      <PageHeader title="Agents" subtitle="Agent-level escalation rollup with attributed tasks. Click any agent to open their focused profile." />
+      <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {[
-          { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents) },
-          { label: "Forward Tasks (incl. Delayed)", value: fmtInt(summary?.total_forward_task) },
-          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task) },
-          { label: "Avg Tasks / Agent", value: Number(summary?.avg_tasks_per_agent || 0).toFixed(1) },
-        ].map((k) => (
-          <div key={k.label} className="px-4 py-3">
-            <div className="text-[12px] font-semibold text-[var(--ink-muted)]">{k.label}</div>
-            <div className="font-mono-num text-[22px] font-bold text-[var(--ink-primary)]">{isLoading ? "…" : k.value}</div>
+          { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents), cls: "" },
+          { label: "Forward Tasks (incl. Delayed)", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]" },
+          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]" },
+          { label: "Avg Tasks / Agent", value: Number(summary?.avg_tasks_per_agent || 0).toFixed(1), cls: "" },
+        ].map((k, idx) => (
+          <div key={k.label} className={`px-4 py-3.5 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
+            <div className="text-[12px] font-bold text-[var(--ink-secondary)]">{k.label}</div>
+            <div className={`mt-1 font-mono-num text-[24px] font-extrabold leading-tight ${k.cls || "text-[var(--ink-primary)]"}`}>
+              {isLoading ? "…" : k.value}
+            </div>
           </div>
         ))}
       </section>
-      <SectionCard
-        title={`All Agents (${fmtInt(agents.length)})`}
-        actions={
-          <label className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[12px]">
-            <Search className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search agent, DC, region..."
-              className="w-48 bg-transparent focus:outline-none"
-            />
-          </label>
-        }
-        bodyClassName="p-0"
-      >
+      <SectionCard title={`All Agents (${fmtInt(agents.length)})`} bodyClassName="p-0">
         <DataTable
           data={agents}
           columns={columns}
           initialSorting={[{ id: "total_task", desc: true }]}
           stickyFirstCol
+          searchable
+          searchPlaceholder="Search agent, Casper ID, DC, region, Cat 3..."
           defaultPageSize={25}
-          maxHeightClass="max-h-[560px]"
+          maxHeightClass="max-h-[580px]"
           emptyText={isLoading ? "Loading agents..." : "No agents match current filters."}
         />
       </SectionCard>
@@ -158,34 +159,146 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 
   const { data, isLoading } = useAgentDetail(casper, agentName, dc, startDate, endDate);
   const agent = data?.agent;
+  const s = data?.summary;
+
+  const displayName = agent?.agent_name && agent.agent_name !== "Unknown" ? agent.agent_name : agentName || agentId;
+  const displayCasper = agent?.casper_fhr_id && agent.casper_fhr_id.toUpperCase() !== "NA" ? agent.casper_fhr_id : casper || "";
+  const fwdTasks = Number(s?.total_forward_task) || 0;
+  const revTasks = Number(s?.total_reverse_task) || 0;
+  const totalTasks = Number(s?.total_tasks) || 0;
+  const activeDays = Number(s?.active_days ?? s?.dates_count) || 0;
+  const fwdPct = totalTasks > 0 ? ((fwdTasks / totalTasks) * 100).toFixed(1) : "0.0";
+  const revPct = totalTasks > 0 ? ((revTasks / totalTasks) * 100).toFixed(1) : "0.0";
+  const placeholder = <div className="h-7 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />;
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title={agent?.agent_name || agentName || agentId}
+        title={displayName}
         profileType="Agent Profile"
-        subtitle={`Agent profile${agent?.dexter ? ` · ${agent.dexter}` : ""}${agent?.source_dc ? ` · ${agent.source_dc}` : ""}${agent?.al ? ` · AL ${agent.al}` : ""}${agent?.cl ? ` · CL ${agent.cl}` : ""}`}
+        subtitle={`Focused escalation history for ${displayName} · ${startDate} to ${endDate}`}
         breadcrumbs={[
           { label: "Agents", href: "/agents" },
-          ...(agent?.dexter
-            ? [{ label: agent.dexter, href: `/dexters/${encodeURIComponent(agent.dexter)}` }]
-            : []),
-          { label: agent?.agent_name || agentName || agentId },
+          ...(agent?.source_dc ? [{ label: agent.source_dc, href: `/source-dc/${encodeURIComponent(agent.source_dc)}` }] : []),
+          ...(agent?.dexter ? [{ label: agent.dexter, href: `/dexters/${encodeURIComponent(agent.dexter)}` }] : []),
+          { label: displayName },
         ]}
+        metaRow={
+          <>
+            {displayCasper && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono-num text-[11.5px] font-bold text-[var(--ink-primary)]">
+                <IdCard className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                {displayCasper}
+                <CopyButton text={displayCasper} />
+              </span>
+            )}
+            {agent?.dexter && (
+              <AppLink
+                href={`/dexters/${encodeURIComponent(agent.dexter)}`}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11.5px] font-bold text-[var(--accent)] hover:underline"
+              >
+                <Warehouse className="h-3 w-3" /> {agent.dexter}
+              </AppLink>
+            )}
+            {agent?.source_dc && (
+              <AppLink
+                href={`/source-dc/${encodeURIComponent(agent.source_dc)}`}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+              >
+                <Building2 className="h-3 w-3" /> {agent.source_dc}
+              </AppLink>
+            )}
+            {agent?.al && agent.al !== "Unassigned" && (
+              <AppLink
+                href={`/al/${encodeURIComponent(agent.al)}`}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+              >
+                <User className="h-3 w-3" /> AL: {agent.al}
+              </AppLink>
+            )}
+            {agent?.cl && agent.cl !== "Unassigned" && (
+              <AppLink
+                href={`/cl/${encodeURIComponent(agent.cl)}`}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+              >
+                <Users className="h-3 w-3" /> CL: {agent.cl}
+              </AppLink>
+            )}
+          </>
+        }
       />
-      <SummaryKpiStrip summary={data?.summary} loading={isLoading} contextLabel={agent?.agent_name || agentId} />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
+
+      {/* Agent-Specific 4-Card KPI Strip */}
+      <section
+        aria-label={`${displayName} KPIs`}
+        className="grid grid-cols-1 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"
+      >
+        <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Forward Tasks (incl. Delayed)</span>
+            {s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined && (s?.total_ofd || 0) > 0 && (
+              <EiBadge value={s.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} />
+            )}
+          </div>
+          <div className="font-mono-num text-[26px] font-extrabold leading-tight text-[#4F46E5] dark:text-[#818CF8]">
+            {isLoading ? placeholder : fmtInt(fwdTasks)}
+          </div>
+          <div className="truncate text-[12px] font-medium text-[var(--ink-muted)]">
+            {s && s.total_ofd > 0 ? `EI ${fmtEI(s.fwd_task_per_1k)} · OFD ${fmtInt(s.total_ofd)}` : `${fwdPct}% of agent tasks`}
+          </div>
         </div>
-        <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
+
+        <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Reverse Tasks</span>
+            {s?.rev_task_per_1k !== null && s?.rev_task_per_1k !== undefined && (s?.total_ofp || 0) > 0 && (
+              <EiBadge value={s.rev_task_per_1k} threshold={REV_EI_THRESHOLD} />
+            )}
+          </div>
+          <div className="font-mono-num text-[26px] font-extrabold leading-tight text-[#0F766E] dark:text-[#2DD4BF]">
+            {isLoading ? placeholder : fmtInt(revTasks)}
+          </div>
+          <div className="truncate text-[12px] font-medium text-[var(--ink-muted)]">
+            {s && s.total_ofp > 0 ? `EI ${fmtEI(s.rev_task_per_1k)} · OFP ${fmtInt(s.total_ofp)}` : `${revPct}% of agent tasks`}
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
+          <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Total Tasks</span>
+          <div className="font-mono-num text-[26px] font-extrabold leading-tight text-[var(--ink-primary)]">
+            {isLoading ? placeholder : fmtInt(totalTasks)}
+          </div>
+          <div className="truncate text-[12px] font-medium text-[var(--ink-muted)]">
+            Fwd {fmtInt(fwdTasks)} · Rev {fmtInt(revTasks)}
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
+          <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Active Days</span>
+          <div className="font-mono-num text-[26px] font-extrabold leading-tight text-[var(--ink-primary)]">
+            {isLoading ? placeholder : fmtInt(activeDays)}
+          </div>
+          <div className="truncate text-[12px] font-medium text-[var(--ink-muted)]">
+            {s ? `${fmtInt(s.total_cat3_tasks)} Category 3 tagged tasks` : "—"}
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <div className="min-w-0 xl:col-span-2">
+          <ProfileTrendCard title="Agent History & Daily Trend" dailyTrend={data?.daily_trend || []} loading={isLoading} />
+        </div>
+        <div className="min-w-0">
+          <Category3Card title="Agent Category 3 Mix" rows={data?.by_category_3 || []} loading={isLoading} />
+        </div>
       </div>
+
       <SectionCard
-        title="Recent Tickets"
-        subtitle={`Latest ${data?.raw_count || 0} tickets attributed to this agent`}
+        title={`Agent Ticket History (${fmtInt(data?.raw_count ?? data?.raw_rows?.length ?? 0)})`}
+        subtitle="Forward, Reverse and Delayed Delivery tickets attributed to this agent"
         bodyClassName="p-0"
       >
-        <RawTicketsTable rows={data?.raw_rows || []} />
+        <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={15} />
       </SectionCard>
     </div>
   );

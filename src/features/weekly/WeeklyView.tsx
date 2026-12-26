@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Search, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -32,6 +32,7 @@ export function WeeklyView() {
   >("all");
   const [draftQuery, setDraftQuery] = useState("");
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
 
   const { data, isLoading, isFetching, error } = useWeeklyMatrix({
     dimension,
@@ -47,7 +48,7 @@ export function WeeklyView() {
   const weeksMeta = useMemo(() => data?.weeks || [], [data?.weeks]);
 
   const filteredRows = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return (data?.rows || []).filter((r) => {
       if (minVol > 0) {
         const vol =
@@ -70,7 +71,7 @@ export function WeeklyView() {
       }
       return true;
     });
-  }, [data?.rows, minVol, metric, breachChip, query]);
+  }, [data?.rows, minVol, metric, breachChip, deferredQuery]);
 
   const columns = useMemo<ColumnDef<WeeklyEntityRow, unknown>[]>(() => {
     const baseCols: ColumnDef<WeeklyEntityRow, unknown>[] = [
@@ -316,7 +317,12 @@ export function WeeklyView() {
           className="relative"
           bodyClassName="p-0"
         >
-          <LoadingOverlay active={isLoading || isFetching} message="Computing Sun–Sat weekly cohorts..." />
+          <LoadingOverlay active={isLoading} message="Computing Sun–Sat weekly cohorts..." />
+          {isFetching && !isLoading && (
+            <div className="h-0.5 w-full overflow-hidden bg-[var(--accent-soft)]">
+              <div className="h-full w-1/3 animate-[navSlide_1s_ease-in-out_infinite] bg-[var(--accent)]" />
+            </div>
+          )}
           {error && (
             <div className="m-4 rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] p-2.5 text-[12px] text-[var(--rose)]">
               Weekly matrix error: {String((error as Error)?.message || error)}

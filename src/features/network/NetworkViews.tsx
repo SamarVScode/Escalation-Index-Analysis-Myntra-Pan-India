@@ -16,7 +16,7 @@ import {
 } from "@/lib/contracts/escalation";
 import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
-import { DataStatusBadge, EiBadge } from "@/components/ui/Badges";
+import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
 import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 
@@ -48,19 +48,50 @@ function dexterColumns(): ColumnDef<DexterRow, unknown>[] {
       accessorKey: "dexter",
       header: "Dexter",
       cell: ({ row }) => (
-        <AppLink href={`/dexters/${encodeURIComponent(row.original.dexter)}`} className="font-semibold text-[var(--accent)] hover:underline">
-          {row.original.dexter}
+        <span className="inline-flex items-center gap-1.5">
+          <AppLink
+            href={`/dexters/${encodeURIComponent(row.original.dexter)}`}
+            className="font-semibold text-[var(--accent)] hover:underline"
+          >
+            {row.original.dexter}
+          </AppLink>
+          {isDirectParentDc(row.original) && <DirectDcBadge />}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "source_dc",
+      header: "Source DC",
+      cell: ({ row }) => (
+        <AppLink
+          href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`}
+          className="hover:text-[var(--accent)] hover:underline"
+        >
+          {row.original.source_dc}
         </AppLink>
       ),
     },
-    { accessorKey: "source_dc", header: "Source DC" },
     { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-    { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+    {
+      accessorKey: "forward_task",
+      header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+      meta: baseNumeric,
+      cell: ({ getValue }) => (
+        <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
+      ),
+    },
     { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
     { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-    { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+    {
+      accessorKey: "reverse_task",
+      header: () => <span className="block text-right">Rev</span>,
+      meta: baseNumeric,
+      cell: ({ getValue }) => (
+        <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span>
+      ),
+    },
     { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-    { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-bold">{fmtInt(getValue() as number)}</span> },
+    { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
     { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue() || "OK")} /> },
   ];
 }
@@ -84,12 +115,12 @@ export function RegionsListView() {
         ),
       },
       { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
       { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-bold">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "dexter_count", header: () => <span className="block text-right">Dexters</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
@@ -98,11 +129,20 @@ export function RegionsListView() {
   );
   return (
     <div className="space-y-5">
-      <PageHeader title="Regions" subtitle="Regional escalation performance. Click a region to open its full profile." />
+      <PageHeader title="Regions" subtitle="Regional escalation performance. Click a region to open its focused profile." />
       <SummaryKpiStrip summary={filteredModel?.summary} loading={summaryLoading} />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <SectionCard title="All Regions" bodyClassName="p-0" className="xl:col-span-2">
-          <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[420px]" />
+        <SectionCard title={`All Regions (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
+          <DataTable
+            data={rows}
+            columns={columns}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search region, top Cat 3..."
+            defaultPageSize={15}
+            maxHeightClass="max-h-[460px]"
+          />
         </SectionCard>
         <RankedNumbersCard
           title="Highest Forward EI Regions"
@@ -143,11 +183,11 @@ export function RegionProfileView({ region }: { region: string }) {
     () => [
       { accessorKey: "cl", header: "CL", cell: ({ row }) => <AppLink href={`/cl/${encodeURIComponent(row.original.cl)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.cl}</AppLink> },
       { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-bold">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
     ],
     []
   );
@@ -156,21 +196,41 @@ export function RegionProfileView({ region }: { region: string }) {
       <PageHeader
         title={region}
         profileType="Region Profile"
-        subtitle="Region profile — KPIs, trend, CLs and Dexter hubs"
+        subtitle={`Focused escalation summary for ${region} · ${startDate} to ${endDate}`}
         breadcrumbs={[{ label: "Regions", href: "/regions" }, { label: region }]}
       />
       <SummaryKpiStrip summary={summary} loading={summaryLoading} contextLabel={region} />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="xl:col-span-2">
+        <div className="min-w-0 xl:col-span-2">
           <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
         </div>
-        <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        <div className="min-w-0">
+          <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        </div>
       </div>
-      <SectionCard title="CLs in Region" bodyClassName="p-0">
-        <DataTable data={clGroups} columns={clCols} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[360px]" />
+      <SectionCard title={`CLs in Region (${fmtInt(clGroups.length)})`} bodyClassName="p-0">
+        <DataTable
+          data={clGroups}
+          columns={clCols}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search CL..."
+          defaultPageSize={15}
+          maxHeightClass="max-h-[400px]"
+        />
       </SectionCard>
-      <SectionCard title="Dexter Hubs in Region" bodyClassName="p-0">
-        <DataTable data={scopeDex} columns={dexterColumns()} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[480px]" />
+      <SectionCard title={`Dexter Hubs in Region (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
+        <DataTable
+          data={scopeDex}
+          columns={dexterColumns()}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search Dexter, Source DC..."
+          defaultPageSize={15}
+          maxHeightClass="max-h-[480px]"
+        />
       </SectionCard>
     </div>
   );
@@ -184,11 +244,11 @@ export function CLListView() {
       { accessorKey: "cl", header: "CL", cell: ({ row }) => <AppLink href={`/cl/${encodeURIComponent(row.original.cl)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.cl}</AppLink> },
       { accessorKey: "regions", header: "Regions", cell: ({ getValue }) => <span className="text-[12px] text-[var(--ink-secondary)]">{(getValue() as string[])?.join(", ") || "—"}</span> },
       { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-bold">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "al_count", header: () => <span className="block text-right">ALs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
     ],
@@ -197,11 +257,20 @@ export function CLListView() {
   const ranked = useMemo(() => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10), [rows]);
   return (
     <div className="space-y-5">
-      <PageHeader title="CL View" subtitle="Cluster Lead performance. Click a CL to open its full profile." />
+      <PageHeader title="CL View" subtitle="Cluster Lead performance. Click a CL to open its focused profile." />
       <SummaryKpiStrip summary={filteredModel?.summary} loading={summaryLoading} />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <SectionCard title="All CLs" bodyClassName="p-0" className="xl:col-span-2">
-          <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[420px]" />
+        <SectionCard title={`All CLs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
+          <DataTable
+            data={rows}
+            columns={columns}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search CL, region..."
+            defaultPageSize={15}
+            maxHeightClass="max-h-[460px]"
+          />
         </SectionCard>
         <RankedNumbersCard
           title="Highest Forward EI CLs"
@@ -238,11 +307,11 @@ export function CLProfileView({ cl }: { cl: string }) {
     () => [
       { accessorKey: "al", header: "AL", cell: ({ row }) => <AppLink href={`/al/${encodeURIComponent(row.original.al)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.al}</AppLink> },
       { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-bold">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
     ],
     []
   );
@@ -251,21 +320,41 @@ export function CLProfileView({ cl }: { cl: string }) {
       <PageHeader
         title={cl}
         profileType="CL Profile"
-        subtitle="CL profile — KPIs, trend, ALs and Dexter hubs"
+        subtitle={`Focused escalation summary for ${cl} · ${startDate} to ${endDate}`}
         breadcrumbs={[{ label: "CL", href: "/cl" }, { label: cl }]}
       />
       <SummaryKpiStrip summary={summary} loading={summaryLoading} contextLabel={cl} />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="xl:col-span-2">
+        <div className="min-w-0 xl:col-span-2">
           <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
         </div>
-        <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        <div className="min-w-0">
+          <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        </div>
       </div>
-      <SectionCard title="ALs in CL" bodyClassName="p-0">
-        <DataTable data={alGroups} columns={alCols} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[360px]" />
+      <SectionCard title={`ALs in CL (${fmtInt(alGroups.length)})`} bodyClassName="p-0">
+        <DataTable
+          data={alGroups}
+          columns={alCols}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search AL..."
+          defaultPageSize={15}
+          maxHeightClass="max-h-[400px]"
+        />
       </SectionCard>
-      <SectionCard title="Dexter Hubs in CL" bodyClassName="p-0">
-        <DataTable data={scopeDex} columns={dexterColumns()} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[480px]" />
+      <SectionCard title={`Dexter Hubs in CL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
+        <DataTable
+          data={scopeDex}
+          columns={dexterColumns()}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search Dexter, Source DC..."
+          defaultPageSize={15}
+          maxHeightClass="max-h-[480px]"
+        />
       </SectionCard>
     </div>
   );
@@ -279,11 +368,11 @@ export function ALListView() {
       { accessorKey: "al", header: "AL", cell: ({ row }) => <AppLink href={`/al/${encodeURIComponent(row.original.al)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.al}</AppLink> },
       { accessorKey: "cl", header: "CL" },
       { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-bold">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
     ],
     []
@@ -291,11 +380,20 @@ export function ALListView() {
   const ranked = useMemo(() => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10), [rows]);
   return (
     <div className="space-y-5">
-      <PageHeader title="AL View" subtitle="Area Lead performance. Click an AL to open its full profile." />
+      <PageHeader title="AL View" subtitle="Area Lead performance. Click an AL to open its focused profile." />
       <SummaryKpiStrip summary={filteredModel?.summary} loading={summaryLoading} />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <SectionCard title="All ALs" bodyClassName="p-0" className="xl:col-span-2">
-          <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[420px]" />
+        <SectionCard title={`All ALs (${fmtInt(rows.length)})`} bodyClassName="p-0" className="min-w-0 xl:col-span-2">
+          <DataTable
+            data={rows}
+            columns={columns}
+            initialSorting={[{ id: "total_tasks", desc: true }]}
+            stickyFirstCol
+            searchable
+            searchPlaceholder="Search AL, CL..."
+            defaultPageSize={15}
+            maxHeightClass="max-h-[460px]"
+          />
         </SectionCard>
         <RankedNumbersCard
           title="Highest Forward EI ALs"
@@ -335,11 +433,11 @@ export function ALProfileView({ al }: { al: string }) {
     () => [
       { accessorKey: "source_dc", header: "Source DC", cell: ({ row }) => <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.source_dc}</AppLink> },
       { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd (incl. Delayed)</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
       { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-bold">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
     ],
     []
   );
@@ -348,21 +446,41 @@ export function ALProfileView({ al }: { al: string }) {
       <PageHeader
         title={al}
         profileType="AL Profile"
-        subtitle="AL profile — KPIs, trend, Source DCs and Dexter hubs"
+        subtitle={`Focused escalation summary for ${al} · ${startDate} to ${endDate}`}
         breadcrumbs={[{ label: "AL", href: "/al" }, { label: al }]}
       />
       <SummaryKpiStrip summary={summary} loading={summaryLoading} contextLabel={al} />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <div className="xl:col-span-2">
+        <div className="min-w-0 xl:col-span-2">
           <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
         </div>
-        <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        <div className="min-w-0">
+          <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        </div>
       </div>
-      <SectionCard title="Source DCs in AL" bodyClassName="p-0">
-        <DataTable data={dcGroups} columns={dcCols} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[360px]" />
+      <SectionCard title={`Source DCs in AL (${fmtInt(dcGroups.length)})`} bodyClassName="p-0">
+        <DataTable
+          data={dcGroups}
+          columns={dcCols}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search Source DC..."
+          defaultPageSize={15}
+          maxHeightClass="max-h-[400px]"
+        />
       </SectionCard>
-      <SectionCard title="Dexter Hubs in AL" bodyClassName="p-0">
-        <DataTable data={scopeDex} columns={dexterColumns()} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[480px]" />
+      <SectionCard title={`Dexter Hubs in AL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
+        <DataTable
+          data={scopeDex}
+          columns={dexterColumns()}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
+          stickyFirstCol
+          searchable
+          searchPlaceholder="Search Dexter, Source DC..."
+          defaultPageSize={15}
+          maxHeightClass="max-h-[480px]"
+        />
       </SectionCard>
     </div>
   );

@@ -33,6 +33,11 @@
   --amber-border: #fcd34d;
 
   --teal: #0f766e;
+  --teal-soft: #f0fdfa;
+  --teal-border: #99f6e4;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
+  --shadow-elevated: 0 8px 24px -8px rgba(15, 23, 42, 0.14);
 }
 
 html.dark {
@@ -68,6 +73,11 @@ html.dark {
   --amber-border: rgba(251, 191, 36, 0.42);
 
   --teal: #2dd4bf;
+  --teal-soft: rgba(20, 184, 166, 0.16);
+  --teal-border: rgba(45, 212, 191, 0.36);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 14px -4px rgba(0, 0, 0, 0.32);
+  --shadow-elevated: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
 }
 
 * {
@@ -83,11 +93,30 @@ body {
   color: var(--ink-primary);
   font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: rgba(79, 70, 229, 0.22);
+  color: inherit;
+}
+
+html.dark ::selection {
+  background: rgba(129, 140, 248, 0.32);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .font-mono-num {
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+.shadow-card {
+  box-shadow: var(--shadow-card);
 }
 
 ::-webkit-scrollbar {
@@ -113,6 +142,15 @@ body {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes navSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
   }
 }
 

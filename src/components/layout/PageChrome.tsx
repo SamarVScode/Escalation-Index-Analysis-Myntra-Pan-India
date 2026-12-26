@@ -18,27 +18,35 @@ export function PageHeader({
   breadcrumbs = [],
   actions,
   profileType,
+  metaRow,
 }: {
   title: string;
   subtitle?: string;
   breadcrumbs?: Crumb[];
   actions?: React.ReactNode;
   profileType?: string;
+  metaRow?: React.ReactNode;
 }) {
   return (
-    <div className={`flex flex-wrap items-end justify-between gap-3 ${profileType ? "rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3" : ""}`}>
-      <div className="min-w-0">
+    <div
+      className={`flex flex-wrap items-start justify-between gap-3 ${
+        profileType
+          ? "rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3.5 shadow-card sm:px-5 sm:py-4"
+          : ""
+      }`}
+    >
+      <div className="min-w-0 flex-1">
         {breadcrumbs.length > 0 && (
-          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1 text-[12px] text-[var(--ink-muted)]">
+          <nav aria-label="Breadcrumb" className="mb-1.5 flex flex-wrap items-center gap-1 text-[12px] text-[var(--ink-muted)]">
             {breadcrumbs.map((b, i) => (
               <React.Fragment key={`${b.label}-${i}`}>
                 {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-[var(--ink-faint)]" />}
                 {b.href ? (
-                  <AppLink href={b.href} className="hover:text-[var(--accent)] hover:underline">
+                  <AppLink href={b.href} className="font-medium hover:text-[var(--accent)] hover:underline">
                     {b.label}
                   </AppLink>
                 ) : (
-                  <span className="text-[var(--ink-secondary)]">{b.label}</span>
+                  <span className="font-semibold text-[var(--ink-secondary)]">{b.label}</span>
                 )}
               </React.Fragment>
             ))}
@@ -46,13 +54,16 @@ export function PageHeader({
         )}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {profileType && (
-            <span className="inline-flex shrink-0 items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[var(--accent)]">
+            <span className="inline-flex shrink-0 items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[var(--accent)]">
               {profileType}
             </span>
           )}
-          <h2 className="truncate text-[22px] font-extrabold tracking-tight text-[var(--ink-primary)]">{title}</h2>
+          <h2 className="break-words text-[20px] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-[22px]">
+            {title}
+          </h2>
         </div>
         {subtitle && <p className="mt-1 text-[12.5px] text-[var(--ink-muted)]">{subtitle}</p>}
+        {metaRow && <div className="mt-2.5 flex flex-wrap items-center gap-2">{metaRow}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -76,7 +87,7 @@ export function SectionCard({
 }) {
   return (
     <section
-      className={`rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${className}`}
+      className={`overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card ${className}`}
     >
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] px-4 py-3">
@@ -136,24 +147,25 @@ export function SummaryKpiStrip({
   return (
     <section
       aria-label={`${contextLabel} escalation KPIs`}
-      className="grid grid-cols-1 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_3px_rgba(15,23,42,0.06)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"
+      className="grid grid-cols-1 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"
     >
       <KpiCell
         label="Forward EI (/1k OFD)"
         value={loading ? placeholder : fmtEI(fwdEI)}
         badge={<EiBadge value={fwdEI} threshold={FWD_EI_THRESHOLD} />}
+        accentClass="text-[#4F46E5] dark:text-[#818CF8]"
         sub={summary ? `${fmtInt(summary.total_forward_task)} Fwd (incl. Delayed) / ${fmtInt(summary.total_ofd)} OFD` : "Loading..."}
       />
       <KpiCell
         label="Reverse EI (/1k OFP)"
         value={loading ? placeholder : fmtEI(revEI)}
         badge={<EiBadge value={revEI} threshold={REV_EI_THRESHOLD} />}
+        accentClass="text-[#0F766E] dark:text-[#2DD4BF]"
         sub={summary ? `${fmtInt(summary.total_reverse_task)} Rev / ${fmtInt(summary.total_ofp)} OFP` : "Loading..."}
       />
       <KpiCell
         label="Total Escalation Tasks"
         value={loading ? placeholder : fmtInt(summary?.total_tasks)}
-        accentClass="text-[var(--accent)]"
         sub={summary ? `Fwd ${fmtInt(summary.total_forward_task)} · Rev ${fmtInt(summary.total_reverse_task)}` : "Forward + Reverse"}
       />
       <KpiCell

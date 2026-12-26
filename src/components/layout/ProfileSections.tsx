@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import {
   FWD_EI_THRESHOLD,
   REV_EI_THRESHOLD,
@@ -8,8 +9,28 @@ import {
   type DailyTrendRow,
 } from "@/lib/contracts/escalation";
 import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
-import { CHART_PALETTE, DonutChart, MultiLineChart, getDistinctCatColor } from "@/components/charts/Charts";
+import { CHART_PALETTE, getDistinctCatColor } from "@/components/charts/Charts";
 import { SectionCard } from "@/components/layout/PageChrome";
+
+const MultiLineChart = dynamic(
+  () => import("@/components/charts/Charts").then((m) => m.MultiLineChart),
+  {
+    ssr: false,
+    loading: () => <div className="h-full w-full animate-pulse rounded-lg bg-[var(--bg-subtle)]/60" />,
+  }
+);
+
+const DonutChart = dynamic(
+  () => import("@/components/charts/Charts").then((m) => m.DonutChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex w-full flex-col items-center gap-3 py-2">
+        <div className="h-[176px] w-[176px] animate-pulse rounded-full border-[14px] border-[var(--bg-subtle)]" />
+      </div>
+    ),
+  }
+);
 
 export function ProfileTrendCard({
   title = "Daily Trend",
@@ -36,35 +57,35 @@ export function ProfileTrendCard({
 
   return (
     <SectionCard title={title} subtitle="Forward EI includes DELAYED_DELIVERY tasks" bodyClassName="p-0 relative">
-      <div className="grid grid-cols-2 divide-x divide-[var(--border-soft)] border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/45 sm:grid-cols-4">
-        <div className="px-4 py-2.5">
+      <div className="grid grid-cols-2 divide-y divide-[var(--border-soft)] border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/40 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div className="border-r border-[var(--border-soft)] px-3.5 py-2.5 sm:border-r-0 sm:px-4">
           <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd Tasks / OFD</div>
-          <div className="font-mono-num text-[15px] font-extrabold text-[#4F46E5] dark:text-[#818CF8]">
-            {fmtInt(totals.fwd)} <span className="text-[12px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofd)}</span>
+          <div className="font-mono-num text-[14px] font-extrabold text-[#4F46E5] sm:text-[15px] dark:text-[#818CF8]">
+            {fmtInt(totals.fwd)} <span className="text-[11.5px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofd)}</span>
           </div>
         </div>
-        <div className="px-4 py-2.5">
+        <div className="px-3.5 py-2.5 sm:px-4">
           <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd EI (/1k)</div>
-          <div className="font-mono-num text-[15px] font-extrabold text-[var(--ink-primary)]">
+          <div className="font-mono-num text-[14px] font-extrabold text-[var(--ink-primary)] sm:text-[15px]">
             {(calcWeightedEI(totals.fwd, totals.ofd) ?? 0).toFixed(2)}
             <span className="ml-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">≤ {FWD_EI_THRESHOLD}</span>
           </div>
         </div>
-        <div className="px-4 py-2.5">
+        <div className="border-r border-[var(--border-soft)] px-3.5 py-2.5 sm:border-r-0 sm:px-4">
           <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Rev Tasks / OFP</div>
-          <div className="font-mono-num text-[15px] font-extrabold text-[#0F766E] dark:text-[#2DD4BF]">
-            {fmtInt(totals.rev)} <span className="text-[12px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofp)}</span>
+          <div className="font-mono-num text-[14px] font-extrabold text-[#0F766E] sm:text-[15px] dark:text-[#2DD4BF]">
+            {fmtInt(totals.rev)} <span className="text-[11.5px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofp)}</span>
           </div>
         </div>
-        <div className="px-4 py-2.5">
+        <div className="px-3.5 py-2.5 sm:px-4">
           <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Rev EI (/1k)</div>
-          <div className="font-mono-num text-[15px] font-extrabold text-[var(--ink-primary)]">
+          <div className="font-mono-num text-[14px] font-extrabold text-[var(--ink-primary)] sm:text-[15px]">
             {(calcWeightedEI(totals.rev, totals.ofp) ?? 0).toFixed(2)}
             <span className="ml-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">≤ {REV_EI_THRESHOLD}</span>
           </div>
         </div>
       </div>
-      <div className="relative h-[240px] p-3">
+      <div className="relative h-[230px] w-full p-3 sm:h-[260px]">
         {loading ? (
           <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--ink-muted)]">Loading trend...</div>
         ) : (
@@ -104,43 +125,29 @@ export function Category3Card({
   if (restCount > 0) colors.push(CHART_PALETTE.slate);
 
   return (
-    <SectionCard title={title} subtitle="Delayed Delivery counts as Forward" bodyClassName="p-3">
+    <SectionCard title={title} subtitle="Delayed Delivery counts as Forward" bodyClassName="p-4">
       {loading ? (
-        <div className="flex h-[230px] items-center justify-center text-[12.5px] text-[var(--ink-muted)]">
+        <div className="flex h-[240px] items-center justify-center text-[12.5px] text-[var(--ink-muted)]">
           Loading categories...
         </div>
       ) : total <= 0 ? (
-        <div className="flex h-[230px] items-center justify-center text-[12.5px] text-[var(--ink-muted)]">
+        <div className="flex h-[240px] items-center justify-center text-[12.5px] text-[var(--ink-muted)]">
           No Category 3 tasks.
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          <div className="relative h-[175px] w-full">
-            <DonutChart labels={labels} data={data} colors={colors} centerText={fmtInt(total)} />
-          </div>
-          <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 sm:grid-cols-2">
-            {labels.map((label, i) => {
-              const pct = total > 0 ? ((data[i] / total) * 100).toFixed(1) : "0.0";
-              return (
-                <div key={label} className="flex min-w-0 items-center justify-between gap-2 text-[11.5px]">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span
-                      className="inline-block h-2 w-2 shrink-0 rounded-full"
-                      style={{ background: colors[i] }}
-                    />
-                    <span className="truncate text-[var(--ink-secondary)]" title={label}>
-                      {label}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono-num font-semibold text-[var(--ink-primary)]">
-                    {fmtInt(data[i])} <span className="font-normal text-[var(--ink-muted)]">· {pct}%</span>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+        <div className="flex flex-col gap-3">
+          <DonutChart
+            labels={labels}
+            data={data}
+            colors={colors}
+            centerText={fmtInt(total)}
+            centerSubtext="tasks"
+            sizeClassName="max-w-[176px]"
+            showLegend
+            legendLayout="grid"
+          />
           {top.some((c) => c.is_delayed) && (
-            <div className="text-[10.5px] text-[var(--ink-muted)]">
+            <div className="border-t border-[var(--border-soft)] pt-2 text-[11px] text-[var(--ink-muted)]">
               Delayed-delivery categories are counted in Forward.
             </div>
           )}

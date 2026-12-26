@@ -35,7 +35,6 @@ export const FiltersResponseSchema = z.object({
   categories: z.array(z.string()).default([]),
   data_statuses: z.array(z.string()).default([]),
   statuses: z.array(z.string()).default([]),
-  cts_cohorts: z.array(z.string()).default([]),
 });
 
 // ── Summary & Hierarchies ──────────────────────────────────────────────────
@@ -117,6 +116,7 @@ export const SourceDCRowSchema = z.object({
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
   dexter_count: z.number().optional().default(0),
+  child_dexter_count: z.number().optional(),
   top_category_3: z.string().nullable().optional(),
   top_category_count: z.number().optional().default(0),
 });
@@ -129,6 +129,7 @@ export const DexterRowSchema = z.object({
   al: z.string().default("Unassigned"),
   cl: z.string().default("Unassigned"),
   data_status: z.string().default("OK"),
+  is_parent_dc: z.boolean().optional(),
   ofd: z.number().default(0),
   forward_task: z.number().default(0),
   ofp: z.number().default(0),
@@ -338,7 +339,6 @@ export const RawTicketRowSchema = z.object({
   region: z.string().nullable().optional(),
   al: z.string().nullable().optional(),
   cl: z.string().nullable().optional(),
-  cts_cohort: z.string().nullable().optional(),
   dexter: z.string().nullable().optional(),
   city: z.string().nullable().optional(),
   agent_name: z.string().nullable().optional(),
@@ -393,6 +393,7 @@ export const SourceDCDetailResponseSchema = z.object({
     region: z.string().optional().default(""),
     city: z.string().nullable().optional().default(""),
     data_status: z.string().optional().default("OK"),
+    is_parent_dc: z.boolean().optional(),
     ofd: z.number().default(0),
     forward_task: z.number().default(0),
     fwd_task_per_1k: z.number().nullable().default(null),
@@ -415,7 +416,6 @@ export const BacklogResponseSchema = z.object({
   total_closed: z.number().default(0),
   open_pct: z.number().default(0),
   by_status: z.array(z.object({ status_status: z.string(), count: z.number(), pct: z.number() })).default([]),
-  by_cohort: z.array(z.object({ cts_cohort: z.string(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number() })).default([]),
   by_al_backlog: z.array(z.object({ al: z.string(), cl: z.string().optional(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number(), open_pct: z.number() })).default([]),
   by_source_dc_backlog: z.array(z.object({ source_dc: z.string(), region: z.string().optional(), al: z.string().optional(), cl: z.string().optional(), total: z.number(), open_count: z.number(), open_pct: z.number() })).default([]),
   by_category_3_backlog: z.array(z.object({ category_3: z.string(), leg: z.string().optional(), total: z.number(), open_count: z.number(), closed_count: z.number().optional(), open_pct: z.number() })).default([]),

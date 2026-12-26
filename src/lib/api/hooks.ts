@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   AgentAnalyticsResponseSchema,
   AgentDetailResponseSchema,
@@ -103,6 +103,7 @@ export function useEscalationMatrix(
         signal
       ),
     enabled: Boolean(enabled && dimension && startDate && endDate),
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
   });
 }
@@ -123,6 +124,7 @@ export function useWeeklyMatrix(params: QueryParams, enabled = true) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
   });
 }
@@ -173,6 +175,7 @@ export function useEscalationBacklog(params: QueryParams, enabled = true) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/escalation-backlog", BacklogResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
   });
 }
@@ -183,6 +186,7 @@ export function useRawTicketSearch(params: QueryParams, enabled = false) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/raw-search", RawSearchResponseSchema, { ...params, exclude_delayed: false }, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 }
@@ -202,6 +206,7 @@ export function useAgentAnalytics(params: QueryParams, enabled = true) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
   });
 }

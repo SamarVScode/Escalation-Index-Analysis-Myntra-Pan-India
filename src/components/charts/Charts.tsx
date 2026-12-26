@@ -32,27 +32,27 @@ ChartJS.register(
 );
 
 export const CHART_PALETTE = {
-  cobalt: "#2563EB",
-  teal: "#0D9488",
+  cobalt: "#4F46E5",
+  teal: "#0F766E",
   emerald: "#059669",
   rose: "#E11D48",
   amber: "#D97706",
   slate: "#475569",
-  violet: "#6D28D9",
+  violet: "#7C3AED",
   series: [
-    "#2563EB", // Cobalt
-    "#0D9488", // Teal
+    "#4F46E5", // Indigo
+    "#0F766E", // Teal
     "#D97706", // Amber
     "#E11D48", // Rose
-    "#6D28D9", // Violet
-    "#059669", // Emerald
     "#0284C7", // Sky
+    "#059669", // Emerald
+    "#7C3AED", // Violet
     "#EA580C", // Orange
-    "#4F46E5", // Indigo
     "#DB2777", // Pink
-    "#65A30D", // Lime
     "#0891B2", // Cyan
+    "#65A30D", // Lime
     "#9333EA", // Purple
+    "#2563EB", // Blue
     "#CA8A04", // Gold
     "#64748B", // Slate
   ],
@@ -150,7 +150,7 @@ function makeRefLinesPlugin(idSuffix: string, xRefs?: RefLine[], yRefs?: RefLine
 
 function EmptyChart({ text }: { text: string }) {
   return (
-    <div className="flex h-full min-h-[175px] items-center justify-center text-xs font-medium text-[var(--ink-faint)]">
+    <div className="flex h-full min-h-[140px] w-full items-center justify-center text-center text-xs font-medium text-[var(--ink-faint)]">
       {text}
     </div>
   );
@@ -288,85 +288,161 @@ export function ComboTrendChart({
   };
 
   return (
-    <div className="h-full min-h-[215px] w-full">
+    <div className="relative h-full w-full min-h-0">
       <Bar data={data as ChartData<"bar", number[], string>} options={options} plugins={[plugin]} />
     </div>
   );
 }
 
-// ── 2. Donut Chart ─────────────────────────────────────────────────────────
+// ── 2. Donut Chart (100% Responsive, zero overflow, optional HTML legend) ──
 export function DonutChart({
   labels,
   data,
   colors,
   centerText,
+  centerSubtext,
+  showLegend = false,
+  legendLayout = "grid",
+  sizeClassName = "max-w-[186px]",
+  cutout = "68%",
   emptyText = "No share breakdown",
 }: {
   labels: string[];
   data: number[];
   colors?: string[];
   centerText?: string;
+  centerSubtext?: string;
+  showLegend?: boolean;
+  legendLayout?: "grid" | "list";
+  sizeClassName?: string;
+  cutout?: string;
   emptyText?: string;
 }) {
   const th = useChartTheme();
-  const total = data.reduce((a, b) => a + (Number(b) || 0), 0);
+  const resolvedColors = useMemo(
+    () => colors || labels.map((_, i) => getDistinctCatColor(i)),
+    [colors, labels]
+  );
+  const total = useMemo(
+    () => data.reduce((a, b) => a + (Number(b) || 0), 0),
+    [data]
+  );
+
+  const centerPlugin = useMemo<Plugin<"doughnut">>(
+    () => ({
+      id: "escDonutCenter",
+      afterDraw(chart) {
+        if (!centerText) return;
+        const meta = chart.getDatasetMeta(0);
+        if (!meta?.data?.[0]) return;
+        const arc = meta.data[0] as unknown as { x: number; y: number; innerRadius?: number };
+        const { x, y } = arc;
+        const innerR = arc.innerRadius || 40;
+        const maxWidth = innerR * 1.65;
+        const c = chart.ctx;
+        c.save();
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        let fontSize = Math.max(11, Math.min(18, Math.floor(innerR * 0.34)));
+        c.font = `800 ${fontSize}px ui-monospace, SFMono-Regular, monospace`;
+        while (fontSize > 9 && c.measureText(centerText).width > maxWidth) {
+          fontSize -= 1;
+          c.font = `800 ${fontSize}px ui-monospace, SFMono-Regular, monospace`;
+        }
+        c.fillStyle = th.labelColor;
+        const yOffset = centerSubtext ? -fontSize * 0.35 : 0;
+        c.fillText(centerText, x, y + yOffset);
+        if (centerSubtext) {
+          c.font = "600 9.5px sans-serif";
+          c.fillStyle = th.tickColor;
+          c.fillText(centerSubtext, x, y + fontSize * 0.55);
+        }
+        c.restore();
+      },
+    }),
+    [centerText, centerSubtext, th.labelColor, th.tickColor]
+  );
+
   if (!labels.length || total <= 0) return <EmptyChart text={emptyText} />;
 
-  const centerPlugin: Plugin<"doughnut"> = {
-    id: "escDonutCenter",
-    afterDraw(chart) {
-      if (!centerText) return;
-      const meta = chart.getDatasetMeta(0);
-      if (!meta?.data?.[0]) return;
-      const { x, y } = meta.data[0];
-      const c = chart.ctx;
-      c.save();
-      c.fillStyle = th.labelColor;
-      c.font = "700 14px monospace";
-      c.textAlign = "center";
-      c.textBaseline = "middle";
-      c.fillText(centerText, x, y);
-      c.restore();
-    },
-  };
-
   return (
-    <div className="h-full min-h-[215px] w-full">
-      <Doughnut
-        data={{
-          labels,
-          datasets: [
-            {
-              data,
-              backgroundColor: colors || labels.map((_, i) => CHART_PALETTE.series[i % CHART_PALETTE.series.length]),
-              borderColor: th.isDark ? "#111827" : "#FFFFFF",
-              borderWidth: 2,
-              hoverOffset: 4,
+    <div className="flex w-full flex-col items-center gap-3">
+      <div className={`relative mx-auto aspect-square w-full ${sizeClassName}`}>
+        <Doughnut
+          data={{
+            labels,
+            datasets: [
+              {
+                data,
+                backgroundColor: resolvedColors,
+                borderColor: th.isDark ? "#121826" : "#FFFFFF",
+                borderWidth: 2,
+                hoverOffset: 5,
+              },
+            ],
+          }}
+          options={{
+            responsive: true,
+            maintainAspectRatio: true,
+            cutout,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: th.tooltipBg,
+                titleColor: th.tooltipTitle,
+                bodyColor: th.tooltipBody,
+                borderColor: th.tooltipBorder,
+                borderWidth: 1,
+                padding: 10,
+                cornerRadius: 8,
+                callbacks: {
+                  label: (ctx) => {
+                    const val = Number(ctx.raw) || 0;
+                    const pct = total > 0 ? ((val / total) * 100).toFixed(1) : "0.0";
+                    return ` ${val.toLocaleString("en-IN")} (${pct}%)`;
+                  },
+                },
+              },
             },
-          ],
-        }}
-        options={{
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: "66%",
-          plugins: {
-            legend: {
-              position: "right",
-              labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true, color: th.legendColor, font: { size: 10.5 } },
-            },
-            tooltip: {
-              backgroundColor: th.tooltipBg,
-              titleColor: th.tooltipTitle,
-              bodyColor: th.tooltipBody,
-              borderColor: th.tooltipBorder,
-              borderWidth: 1,
-              padding: 10,
-              cornerRadius: 8,
-            },
-          },
-        }}
-        plugins={[centerPlugin]}
-      />
+          }}
+          plugins={[centerPlugin]}
+        />
+      </div>
+
+      {showLegend && (
+        <div
+          className={
+            legendLayout === "grid"
+              ? "grid w-full grid-cols-1 gap-x-3 gap-y-1.5 sm:grid-cols-2"
+              : "flex w-full flex-col gap-1.5"
+          }
+        >
+          {labels.map((label, i) => {
+            const val = Number(data[i]) || 0;
+            const pct = total > 0 ? ((val / total) * 100).toFixed(1) : "0.0";
+            return (
+              <div
+                key={`${label}-${i}`}
+                className="flex min-w-0 items-center justify-between gap-2 text-[11.5px]"
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: resolvedColors[i] }}
+                  />
+                  <span className="truncate font-medium text-[var(--ink-secondary)]" title={label}>
+                    {label}
+                  </span>
+                </span>
+                <span className="shrink-0 font-mono-num font-bold text-[var(--ink-primary)]">
+                  {val.toLocaleString("en-IN")}
+                  <span className="ml-1 font-medium text-[var(--ink-muted)]">{pct}%</span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -539,7 +615,7 @@ export function MultiLineChart({
   if (!labels.length || !series.length) return <EmptyChart text={emptyText} />;
 
   return (
-    <div className="h-full min-h-[215px] w-full">
+    <div className="relative h-full w-full min-h-0">
       <Line
         data={{
           labels,
@@ -612,7 +688,7 @@ export function GroupedBarChart({
   if (!labels.length || !series.length) return <EmptyChart text={emptyText} />;
 
   return (
-    <div className="h-full min-h-[215px] w-full">
+    <div className="relative h-full w-full min-h-0">
       <Bar
         data={{
           labels,

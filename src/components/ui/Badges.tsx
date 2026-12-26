@@ -89,6 +89,28 @@ export function DataStatusBadge({ status }: { status?: string | null }) {
   );
 }
 
+export function isDirectParentDc(row: {
+  is_parent_dc?: boolean;
+  dexter?: string | null;
+  source_dc?: string | null;
+}): boolean {
+  if (typeof row.is_parent_dc === "boolean") return row.is_parent_dc;
+  const d = String(row.dexter || "").trim().toUpperCase();
+  const s = String(row.source_dc || "").trim().toUpperCase();
+  return Boolean(d && s && d === s);
+}
+
+export function DirectDcBadge({ className = "" }: { className?: string }) {
+  return (
+    <span
+      title="Direct parent Source DC row (dexter matches source_dc)"
+      className={`inline-flex shrink-0 items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)] ${className}`}
+    >
+      Direct DC
+    </span>
+  );
+}
+
 export function LegBadge({ leg }: { leg?: string | null }) {
   const u = String(leg || "").trim().toUpperCase();
   if (u === "DELAYED_DELIVERY" || u === "DELAYED DELIVERY") {
@@ -110,7 +132,7 @@ export function LegBadge({ leg }: { leg?: string | null }) {
   }
   if (u === "REVERSE" || u === "REV") {
     return (
-      <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--teal)]">
+      <span className="inline-flex items-center rounded-full border border-[var(--teal-border)] bg-[var(--teal-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--teal)]">
         REVERSE
       </span>
     );

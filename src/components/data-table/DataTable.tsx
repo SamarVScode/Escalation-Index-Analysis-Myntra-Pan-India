@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -10,7 +10,17 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Search,
+  X,
+} from "lucide-react";
 import { fmtInt } from "@/lib/aggregation/math";
 
 export interface ServerPaginationState {
@@ -34,6 +44,24 @@ interface DataTableProps<T> {
   emptyText?: string;
   onRowClick?: (row: T) => void;
   footerRow?: React.ReactNode;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  toolbarExtra?: React.ReactNode;
+}
+
+function rowMatchesQuery<T>(row: T, needle: string): boolean {
+  if (!row || typeof row !== "object") return String(row ?? "").toLowerCase().includes(needle);
+  const values = Object.values(row as Record<string, unknown>);
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i];
+    if (v === null || v === undefined) continue;
+    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+      if (String(v).toLowerCase().includes(needle)) return true;
+    } else if (Array.isArray(v)) {
+      if (v.some((item) => typeof item === "string" && item.toLowerCase().includes(needle))) return true;
+    }
+  }
+  return false;
 }
 
 export function DataTable<T>({
@@ -45,20 +73,33 @@ export function DataTable<T>({
   serverPagination,
   disableSorting = false,
   stickyFirstCol = false,
-  maxHeightClass = "max-h-[420px]",
+  maxHeightClass = "max-h-[460px]",
   emptyText = "No records match current filters.",
   onRowClick,
   footerRow,
+  searchable = false,
+  searchPlaceholder = "Search rows...",
+  toolbarExtra,
 }: DataTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [clientPageSize, setClientPageSize] = useState<number>(defaultPageSize);
   const [clientPageIndex, setClientPageIndex] = useState<number>(0);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
 
   const isServer = Boolean(serverPagination);
+
+  const filteredData = useMemo(() => {
+    if (!searchable || isServer) return data;
+    const needle = deferredSearchQuery.trim().toLowerCase();
+    if (!needle) return data;
+    return data.filter((r) => rowMatchesQuery(r, needle));
+  }, [data, searchable, isServer, deferredSearchQuery]);
+
   const sortingEnabled = !disableSorting && !isServer;
   const pageSize = serverPagination ? serverPagination.pageSize : clientPageSize;
   const effectiveSize = Math.max(1, pageSize || defaultPageSize);
-  const total = serverPagination ? serverPagination.totalCount : data.length;
+  const total = serverPagination ? serverPagination.totalCount : filteredData.length;
   const pageCount = Math.max(1, Math.ceil(total / effectiveSize));
   const rawPageIndex = serverPagination ? serverPagination.pageIndex : clientPageIndex;
   const safePageIndex = Math.max(0, Math.min(rawPageIndex, pageCount - 1));
@@ -71,13 +112,13 @@ export function DataTable<T>({
   const pagination = useMemo(
     () => ({
       pageIndex: isServer ? 0 : safePageIndex,
-      pageSize: isServer ? Math.max(1, data.length) : effectiveSize,
+      pageSize: isServer ? Math.max(1, filteredData.length) : effectiveSize,
     }),
-    [isServer, safePageIndex, effectiveSize, data.length]
+    [isServer, safePageIndex, effectiveSize, filteredData.length]
   );
 
   const table = useReactTable({
-    data,
+    data: filteredData,
     columns,
     state: { sorting: sortingEnabled ? sorting : [], pagination },
     enableSorting: sortingEnabled,
@@ -118,6 +159,40 @@ export function DataTable<T>({
 
   return (
     <div className="flex flex-col">
+      {(searchable || toolbarExtra) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/30 px-3 py-2 sm:px-4">
+          <div className="flex flex-wrap items-center gap-2">{toolbarExtra}</div>
+          {searchable && !isServer && (
+            <label className="relative flex w-full items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12px] focus-within:border-[var(--accent)] sm:w-auto sm:min-w-[220px]">
+              <Search className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setClientPageIndex(0);
+                }}
+                placeholder={searchPlaceholder}
+                className="w-full bg-transparent text-[12px] text-[var(--ink-primary)] placeholder:text-[var(--ink-faint)] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setClientPageIndex(0);
+                  }}
+                  aria-label="Clear table search"
+                  className="ml-1 cursor-pointer text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </label>
+          )}
+        </div>
+      )}
+
       <div className={`w-full overflow-auto ${maxHeightClass}`}>
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
@@ -135,10 +210,10 @@ export function DataTable<T>({
                     <th
                       key={header.id}
                       onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                      className={`sticky top-0 z-10 h-9 whitespace-nowrap border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-[11.5px] font-bold select-none ${
+                      className={`sticky top-0 z-10 h-9 whitespace-nowrap border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-[11px] font-bold uppercase tracking-wide select-none ${
                         meta?.numeric ? "text-right" : "text-left"
                       } ${canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${
-                        sorted ? "text-[var(--accent)]" : "text-[var(--ink-primary)]"
+                        sorted ? "text-[var(--accent)]" : "text-[var(--ink-secondary)]"
                       } ${stickyCls}`}
                     >
                       <span className="inline-flex items-center gap-1">
@@ -164,8 +239,8 @@ export function DataTable<T>({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-10 text-center text-[12.5px] text-[var(--ink-muted)]">
-                  {emptyText}
+                <td colSpan={columns.length} className="px-4 py-10 text-center text-[12.5px] text-[var(--ink-muted)]">
+                  {searchQuery.trim() ? `No matches for "${searchQuery.trim()}".` : emptyText}
                 </td>
               </tr>
             ) : (
@@ -173,7 +248,7 @@ export function DataTable<T>({
                 <tr
                   key={row.id}
                   onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                  className={`border-b border-[var(--border-soft)] last:border-b-0 even:bg-[var(--bg-subtle)]/30 transition-colors ${
+                  className={`group border-b border-[var(--border-soft)] last:border-b-0 even:bg-[var(--bg-subtle)]/25 transition-colors ${
                     onRowClick
                       ? "cursor-pointer hover:bg-[var(--accent-soft)] hover:shadow-[inset_2px_0_0_var(--accent)]"
                       : "hover:bg-[var(--accent-soft)]/50"
@@ -183,7 +258,7 @@ export function DataTable<T>({
                     const meta = cell.column.columnDef.meta as { numeric?: boolean } | undefined;
                     const stickyCls =
                       stickyFirstCol && idx === 0
-                        ? "sticky left-0 z-[5] bg-[var(--bg-surface)] border-r border-[var(--border-hairline)]"
+                        ? "sticky left-0 z-[5] bg-[var(--bg-surface)] group-hover:bg-[var(--accent-soft)] border-r border-[var(--border-hairline)]"
                         : "";
                     return (
                       <td
@@ -208,15 +283,15 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {/* Unified Pagination Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 px-3 py-2 text-[12px] text-[var(--ink-muted)]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono-num">
+      {/* Responsive Unified Pagination Footer */}
+      <div className="flex flex-col gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-3 py-2.5 text-[12px] text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start">
+          <span className="font-mono-num text-[11.5px] sm:text-[12px]">
             {total && endIdx > 0
               ? `Showing ${fmtInt(startIdx)}–${fmtInt(endIdx)} of ${fmtInt(total)}`
               : "Showing 0 of 0"}
           </span>
-          <label className="inline-flex items-center gap-1.5">
+          <label className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px]">
             <span>Rows</span>
             <select
               value={effectiveSize}
@@ -232,7 +307,7 @@ export function DataTable<T>({
           </label>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center justify-between gap-1 sm:justify-end">
           <button
             type="button"
             disabled={safePageIndex <= 0}
@@ -249,9 +324,10 @@ export function DataTable<T>({
             onClick={() => goToPage(safePageIndex - 1)}
             className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <ChevronLeft className="h-3.5 w-3.5" /> Prev
+            <ChevronLeft className="h-3.5 w-3.5" />
+            <span className="hidden xs:inline sm:inline">Prev</span>
           </button>
-          <span className="px-2.5 font-mono-num text-[12px] font-bold text-[var(--ink-primary)]">
+          <span className="min-w-[54px] px-2 text-center font-mono-num text-[12px] font-bold text-[var(--ink-primary)]">
             {safePageIndex + 1} / {pageCount}
           </span>
           <button
@@ -260,7 +336,8 @@ export function DataTable<T>({
             onClick={() => goToPage(safePageIndex + 1)}
             className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Next <ChevronRight className="h-3.5 w-3.5" />
+            <span className="hidden xs:inline sm:inline">Next</span>
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"

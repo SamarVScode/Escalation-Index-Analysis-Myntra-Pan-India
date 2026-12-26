@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
+  ArrowLeft,
   Building2,
   CalendarRange,
   ChevronDown,
@@ -37,8 +39,16 @@ import type { DatePresetKey } from "@/lib/aggregation/math";
 import { GlobalOmniSearch } from "./GlobalOmniSearch";
 import { ServerWarmupOverlay } from "./ServerWarmupOverlay";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { PivotModal } from "@/components/overlays/PivotModal";
-import { DiagnosticsDrawer } from "@/components/diagnostics/DiagnosticsDrawer";
+import { NavigationProgress } from "./NavigationProgress";
+
+const PivotModal = dynamic(
+  () => import("@/components/overlays/PivotModal").then((m) => m.PivotModal),
+  { ssr: false }
+);
+const DiagnosticsDrawer = dynamic(
+  () => import("@/components/diagnostics/DiagnosticsDrawer").then((m) => m.DiagnosticsDrawer),
+  { ssr: false }
+);
 
 interface NavItem {
   href: string;
@@ -165,43 +175,86 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [setDiagnosticsOpen]);
 
-  const activeNav = useMemo(() => {
-    if (pathname.startsWith("/diagnostics")) {
-      return { label: "Diagnostics", subtitle: "Upstream health, API traces and data contracts" };
-    }
-    const pathEntity = (prefix: string) => {
+  const profileMeta = useMemo<{
+    backHref: string;
+    backLabel: string;
+    kind: string;
+    entity: string;
+  } | null>(() => {
+    const seg = (prefix: string) => {
       const raw = pathname.slice(prefix.length).split("/")[0] || "";
+      if (!raw) return "";
       try {
         return decodeURIComponent(raw);
       } catch {
         return raw;
       }
     };
+    const AGENT_SUBDIRS = new Set(["al", "cl", "dexter", "region", "source-dc", "profile"]);
+    if (pathname.startsWith("/source-dc/")) {
+      const entity = seg("/source-dc/");
+      if (entity) return { backHref: "/source-dc", backLabel: "Source DCs", kind: "Source DC Profile", entity };
+    }
+    if (pathname.startsWith("/dexters/")) {
+      const entity = seg("/dexters/");
+      if (entity) return { backHref: "/dexters", backLabel: "Dexters", kind: "Dexter Profile", entity };
+    }
+    if (pathname.startsWith("/hubs/")) {
+      const entity = seg("/hubs/");
+      if (entity) return { backHref: "/dexters", backLabel: "Dexters", kind: "Dexter Profile", entity };
+    }
+    if (pathname.startsWith("/agents/profile/")) {
+      const entity = seg("/agents/profile/");
+      if (entity) return { backHref: "/agents", backLabel: "Agents", kind: "Agent Profile", entity };
+    }
     if (pathname.startsWith("/agents/")) {
-      return { label: `Agent Profile · ${pathEntity("/agents/")}`, subtitle: "Escalation KPIs, trend, category 3 and recent tickets" };
+      const entity = seg("/agents/");
+      if (entity && !AGENT_SUBDIRS.has(entity)) {
+        return { backHref: "/agents", backLabel: "Agents", kind: "Agent Profile", entity };
+      }
     }
-    if (pathname.startsWith("/dexters/") && pathname !== "/dexters") {
-      return { label: `Dexter Profile · ${pathEntity("/dexters/")}`, subtitle: "Hub KPIs, trend, top agents and recent tickets" };
+    if (pathname.startsWith("/regions/")) {
+      const entity = seg("/regions/");
+      if (entity) return { backHref: "/regions", backLabel: "Regions", kind: "Region Profile", entity };
     }
-    if (pathname.startsWith("/source-dc/") && pathname !== "/source-dc") {
-      return { label: `Source DC Profile · ${pathEntity("/source-dc/")}`, subtitle: "Source DC KPIs, trend, top agents and recent tickets" };
+    if (pathname.startsWith("/cl/")) {
+      const entity = seg("/cl/");
+      if (entity) return { backHref: "/cl", backLabel: "CL View", kind: "CL Profile", entity };
     }
-    if (pathname.startsWith("/regions/") && pathname !== "/regions") {
-      return { label: `Region Profile · ${pathEntity("/regions/")}`, subtitle: "Region KPIs, trend, CLs and Dexter hubs" };
+    if (pathname.startsWith("/al/")) {
+      const entity = seg("/al/");
+      if (entity) return { backHref: "/al", backLabel: "AL View", kind: "AL Profile", entity };
     }
-    if (pathname.startsWith("/cl/") && pathname !== "/cl") {
-      return { label: `CL Profile · ${pathEntity("/cl/")}`, subtitle: "CL KPIs, trend, ALs and Dexter hubs" };
+    return null;
+  }, [pathname]);
+
+  const isFocusedProfile = Boolean(profileMeta);
+
+  const activeNav = useMemo(() => {
+    if (pathname.startsWith("/diagnostics")) {
+      return { label: "Diagnostics", subtitle: "Upstream health, API traces and data contracts" };
     }
-    if (pathname.startsWith("/al/") && pathname !== "/al") {
-      return { label: `AL Profile · ${pathEntity("/al/")}`, subtitle: "AL KPIs, trend, Source DCs and Dexter hubs" };
+    if (profileMeta) {
+      return { label: `${profileMeta.kind} · ${profileMeta.entity}`, subtitle: "Focused single-entity profile" };
     }
     const match = ALL_NAV_ITEMS.find((n) => pathname === n.href);
     if (match) return match;
     return ALL_NAV_ITEMS.find((n) => pathname.startsWith(`${n.href}/`)) || ALL_NAV_ITEMS[0];
-  }, [pathname]);
+  }, [pathname, profileMeta]);
 
   const currentSearchString = searchParams.toString();
   const buildNavHref = (base: string) => (currentSearchString ? `${base}?${currentSearchString}` : base);
+  const buildProfileBackHref = (base: string) => {
+    const sp = new URLSearchParams();
+    const s = searchParams.get("start");
+    const e = searchParams.get("end");
+    const p = searchParams.get("preset");
+    if (s) sp.set("start", s);
+    if (e) sp.set("end", e);
+    if (p) sp.set("preset", p);
+    const qs = sp.toString();
+    return qs ? `${base}?${qs}` : base;
+  };
 
   const activePills = useMemo(() => {
     const pills: { key: keyof GlobalFilters | "_global"; label: string; value: string; display?: string }[] = [];
@@ -342,6 +395,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <NavigationProgress />
       <aside className={`hidden shrink-0 transition-[width] duration-200 lg:block ${sidebarCollapsed ? "w-[58px]" : "w-[220px]"}`}>
         <div className="sticky top-0 h-screen">{SidebarContent}</div>
       </aside>
@@ -355,7 +409,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-2.5 sm:px-4">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
@@ -365,20 +419,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Menu className="h-4 w-4" />
               </button>
-              <div className="min-w-0">
-                <h1 className="truncate text-[15px] font-extrabold tracking-tight text-[var(--ink-primary)]">{activeNav.label}</h1>
-                <p className="hidden truncate text-[12px] text-[var(--ink-muted)] sm:block">{activeNav.subtitle}</p>
-              </div>
+              {isFocusedProfile && profileMeta ? (
+                <div className="flex min-w-0 items-center gap-2">
+                  <Link
+                    href={buildProfileBackHref(profileMeta.backHref)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-2.5 py-1 text-[12px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{profileMeta.backLabel}</span>
+                    <span className="sm:hidden">Back</span>
+                  </Link>
+                  <span className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block" />
+                  <span className="truncate text-[13px] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-[14px]">
+                    {profileMeta.kind}
+                  </span>
+                </div>
+              ) : (
+                <div className="min-w-0">
+                  <h1 className="truncate text-[15px] font-extrabold tracking-tight text-[var(--ink-primary)]">{activeNav.label}</h1>
+                  <p className="hidden truncate text-[12px] text-[var(--ink-muted)] sm:block">{activeNav.subtitle}</p>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <div className="flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 px-2 py-1 text-[12px]">
+              <div className="flex max-w-full items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 px-1.5 py-1 text-[11.5px] sm:px-2 sm:text-[12px]">
                 <input
                   type="date"
                   aria-label="Start date"
                   value={startDate}
                   onChange={(e) => e.target.value && setDateRange(e.target.value, endDate >= e.target.value ? endDate : e.target.value, "")}
-                  className="bg-transparent font-mono-num text-[12px] font-semibold text-[var(--ink-primary)] focus:outline-none"
+                  className="w-[106px] bg-transparent font-mono-num text-[11.5px] font-semibold text-[var(--ink-primary)] focus:outline-none sm:w-auto sm:text-[12px]"
                 />
                 <span className="text-[var(--ink-faint)]">→</span>
                 <input
@@ -386,7 +457,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-label="End date"
                   value={endDate}
                   onChange={(e) => e.target.value && setDateRange(startDate <= e.target.value ? startDate : e.target.value, e.target.value, "")}
-                  className="bg-transparent font-mono-num text-[12px] font-semibold text-[var(--ink-primary)] focus:outline-none"
+                  className="w-[106px] bg-transparent font-mono-num text-[11.5px] font-semibold text-[var(--ink-primary)] focus:outline-none sm:w-auto sm:text-[12px]"
                 />
               </div>
 
@@ -407,26 +478,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
 
-              <GlobalOmniSearch draftSearch={draftSearch} setDraftSearch={setDraftSearch} inputRef={searchInputRef} />
+              {!isFocusedProfile && (
+                <>
+                  <GlobalOmniSearch draftSearch={draftSearch} setDraftSearch={setDraftSearch} inputRef={searchInputRef} />
 
-              <button
-                type="button"
-                onClick={() => setFilterTrayOpen((o) => !o)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] font-semibold ${
-                  filterTrayOpen || activeFilterCount > 0
-                    ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                }`}
-              >
-                <Filter className="h-3.5 w-3.5" />
-                Filters
-                {activeFilterCount > 0 && (
-                  <span className="rounded-full bg-[var(--accent)] px-1.5 font-mono-num text-[10px] font-bold text-white">
-                    {activeFilterCount}
-                  </span>
-                )}
-                <ChevronDown className={`h-3 w-3 transition-transform ${filterTrayOpen ? "rotate-180" : ""}`} />
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterTrayOpen((o) => !o)}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] font-semibold ${
+                      filterTrayOpen || activeFilterCount > 0
+                        ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                    }`}
+                  >
+                    <Filter className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Filters</span>
+                    {activeFilterCount > 0 && (
+                      <span className="rounded-full bg-[var(--accent)] px-1.5 font-mono-num text-[10px] font-bold text-white">
+                        {activeFilterCount}
+                      </span>
+                    )}
+                    <ChevronDown className={`h-3 w-3 transition-transform ${filterTrayOpen ? "rotate-180" : ""}`} />
+                  </button>
+                </>
+              )}
+
+              {isFocusedProfile && (
+                <button
+                  type="button"
+                  onClick={() => refreshAll()}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                  title="Refresh data"
+                  aria-label="Refresh data"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${summaryFetching ? "animate-spin text-[var(--accent)]" : ""}`} />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -451,7 +538,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto border-t border-[var(--border-soft)] px-4 py-1.5 xl:hidden">
+          <div className="flex items-center gap-1 overflow-x-auto border-t border-[var(--border-soft)] px-3 py-1.5 sm:px-4 xl:hidden">
             {PRESETS.map((p) => (
               <button
                 key={p.id}
@@ -468,7 +555,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
           </div>
 
-          {filterTrayOpen && (
+          {!isFocusedProfile && filterTrayOpen && (
             <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-4 py-3">
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-8">
                 {[
@@ -525,7 +612,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {activePills.length > 0 && (
+          {!isFocusedProfile && activePills.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border-soft)] bg-[var(--bg-subtle)]/30 px-4 py-1.5 text-[12px]">
               <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">Active:</span>
               {activePills.map((p) => (
@@ -557,9 +644,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-4 p-4">
-          {summaryError && (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-4 py-2.5 text-[13px] text-[var(--rose)]">
+        <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-4 p-3 sm:p-4 lg:p-5">
+          {!isFocusedProfile && summaryError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-4 py-2.5 text-[13px] text-[var(--rose)]">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>Backend error: {summaryError}</span>
@@ -574,7 +661,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {(filteredModel?.catFilterFallbackUsed || filteredModel?.trendIsApprox) && !summaryError && (
+          {!isFocusedProfile && (filteredModel?.catFilterFallbackUsed || filteredModel?.trendIsApprox) && !summaryError && (
             <div className="flex items-center gap-2 rounded-lg border border-[var(--amber-border)] bg-[var(--amber-soft)] px-3.5 py-2 text-[12px] text-[var(--amber)]">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span>
