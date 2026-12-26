@@ -34,7 +34,7 @@ export function TopAgentsTable({
   if (!agents.length) {
     return (
       <div className="rounded-lg border border-dashed border-[var(--border-hairline)] px-4 py-8 text-center text-[12.5px] text-[var(--ink-muted)]">
-        No attributed agent tasks in this range. Agent attribution requires matched tracking IDs.
+        No attributed agent tasks in this range. Agent attribution is mapped directly from the Raw sheet&apos;s FWD/REV agent columns.
       </div>
     );
   }

@@ -122,11 +122,23 @@ export function AuditView({
                 })
               }
               className="font-semibold text-[var(--accent)] hover:underline cursor-pointer text-left"
-              title={fhr ? `Casper ID: ${fhr}` : undefined}
+              title={fhr ? `Agent ID: ${fhr}` : undefined}
             >
               {ag}
             </button>
           );
+        },
+      },
+      {
+        id: "casper_fhr_id",
+        header: "Agent ID",
+        accessorFn: (r) => r.casper_fhr_id || "",
+        cell: ({ getValue }) => {
+          const id = String(getValue() || "").trim();
+          if (!id || id.toUpperCase() === "NA") {
+            return <span className="text-[var(--ink-faint)]">—</span>;
+          }
+          return <span className="font-mono-num text-[11px] text-[var(--ink-secondary)]">{id}</span>;
         },
       },
       { accessorKey: "leg_flag", header: "Leg", cell: ({ getValue }) => <LegBadge leg={String(getValue() || "")} /> },
@@ -205,7 +217,7 @@ export function AuditView({
                     type="text"
                     value={draftSearch}
                     onChange={(e) => setDraftSearch(e.target.value)}
-                    placeholder="AWB / Tracking / Dexter / Cat3..."
+                    placeholder="AWB / Agent / ID / Dexter / Cat3..."
                     className="w-[220px] sm:w-[270px] bg-transparent focus:outline-none"
                   />
                   {draftSearch && (

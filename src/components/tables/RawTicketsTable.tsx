@@ -76,6 +76,16 @@ export function RawTicketsTable({
         },
       },
       {
+        id: "casper_fhr_id",
+        header: "Agent ID",
+        accessorFn: (r) => r.casper_fhr_id || "",
+        cell: ({ getValue }) => {
+          const id = String(getValue() || "").trim();
+          if (!id || id.toUpperCase() === "NA") return <span className="text-[var(--ink-faint)]">—</span>;
+          return <span className="font-mono-num text-[12px] text-[var(--ink-secondary)]">{id}</span>;
+        },
+      },
+      {
         accessorKey: "status_status",
         header: "Status",
         cell: ({ getValue }) => <span className="text-[12px]">{String(getValue() || "—")}</span>,
