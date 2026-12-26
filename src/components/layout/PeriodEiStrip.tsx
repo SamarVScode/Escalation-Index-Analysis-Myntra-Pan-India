@@ -1,0 +1,190 @@
+"use client";
+
+import React, { useMemo } from "react";
+import { useWorkspace } from "@/components/providers/WorkspaceContext";
+import { useScopedTrend } from "@/lib/api/hooks";
+import {
+  FWD_EI_THRESHOLD,
+  REV_EI_THRESHOLD,
+  type DailyTrendRow,
+} from "@/lib/contracts/escalation";
+import { calcWeightedEI, fmtEI, fmtInt, fmtShortYmd, getDefaultD1IstYmd } from "@/lib/aggregation/math";
+
+interface PeriodBucket {
+  id: string;
+  label: string;
+  span: string;
+  ofd: number;
+  fwd: number;
+  ofp: number;
+  rev: number;
+  days: number;
+  hasData: boolean;
+}
+
+function addDaysYmd(ymd: string, delta: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + delta));
+  return dt.toISOString().slice(0, 10);
+}
+
+function compute5Periods(anchorYmd: string) {
+  const clean = /^\d{4}-\d{2}-\d{2}$/.test(anchorYmd) ? anchorYmd : getDefaultD1IstYmd();
+  const [y, m, d] = clean.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const day = dt.getUTCDay(); // 0=Sun..6=Sat
+
+  const today = clean;
+  const yesterday = addDaysYmd(clean, -1);
+  const thisSun = addDaysYmd(clean, -day);
+  const thisSat = addDaysYmd(thisSun, 6);
+  const prevSun = addDaysYmd(thisSun, -7);
+  const prevSat = addDaysYmd(prevSun, 6);
+  const prevPrevSun = addDaysYmd(thisSun, -14);
+  const prevPrevSat = addDaysYmd(prevPrevSun, 6);
+
+  return {
+    fetchStart: prevPrevSun,
+    fetchEnd: today,
+    defs: [
+      { id: "today", label: "Today EI", start: today, end: today, span: fmtShortYmd(today) },
+      { id: "yesterday", label: "Yesterday EI", start: yesterday, end: yesterday, span: fmtShortYmd(yesterday) },
+      { id: "this_week", label: "This Week EI", start: thisSun, end: thisSat, span: `${fmtShortYmd(thisSun)}–${fmtShortYmd(thisSat)}` },
+      { id: "prev_week", label: "Prev Week EI", start: prevSun, end: prevSat, span: `${fmtShortYmd(prevSun)}–${fmtShortYmd(prevSat)}` },
+      { id: "prev_prev_week", label: "Prev-Prev Wk EI", start: prevPrevSun, end: prevPrevSat, span: `${fmtShortYmd(prevPrevSun)}–${fmtShortYmd(prevPrevSat)}` },
+    ],
+  };
+}
+
+function aggregateWindow(rows: DailyTrendRow[], start: string, end: string) {
+  let ofd = 0;
+  let fwd = 0;
+  let ofp = 0;
+  let rev = 0;
+  let days = 0;
+  for (const r of rows) {
+    const dt = String(r.report_date || "").slice(0, 10);
+    if (!dt || dt < start || dt > end) continue;
+    days += 1;
+    ofd += Number(r.ofd) || 0;
+    fwd += Number(r.forward_task) || 0;
+    ofp += Number(r.ofp) || 0;
+    rev += Number(r.reverse_task) || 0;
+  }
+  return { ofd, fwd, ofp, rev, days, hasData: days > 0 };
+}
+
+/**
+ * Compact 5-card weighted EI strip:
+ * Today · Yesterday · This Week · Prev Week · Prev-Prev Week
+ * Fetches its own lightweight 21-day daily_trend window anchored to latest ingested date.
+ */
+export function PeriodEiStrip({
+  scope,
+}: {
+  scope?: {
+    region?: string;
+    cl?: string;
+    al?: string;
+    source_dc?: string;
+    dexter?: string;
+    leg?: string;
+  };
+}) {
+  const { datesList, endDate } = useWorkspace();
+  const anchorYmd = datesList.length ? datesList[datesList.length - 1] : endDate || getDefaultD1IstYmd();
+
+  const win = useMemo(() => compute5Periods(anchorYmd), [anchorYmd]);
+  const query = useScopedTrend(
+    {
+      start_date: win.fetchStart,
+      end_date: win.fetchEnd,
+      include_cat3: false,
+      region: scope?.region || undefined,
+      cl: scope?.cl || undefined,
+      al: scope?.al || undefined,
+      source_dc: scope?.source_dc || undefined,
+      dexter: scope?.dexter || undefined,
+      leg: scope?.leg || undefined,
+    },
+    Boolean(win.fetchStart && win.fetchEnd)
+  );
+
+  const buckets = useMemo<PeriodBucket[]>(() => {
+    const rows = query.data?.daily_trend || [];
+    return win.defs.map((d) => ({
+      id: d.id,
+      label: d.label,
+      span: d.span,
+      ...aggregateWindow(rows, d.start, d.end),
+    }));
+  }, [query.data?.daily_trend, win.defs]);
+
+  return (
+    <section
+      aria-label="Period EI Snapshot"
+      className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
+    >
+      {buckets.map((b) => {
+        const fwdEi = b.hasData ? calcWeightedEI(b.fwd, b.ofd) : null;
+        const revEi = b.hasData ? calcWeightedEI(b.rev, b.ofp) : null;
+        const fwdBreach = fwdEi !== null && fwdEi > FWD_EI_THRESHOLD;
+        const revBreach = revEi !== null && revEi > REV_EI_THRESHOLD;
+
+        return (
+          <div
+            key={b.id}
+            className="flex min-w-0 flex-col gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2 shadow-card"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-[10.5px] font-bold uppercase tracking-wide text-[var(--ink-secondary)]">
+                {b.label}
+              </span>
+              <span className="shrink-0 font-mono-num text-[9.5px] font-semibold text-[var(--ink-faint)]">
+                {b.span}
+              </span>
+            </div>
+
+            {query.isLoading ? (
+              <div className="space-y-1.5 py-1">
+                <div className="h-4 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />
+                <div className="h-3.5 w-24 animate-pulse rounded bg-[var(--bg-subtle)]" />
+              </div>
+            ) : !b.hasData ? (
+              <div className="py-1.5 text-[11px] font-medium text-[var(--ink-faint)]">No ingested data</div>
+            ) : (
+              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                <div className="min-w-0 rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
+                  <div className="text-[9.5px] font-bold text-[#4F46E5] dark:text-[#818CF8]">FWD</div>
+                  <div
+                    className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
+                      fwdBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {fmtEI(fwdEi)}
+                  </div>
+                  <div className="truncate font-mono-num text-[9.5px] text-[var(--ink-muted)]" title={`${b.fwd} / ${b.ofd}`}>
+                    {fmtInt(b.fwd)}/{fmtInt(b.ofd)}
+                  </div>
+                </div>
+                <div className="min-w-0 rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
+                  <div className="text-[9.5px] font-bold text-[#0F766E] dark:text-[#2DD4BF]">REV</div>
+                  <div
+                    className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
+                      revBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {fmtEI(revEi)}
+                  </div>
+                  <div className="truncate font-mono-num text-[9.5px] text-[var(--ink-muted)]" title={`${b.rev} / ${b.ofp}`}>
+                    {fmtInt(b.rev)}/{fmtInt(b.ofp)}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}

@@ -17,6 +17,7 @@ import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
 import { MetricKpiStrip, PageHeader, ProfileTabs, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
@@ -368,12 +369,15 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
       />
 
       {tab === "overview" && (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-          <div className="min-w-0 xl:col-span-2">
-            <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
-          </div>
-          <div className="min-w-0">
-            <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
+        <div className="space-y-3">
+          <PeriodEiStrip scope={{ source_dc: sourceDc }} />
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+            <div className="min-w-0 xl:col-span-2">
+              <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
+            </div>
+            <div className="min-w-0">
+              <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
+            </div>
           </div>
         </div>
       )}
@@ -595,12 +599,15 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
       />
 
       {tab === "overview" && (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-          <div className="min-w-0 xl:col-span-2">
-            <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
-          </div>
-          <div className="min-w-0">
-            <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
+        <div className="space-y-3">
+          <PeriodEiStrip scope={{ dexter }} />
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+            <div className="min-w-0 xl:col-span-2">
+              <ProfileTrendCard dailyTrend={data?.daily_trend || []} loading={isLoading} />
+            </div>
+            <div className="min-w-0">
+              <Category3Card rows={data?.by_category_3 || []} loading={isLoading} />
+            </div>
           </div>
         </div>
       )}

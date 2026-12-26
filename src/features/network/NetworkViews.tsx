@@ -21,6 +21,7 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
 import { MetricKpiStrip, PageHeader, ProfileTabs, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 
 function toTopAgentRows(agents: AgentEntityRow[] = []): TopAgentRow[] {
@@ -311,12 +312,15 @@ export function RegionProfileView({ region }: { region: string }) {
         ]}
       />
       {tab === "overview" && (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-          <div className="min-w-0 xl:col-span-2">
-            <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
-          </div>
-          <div className="min-w-0">
-            <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        <div className="space-y-3">
+          <PeriodEiStrip scope={{ region }} />
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+            <div className="min-w-0 xl:col-span-2">
+              <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+            </div>
+            <div className="min-w-0">
+              <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+            </div>
           </div>
         </div>
       )}
@@ -565,12 +569,15 @@ export function CLProfileView({ cl }: { cl: string }) {
         ]}
       />
       {tab === "overview" && (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-          <div className="min-w-0 xl:col-span-2">
-            <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
-          </div>
-          <div className="min-w-0">
-            <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        <div className="space-y-3">
+          <PeriodEiStrip scope={{ cl }} />
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+            <div className="min-w-0 xl:col-span-2">
+              <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+            </div>
+            <div className="min-w-0">
+              <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+            </div>
           </div>
         </div>
       )}
@@ -782,12 +789,15 @@ export function ALProfileView({ al }: { al: string }) {
         ]}
       />
       {tab === "overview" && (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-          <div className="min-w-0 xl:col-span-2">
-            <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
-          </div>
-          <div className="min-w-0">
-            <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+        <div className="space-y-3">
+          <PeriodEiStrip scope={{ al }} />
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+            <div className="min-w-0 xl:col-span-2">
+              <ProfileTrendCard dailyTrend={trend.data?.daily_trend || []} loading={trend.isLoading} />
+            </div>
+            <div className="min-w-0">
+              <Category3Card rows={trend.data?.by_category_3 || []} loading={trend.isLoading} />
+            </div>
           </div>
         </div>
       )}

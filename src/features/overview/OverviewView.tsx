@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
+import { useAgentAnalytics } from "@/lib/api/hooks";
 import {
   FWD_EI_THRESHOLD,
   REV_EI_THRESHOLD,
@@ -13,13 +14,159 @@ import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
 import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { ProfileTrendCard } from "@/components/layout/ProfileSections";
 import { DonutChart, getDistinctCatColor } from "@/components/charts/Charts";
+import { agentProfileHref } from "@/components/tables/TopAgentsTable";
+
+interface MiniTopItem {
+  key: string;
+  name: string;
+  sub: string;
+  primary: string;
+  href: string;
+  breach?: boolean;
+}
+
+function Top3MiniCard({
+  title,
+  items,
+  loading,
+}: {
+  title: string;
+  items: MiniTopItem[];
+  loading?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card">
+      <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-2.5 py-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[var(--ink-secondary)]">
+        {title}
+      </div>
+      {loading ? (
+        <div className="space-y-1.5 p-2.5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-6 animate-pulse rounded bg-[var(--bg-subtle)]" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="px-2.5 py-4 text-center text-[11px] text-[var(--ink-faint)]">No data</div>
+      ) : (
+        <div className="divide-y divide-[var(--border-soft)]">
+          {items.map((it, idx) => (
+            <AppLink
+              key={it.key}
+              href={it.href}
+              className="flex items-center justify-between gap-2 px-2.5 py-1.5 transition-colors hover:bg-[var(--accent-soft)]"
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
+                  {idx + 1}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-[11.5px] font-bold text-[var(--ink-primary)]" title={it.name}>
+                    {it.name}
+                  </div>
+                  <div className="truncate font-mono-num text-[10px] text-[var(--ink-muted)]">{it.sub}</div>
+                </div>
+              </div>
+              <span
+                className={`shrink-0 font-mono-num text-[11.5px] font-extrabold ${
+                  it.breach ? "text-[var(--rose)]" : "text-[var(--accent)]"
+                }`}
+              >
+                {it.primary}
+              </span>
+            </AppLink>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function OverviewView() {
-  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, filters } = useWorkspace();
   const s = filteredModel?.summary;
   const [showZeroDenomParents, setShowZeroDenomParents] = useState(false);
+
+  const agentTopQuery = useAgentAnalytics(
+    {
+      start_date: startDate,
+      end_date: endDate,
+      granularity: "daily",
+      region: filters.region || undefined,
+      cl: filters.cl || undefined,
+      al: filters.al || undefined,
+      source_dc: filters.source_dc || undefined,
+      dexter: filters.dexter || undefined,
+      limit: 50,
+    },
+    Boolean(startDate && endDate)
+  );
+
+  const top3 = useMemo(() => {
+    const cls = [...(filteredModel?.by_cl || [])]
+      .sort((a, b) => (b.total_tasks || 0) - (a.total_tasks || 0))
+      .slice(0, 3)
+      .map<MiniTopItem>((r) => ({
+        key: r.cl,
+        name: r.cl,
+        sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+        primary: r.fwd_task_per_1k !== null ? `${Number(r.fwd_task_per_1k).toFixed(2)}` : fmtInt(r.total_tasks),
+        href: `/cl/${encodeURIComponent(r.cl)}`,
+        breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+      }));
+    const als = [...(filteredModel?.by_al || [])]
+      .sort((a, b) => (b.total_tasks || 0) - (a.total_tasks || 0))
+      .slice(0, 3)
+      .map<MiniTopItem>((r) => ({
+        key: r.al,
+        name: r.al,
+        sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+        primary: r.fwd_task_per_1k !== null ? `${Number(r.fwd_task_per_1k).toFixed(2)}` : fmtInt(r.total_tasks),
+        href: `/al/${encodeURIComponent(r.al)}`,
+        breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+      }));
+    const dcs = [...(filteredModel?.by_source_dc || [])]
+      .sort((a, b) => (b.total_tasks || 0) - (a.total_tasks || 0))
+      .slice(0, 3)
+      .map<MiniTopItem>((r) => ({
+        key: r.source_dc,
+        name: r.source_dc,
+        sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+        primary: r.fwd_task_per_1k !== null ? `${Number(r.fwd_task_per_1k).toFixed(2)}` : fmtInt(r.total_tasks),
+        href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
+        breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+      }));
+    const dexters = [...(filteredModel?.by_dexter || [])]
+      .filter((r) => !(isDirectParentDc(r) && (Number(r.ofd) || 0) === 0))
+      .sort((a, b) => (b.total_tasks || 0) - (a.total_tasks || 0))
+      .slice(0, 3)
+      .map<MiniTopItem>((r) => ({
+        key: r.dexter,
+        name: r.dexter,
+        sub: `${r.source_dc} · F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+        primary: r.fwd_task_per_1k !== null ? `${Number(r.fwd_task_per_1k).toFixed(2)}` : fmtInt(r.total_tasks),
+        href: `/dexters/${encodeURIComponent(r.dexter)}`,
+        breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+      }));
+    const agents = [...(agentTopQuery.data?.agents || [])]
+      .sort((a, b) => (b.total_task || 0) - (a.total_task || 0))
+      .slice(0, 3)
+      .map<MiniTopItem>((a) => ({
+        key: `${a.casper_fhr_id}-${a.agent_name}`,
+        name: a.agent_name,
+        sub: `${a.dc} · F ${fmtInt(a.forward_task)} · R ${fmtInt(a.reverse_task)}`,
+        primary: fmtInt(a.total_task),
+        href: agentProfileHref({
+          casper_fhr_id: a.casper_fhr_id,
+          agent_name: a.agent_name,
+          dexter: a.dc,
+          source_dc: a.source_dc,
+        }),
+      }));
+    return { cls, als, dcs, dexters, agents };
+  }, [filteredModel, agentTopQuery.data?.agents]);
 
   const breaching = useMemo(() => {
     const list = (filteredModel?.by_dexter || []).filter((h) => {
@@ -155,6 +302,27 @@ export function OverviewView() {
         subtitle="Network-wide escalation health. Forward counts include DELAYED_DELIVERY tasks."
       />
       <SummaryKpiStrip summary={s} loading={summaryLoading} />
+
+      {/* 5-Period EI Strip: Today · Yesterday · This Week · Prev Week · Prev-Prev Week */}
+      <PeriodEiStrip
+        scope={{
+          region: filters.region || undefined,
+          cl: filters.cl || undefined,
+          al: filters.al || undefined,
+          source_dc: filters.source_dc || undefined,
+          dexter: filters.dexter || undefined,
+          leg: filters.leg || undefined,
+        }}
+      />
+
+      {/* Top 3 Hierarchical Snapshot: CL · AL · Source DC · Dexter · Agent */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <Top3MiniCard title="Top 3 CLs (Fwd EI)" items={top3.cls} loading={summaryLoading} />
+        <Top3MiniCard title="Top 3 ALs (Fwd EI)" items={top3.als} loading={summaryLoading} />
+        <Top3MiniCard title="Top 3 Source DCs (Fwd EI)" items={top3.dcs} loading={summaryLoading} />
+        <Top3MiniCard title="Top 3 Dexters (Fwd EI)" items={top3.dexters} loading={summaryLoading} />
+        <Top3MiniCard title="Top 3 Agents (Tasks)" items={top3.agents} loading={agentTopQuery.isLoading} />
+      </div>
 
       {/* Row 2: Perfectly balanced Trend + Forward/Reverse Split */}
       <div className="grid grid-cols-1 items-stretch gap-3 xl:grid-cols-12">
