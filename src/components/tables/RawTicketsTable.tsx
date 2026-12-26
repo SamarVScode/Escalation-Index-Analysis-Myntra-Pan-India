@@ -3,7 +3,6 @@
 import React, { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { RawTicketRow } from "@/lib/contracts/escalation";
-import { fmtMrp } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { CopyButton, LegBadge } from "@/components/ui/Badges";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
@@ -89,12 +88,6 @@ export function RawTicketsTable({
         accessorKey: "status_status",
         header: "Status",
         cell: ({ getValue }) => <span className="text-[12px]">{String(getValue() || "—")}</span>,
-      },
-      {
-        accessorKey: "item_mrp_value",
-        header: () => <span className="block text-right">MRP</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => fmtMrp(getValue() as number),
       },
       {
         accessorKey: "source_dc",

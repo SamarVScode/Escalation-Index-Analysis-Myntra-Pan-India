@@ -119,7 +119,7 @@ export function DataTable<T>({
   return (
     <div className="flex flex-col">
       <div className={`w-full overflow-auto ${maxHeightClass}`}>
-        <table className="w-full border-collapse text-[12px]">
+        <table className="w-full border-collapse text-[12.5px]">
           <thead>
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id}>
@@ -135,10 +135,10 @@ export function DataTable<T>({
                     <th
                       key={header.id}
                       onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                      className={`sticky top-0 z-10 h-9 whitespace-nowrap border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-[11px] font-semibold select-none ${
+                      className={`sticky top-0 z-10 h-9 whitespace-nowrap border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-[11.5px] font-bold select-none ${
                         meta?.numeric ? "text-right" : "text-left"
-                      } ${canSort ? "cursor-pointer hover:text-[var(--ink-primary)]" : ""} ${
-                        sorted ? "text-[var(--accent)]" : "text-[var(--ink-secondary)]"
+                      } ${canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${
+                        sorted ? "text-[var(--accent)]" : "text-[var(--ink-primary)]"
                       } ${stickyCls}`}
                     >
                       <span className="inline-flex items-center gap-1">
@@ -173,10 +173,10 @@ export function DataTable<T>({
                 <tr
                   key={row.id}
                   onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                  className={`border-b border-[var(--border-soft)] last:border-b-0 transition-colors ${
+                  className={`border-b border-[var(--border-soft)] last:border-b-0 even:bg-[var(--bg-subtle)]/30 transition-colors ${
                     onRowClick
                       ? "cursor-pointer hover:bg-[var(--accent-soft)] hover:shadow-[inset_2px_0_0_var(--accent)]"
-                      : "hover:bg-[var(--bg-subtle)]/50"
+                      : "hover:bg-[var(--accent-soft)]/50"
                   }`}
                 >
                   {row.getVisibleCells().map((cell, idx) => {

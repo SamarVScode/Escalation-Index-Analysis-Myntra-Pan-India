@@ -39,8 +39,33 @@ export const CHART_PALETTE = {
   amber: "#D97706",
   slate: "#475569",
   violet: "#6D28D9",
-  series: ["#2563EB", "#0D9488", "#64748B", "#D97706", "#0284C7", "#E11D48", "#059669", "#6D28D9"],
+  series: [
+    "#2563EB", // Cobalt
+    "#0D9488", // Teal
+    "#D97706", // Amber
+    "#E11D48", // Rose
+    "#6D28D9", // Violet
+    "#059669", // Emerald
+    "#0284C7", // Sky
+    "#EA580C", // Orange
+    "#4F46E5", // Indigo
+    "#DB2777", // Pink
+    "#65A30D", // Lime
+    "#0891B2", // Cyan
+    "#9333EA", // Purple
+    "#CA8A04", // Gold
+    "#64748B", // Slate
+  ],
 };
+
+/** Return a distinct, deterministic color for each category index. */
+export function getDistinctCatColor(index: number): string {
+  if (index < CHART_PALETTE.series.length) {
+    return CHART_PALETTE.series[index];
+  }
+  const hue = Math.round((index * 137.508) % 360);
+  return `hsl(${hue}, 68%, 48%)`;
+}
 
 export interface RefLine {
   value: number;

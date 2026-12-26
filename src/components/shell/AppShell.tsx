@@ -81,7 +81,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "Operations",
     items: [
       { href: "/tickets", label: "Tickets", subtitle: "Raw ticket explorer and leg audit", icon: FileSearch },
-      { href: "/backlog", label: "Backlog", subtitle: "Open tickets, aging cohorts and MRP risk", icon: Clock },
+      { href: "/backlog", label: "Backlog", subtitle: "Open tickets and aging cohorts", icon: Clock },
       { href: "/hygiene", label: "Hygiene", subtitle: "OFD/OFP anomalies and DC mapping audit", icon: ShieldCheck },
     ],
   },

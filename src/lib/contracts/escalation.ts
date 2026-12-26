@@ -339,7 +339,6 @@ export const RawTicketRowSchema = z.object({
   al: z.string().nullable().optional(),
   cl: z.string().nullable().optional(),
   cts_cohort: z.string().nullable().optional(),
-  item_mrp_value: z.number().nullable().optional(),
   dexter: z.string().nullable().optional(),
   city: z.string().nullable().optional(),
   agent_name: z.string().nullable().optional(),
@@ -415,12 +414,11 @@ export const BacklogResponseSchema = z.object({
   total_reopened: z.number().default(0),
   total_closed: z.number().default(0),
   open_pct: z.number().default(0),
-  total_mrp_at_risk: z.number().default(0),
-  by_status: z.array(z.object({ status_status: z.string(), count: z.number(), mrp_sum: z.number(), pct: z.number() })).default([]),
-  by_cohort: z.array(z.object({ cts_cohort: z.string(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number(), mrp_sum: z.number() })).default([]),
-  by_al_backlog: z.array(z.object({ al: z.string(), cl: z.string().optional(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number(), mrp_sum: z.number(), open_pct: z.number() })).default([]),
-  by_source_dc_backlog: z.array(z.object({ source_dc: z.string(), region: z.string().optional(), al: z.string().optional(), cl: z.string().optional(), total: z.number(), open_count: z.number(), mrp_sum: z.number(), open_pct: z.number() })).default([]),
-  by_category_3_backlog: z.array(z.object({ category_3: z.string(), leg: z.string().optional(), total: z.number(), open_count: z.number(), closed_count: z.number().optional(), mrp_sum: z.number(), open_pct: z.number() })).default([]),
+  by_status: z.array(z.object({ status_status: z.string(), count: z.number(), pct: z.number() })).default([]),
+  by_cohort: z.array(z.object({ cts_cohort: z.string(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number() })).default([]),
+  by_al_backlog: z.array(z.object({ al: z.string(), cl: z.string().optional(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number(), open_pct: z.number() })).default([]),
+  by_source_dc_backlog: z.array(z.object({ source_dc: z.string(), region: z.string().optional(), al: z.string().optional(), cl: z.string().optional(), total: z.number(), open_count: z.number(), open_pct: z.number() })).default([]),
+  by_category_3_backlog: z.array(z.object({ category_3: z.string(), leg: z.string().optional(), total: z.number(), open_count: z.number(), closed_count: z.number().optional(), open_pct: z.number() })).default([]),
 });
 
 // ── Agents (60d Rollup) ────────────────────────────────────────────────────

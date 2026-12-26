@@ -8,7 +8,7 @@ import {
   type DailyTrendRow,
 } from "@/lib/contracts/escalation";
 import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
-import { CHART_PALETTE, ComboTrendChart, DonutChart } from "@/components/charts/Charts";
+import { CHART_PALETTE, DonutChart, MultiLineChart, getDistinctCatColor } from "@/components/charts/Charts";
 import { SectionCard } from "@/components/layout/PageChrome";
 
 export function ProfileTrendCard({
@@ -21,30 +21,58 @@ export function ProfileTrendCard({
   loading?: boolean;
 }) {
   const labels = dailyTrend.map((d) => String(d.report_date).slice(5));
-  const bars = dailyTrend.map((d) => Number(d.forward_task) || 0);
-  const bars2 = dailyTrend.map((d) => Number(d.reverse_task) || 0);
-  const line1 = dailyTrend.map((d) => (d.fwd_task_per_1k ?? calcWeightedEI(d.forward_task, d.ofd)));
-  const line2 = dailyTrend.map((d) => (d.rev_task_per_1k ?? calcWeightedEI(d.reverse_task, d.ofp)));
+  const fwdEI = dailyTrend.map((d) => Number((d.fwd_task_per_1k ?? calcWeightedEI(d.forward_task, d.ofd)) ?? 0));
+  const revEI = dailyTrend.map((d) => Number((d.rev_task_per_1k ?? calcWeightedEI(d.reverse_task, d.ofp)) ?? 0));
+
+  const totals = dailyTrend.reduce(
+    (acc, d) => ({
+      ofd: acc.ofd + (Number(d.ofd) || 0),
+      fwd: acc.fwd + (Number(d.forward_task) || 0),
+      ofp: acc.ofp + (Number(d.ofp) || 0),
+      rev: acc.rev + (Number(d.reverse_task) || 0),
+    }),
+    { ofd: 0, fwd: 0, ofp: 0, rev: 0 }
+  );
 
   return (
-    <SectionCard title={title} subtitle="Forward EI includes DELAYED_DELIVERY tasks" bodyClassName="p-3 relative">
-      <div className="relative h-[260px]">
+    <SectionCard title={title} subtitle="Forward EI includes DELAYED_DELIVERY tasks" bodyClassName="p-0 relative">
+      <div className="grid grid-cols-2 divide-x divide-[var(--border-soft)] border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/45 sm:grid-cols-4">
+        <div className="px-4 py-2.5">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd Tasks / OFD</div>
+          <div className="font-mono-num text-[15px] font-extrabold text-[#4F46E5] dark:text-[#818CF8]">
+            {fmtInt(totals.fwd)} <span className="text-[12px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofd)}</span>
+          </div>
+        </div>
+        <div className="px-4 py-2.5">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd EI (/1k)</div>
+          <div className="font-mono-num text-[15px] font-extrabold text-[var(--ink-primary)]">
+            {(calcWeightedEI(totals.fwd, totals.ofd) ?? 0).toFixed(2)}
+            <span className="ml-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">≤ {FWD_EI_THRESHOLD}</span>
+          </div>
+        </div>
+        <div className="px-4 py-2.5">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Rev Tasks / OFP</div>
+          <div className="font-mono-num text-[15px] font-extrabold text-[#0F766E] dark:text-[#2DD4BF]">
+            {fmtInt(totals.rev)} <span className="text-[12px] font-semibold text-[var(--ink-muted)]">/ {fmtInt(totals.ofp)}</span>
+          </div>
+        </div>
+        <div className="px-4 py-2.5">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Rev EI (/1k)</div>
+          <div className="font-mono-num text-[15px] font-extrabold text-[var(--ink-primary)]">
+            {(calcWeightedEI(totals.rev, totals.ofp) ?? 0).toFixed(2)}
+            <span className="ml-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">≤ {REV_EI_THRESHOLD}</span>
+          </div>
+        </div>
+      </div>
+      <div className="relative h-[240px] p-3">
         {loading ? (
           <div className="flex h-full items-center justify-center text-[12.5px] text-[var(--ink-muted)]">Loading trend...</div>
         ) : (
-          <ComboTrendChart
+          <MultiLineChart
             labels={labels}
-            bars={bars}
-            bars2={bars2}
-            line1={line1}
-            line2={line2}
-            barLabel="Forward (incl. Delayed)"
-            bar2Label="Reverse"
-            line1Label="Fwd EI (incl. Delayed)"
-            line2Label="Rev EI"
-            yRefLines={[
-              { value: FWD_EI_THRESHOLD, label: "Fwd 2.49", color: CHART_PALETTE.amber },
-              { value: REV_EI_THRESHOLD, label: "Rev 6.1", color: CHART_PALETTE.rose },
+            series={[
+              { label: "Fwd EI (/1k OFD)", data: fwdEI, color: "#4F46E5" },
+              { label: "Rev EI (/1k OFP)", data: revEI, color: "#0F766E" },
             ]}
           />
         )}
@@ -62,8 +90,8 @@ export function Category3Card({
   title?: string;
   loading?: boolean;
 }) {
-  const top = rows.slice(0, 6);
-  const restCount = rows.slice(6).reduce((a, c) => a + (Number(c.task_count) || 0), 0);
+  const top = rows.slice(0, 8);
+  const restCount = rows.slice(8).reduce((a, c) => a + (Number(c.task_count) || 0), 0);
   const total = rows.reduce((a, c) => a + (Number(c.task_count) || 0), 0);
 
   const labels = top.map((c) => c.category_3);
@@ -72,9 +100,7 @@ export function Category3Card({
     labels.push("Other categories");
     data.push(restCount);
   }
-  const colors = top.map((c) =>
-    c.is_delayed ? CHART_PALETTE.amber : c.leg === "REVERSE" ? CHART_PALETTE.teal : CHART_PALETTE.cobalt
-  );
+  const colors = top.map((_, i) => getDistinctCatColor(i));
   if (restCount > 0) colors.push(CHART_PALETTE.slate);
 
   return (
@@ -115,7 +141,7 @@ export function Category3Card({
           </div>
           {top.some((c) => c.is_delayed) && (
             <div className="text-[10.5px] text-[var(--ink-muted)]">
-              Amber slices are delayed-delivery categories counted in Forward.
+              Delayed-delivery categories are counted in Forward.
             </div>
           )}
         </div>

@@ -15,11 +15,10 @@ import {
 import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, EiBadge } from "@/components/ui/Badges";
-import { PageHeader, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
 import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
-import { CHART_PALETTE, HorizontalBarChart } from "@/components/charts/Charts";
 
 const numMeta = { numeric: true } as const;
 
@@ -94,17 +93,19 @@ export function SourceDCListView() {
         <SectionCard title="All Source DCs" bodyClassName="p-0" className="xl:col-span-2">
           <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={20} maxHeightClass="max-h-[480px]" />
         </SectionCard>
-        <SectionCard title="Highest Forward EI Source DCs" bodyClassName="p-3">
-          <div className="h-[320px]">
-            <HorizontalBarChart
-              labels={ranked.map((r) => r.source_dc)}
-              data={ranked.map((r) => r.fwd_task_per_1k)}
-              xRefLines={[{ value: FWD_EI_THRESHOLD, label: "2.49", color: CHART_PALETTE.rose }]}
-              label="Fwd EI"
-              decimals={2}
-            />
-          </div>
-        </SectionCard>
+        <RankedNumbersCard
+          title="Highest Forward EI Source DCs"
+          subtitle="Top 10 · click to open profile"
+          valueLabel="Fwd EI"
+          items={ranked.map((r) => ({
+            key: r.source_dc,
+            label: r.source_dc,
+            sublabel: `Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)} · Rev ${fmtInt(r.reverse_task)} / ${fmtInt(r.ofp)}`,
+            value: r.fwd_task_per_1k,
+            threshold: FWD_EI_THRESHOLD,
+            href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
+          }))}
+        />
       </div>
     </div>
   );
@@ -191,17 +192,19 @@ export function DextersListView() {
         <SectionCard title="All Dexter Hubs" bodyClassName="p-0" className="xl:col-span-2">
           <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={20} maxHeightClass="max-h-[520px]" />
         </SectionCard>
-        <SectionCard title="Highest Forward EI Dexters" bodyClassName="p-3">
-          <div className="h-[320px]">
-            <HorizontalBarChart
-              labels={ranked.map((r) => r.dexter)}
-              data={ranked.map((r) => r.fwd_task_per_1k)}
-              xRefLines={[{ value: FWD_EI_THRESHOLD, label: "2.49", color: CHART_PALETTE.rose }]}
-              label="Fwd EI"
-              decimals={2}
-            />
-          </div>
-        </SectionCard>
+        <RankedNumbersCard
+          title="Highest Forward EI Dexters"
+          subtitle="Top 10 · click to open profile"
+          valueLabel="Fwd EI"
+          items={ranked.map((r) => ({
+            key: r.dexter,
+            label: r.dexter,
+            sublabel: `Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)} · Rev ${fmtInt(r.reverse_task)} / ${fmtInt(r.ofp)}`,
+            value: r.fwd_task_per_1k,
+            threshold: FWD_EI_THRESHOLD,
+            href: `/dexters/${encodeURIComponent(r.dexter)}`,
+          }))}
+        />
       </div>
     </div>
   );

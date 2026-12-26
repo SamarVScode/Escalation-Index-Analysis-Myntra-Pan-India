@@ -8,10 +8,10 @@ import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useEscalationMatrix } from "@/lib/api/hooks";
 import type { Cat3Row } from "@/lib/contracts/escalation";
 import { fmtInt, isSafetyCat3 } from "@/lib/aggregation/math";
-import { CHART_PALETTE, HorizontalBarChart, MultiLineChart } from "@/components/charts/Charts";
+import { MultiLineChart, getDistinctCatColor } from "@/components/charts/Charts";
 import { DataTable } from "@/components/data-table/DataTable";
-import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
-import { LegBadge, LoadingOverlay, TaskMagCell } from "@/components/ui/Badges";
+import { PageHeader, RankedNumbersCard, SectionCard } from "@/components/layout/PageChrome";
+import { LegBadge, LoadingOverlay } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
 export function Cat3View() {
@@ -46,12 +46,10 @@ export function Cat3View() {
     const series = top5CatNames.map((name, idx) => ({
       label: name,
       data: rows.map((r) => Number(r.counts?.[name] ?? 0)),
-      color: CHART_PALETTE.series[idx % CHART_PALETTE.series.length],
+      color: getDistinctCatColor(idx),
     }));
     return { labels, series };
   }, [filteredModel?.cat3_daily_trend, top5CatNames]);
-
-  const maxCatTasks = useMemo(() => Math.max(1, ...filteredCats.map((c) => c.task_count)), [filteredCats]);
 
   const catColumns = useMemo<ColumnDef<Cat3Row, unknown>[]>(
     () => [
@@ -79,7 +77,9 @@ export function Cat3View() {
         header: () => <span className="block text-right">Tasks</span>,
         meta: { numeric: true },
         cell: ({ row }) => (
-          <TaskMagCell value={row.original.task_count} max={maxCatTasks} breach={isSafetyCat3(row.original.category_3)} />
+          <span className={`font-mono-num font-extrabold ${isSafetyCat3(row.original.category_3) ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"}`}>
+            {fmtInt(row.original.task_count)}
+          </span>
         ),
       },
       {
@@ -126,7 +126,7 @@ export function Cat3View() {
         ),
       },
     ],
-    [maxCatTasks, router, searchParams, setFilter]
+    [router, searchParams, setFilter]
   );
 
   // Pivot Matrix top 10 Category columns
@@ -157,22 +157,24 @@ export function Cat3View() {
       />
       {/* Row 1: Pareto + Top 5 Daily Trend */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <ErrorBoundary name="Cat3 Pareto">
-          <SectionCard
-            title="Top Category 3 Pareto"
-            subtitle="Click any bar to filter workspace"
-            className="relative lg:col-span-6"
-          >
-            <LoadingOverlay active={summaryLoading} message="Ranking Category 3..." />
-            <HorizontalBarChart
-              labels={top10Cats.map((c) => c.category_3)}
-              data={top10Cats.map((c) => c.task_count)}
-              colors={top10Cats.map((c) => (isSafetyCat3(c.category_3) ? CHART_PALETTE.rose : CHART_PALETTE.cobalt))}
-              label="Tasks"
-              decimals={0}
-              onBarClick={(lbl) => setFilter("category_3", lbl)}
+        <ErrorBoundary name="Cat3 Summary">
+          <div className="lg:col-span-6">
+            <RankedNumbersCard
+              title="Top Category 3 Breakdown"
+              subtitle="Click any category to filter workspace · distinct color per category"
+              valueLabel="Tasks · Share"
+              emptyText="No categories."
+              items={top10Cats.map((c, idx) => ({
+                key: `${c.category_3}-${c.leg}`,
+                label: c.category_3,
+                sublabel: `${c.leg === "REVERSE" ? "Reverse" : c.is_delayed ? "Delayed (Forward)" : "Forward"} · ${fmtInt(c.dexter_count)} hubs`,
+                value: c.task_count,
+                sharePct: Number(c.share_pct || 0),
+                color: getDistinctCatColor(idx),
+                onClick: () => setFilter("category_3", c.category_3),
+              }))}
             />
-          </SectionCard>
+          </div>
         </ErrorBoundary>
 
         <ErrorBoundary name="Top 5 Cat3 Daily Trend">

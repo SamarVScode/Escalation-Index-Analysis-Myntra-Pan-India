@@ -97,22 +97,24 @@ function KpiCell({
   value,
   sub,
   badge,
+  accentClass = "",
 }: {
   label: string;
   value: React.ReactNode;
   sub?: React.ReactNode;
   badge?: React.ReactNode;
+  accentClass?: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 px-4 py-3">
+    <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[12px] font-semibold text-[var(--ink-muted)]">{label}</span>
+        <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">{label}</span>
         {badge}
       </div>
-      <div className="font-mono-num text-[22px] font-bold leading-tight tracking-tight text-[var(--ink-primary)]">
+      <div className={`font-mono-num text-[26px] font-extrabold leading-tight tracking-tight ${accentClass || "text-[var(--ink-primary)]"}`}>
         {value}
       </div>
-      {sub !== undefined && <div className="truncate text-[12px] text-[var(--ink-muted)]">{sub}</div>}
+      {sub !== undefined && <div className="truncate text-[12px] font-medium text-[var(--ink-muted)]">{sub}</div>}
     </div>
   );
 }
@@ -129,12 +131,12 @@ export function SummaryKpiStrip({
   const fwdEI = summary ? calcWeightedEI(summary.total_forward_task, summary.total_ofd) : null;
   const revEI = summary ? calcWeightedEI(summary.total_reverse_task, summary.total_ofp) : null;
 
-  const placeholder = <div className="h-6 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />;
+  const placeholder = <div className="h-7 w-24 animate-pulse rounded bg-[var(--bg-subtle)]" />;
 
   return (
     <section
       aria-label={`${contextLabel} escalation KPIs`}
-      className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:grid-cols-2 xl:grid-cols-4"
+      className="grid grid-cols-1 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_3px_rgba(15,23,42,0.06)] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"
     >
       <KpiCell
         label="Forward EI (/1k OFD)"
@@ -151,6 +153,7 @@ export function SummaryKpiStrip({
       <KpiCell
         label="Total Escalation Tasks"
         value={loading ? placeholder : fmtInt(summary?.total_tasks)}
+        accentClass="text-[var(--accent)]"
         sub={summary ? `Fwd ${fmtInt(summary.total_forward_task)} · Rev ${fmtInt(summary.total_reverse_task)}` : "Forward + Reverse"}
       />
       <KpiCell
@@ -165,6 +168,122 @@ export function SummaryKpiStrip({
         }
       />
     </section>
+  );
+}
+
+export interface RankedNumberItem {
+  key: string;
+  label: string;
+  sublabel?: string;
+  value: number | null | undefined;
+  threshold?: number;
+  count?: number;
+  sharePct?: number;
+  color?: string;
+  href?: string;
+  onClick?: () => void;
+}
+
+/** Single high-contrast card listing ranked metrics as readable numbers (replaces bar graphs). */
+export function RankedNumbersCard({
+  title,
+  subtitle,
+  items,
+  valueLabel = "Value",
+  emptyText = "No records.",
+  formatValue,
+}: {
+  title: string;
+  subtitle?: string;
+  items: RankedNumberItem[];
+  valueLabel?: string;
+  emptyText?: string;
+  formatValue?: (val: number | null | undefined) => string;
+}) {
+  return (
+    <SectionCard title={title} subtitle={subtitle} bodyClassName="p-0">
+      {items.length === 0 ? (
+        <div className="px-4 py-8 text-center text-[12.5px] text-[var(--ink-muted)]">{emptyText}</div>
+      ) : (
+        <div className="divide-y divide-[var(--border-soft)]">
+          <div className="flex items-center justify-between bg-[var(--bg-subtle)]/70 px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+            <span># · Name</span>
+            <span>{valueLabel}</span>
+          </div>
+          {items.map((item, idx) => {
+            const inner = (
+              <>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {item.color ? (
+                    <span
+                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                  ) : (
+                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[11px] font-bold text-[var(--ink-secondary)]">
+                      {idx + 1}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-bold text-[var(--ink-primary)]" title={item.label}>
+                      {item.label}
+                    </div>
+                    {item.sublabel && (
+                      <div className="truncate text-[11.5px] font-medium text-[var(--ink-muted)]">
+                        {item.sublabel}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {item.threshold !== undefined ? (
+                    <EiBadge value={item.value ?? null} threshold={item.threshold} />
+                  ) : (
+                    <span className="font-mono-num text-[14px] font-extrabold text-[var(--ink-primary)]">
+                      {formatValue ? formatValue(item.value) : fmtInt(item.value ?? 0)}
+                    </span>
+                  )}
+                  {item.sharePct !== undefined && (
+                    <span className="w-[46px] text-right font-mono-num text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                      {item.sharePct.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
+              </>
+            );
+
+            if (item.href) {
+              return (
+                <AppLink
+                  key={item.key}
+                  href={item.href}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-[var(--accent-soft)]"
+                >
+                  {inner}
+                </AppLink>
+              );
+            }
+            if (item.onClick) {
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={item.onClick}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[var(--accent-soft)]"
+                >
+                  {inner}
+                </button>
+              );
+            }
+            return (
+              <div key={item.key} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                {inner}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </SectionCard>
   );
 }
 

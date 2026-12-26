@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -18,9 +17,8 @@ import {
 import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, EiBadge } from "@/components/ui/Badges";
-import { PageHeader, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { Category3Card, ProfileTrendCard } from "@/components/layout/ProfileSections";
-import { CHART_PALETTE, HorizontalBarChart } from "@/components/charts/Charts";
 
 function rollupSummary(rows: DexterRow[]): SummaryKpi {
   const ofd = rows.reduce((a, r) => a + (Number(r.ofd) || 0), 0);
@@ -67,45 +65,8 @@ function dexterColumns(): ColumnDef<DexterRow, unknown>[] {
   ];
 }
 
-function TopBarCard({
-  title,
-  labels,
-  values,
-  onClickHref,
-}: {
-  title: string;
-  labels: string[];
-  values: (number | null)[];
-  onClickHref?: (label: string) => string;
-}) {
-  const router = useRouter();
-  const sp = useSearchParams();
-  return (
-    <SectionCard title={title} subtitle="Top 10 by Forward EI (/1k OFD)" bodyClassName="p-3">
-      <div className="h-[280px]">
-        <HorizontalBarChart
-          labels={labels.slice(0, 10)}
-          data={values.slice(0, 10)}
-          xRefLines={[{ value: FWD_EI_THRESHOLD, label: "2.49", color: CHART_PALETTE.rose }]}
-          label="Fwd EI"
-          decimals={2}
-          onBarClick={
-            onClickHref
-              ? (lbl) => {
-                  const base = onClickHref(lbl);
-                  const qs = sp.toString();
-                  router.push(qs ? `${base}?${qs}` : base);
-                }
-              : undefined
-          }
-        />
-      </div>
-    </SectionCard>
-  );
-}
-
 export function RegionsListView() {
-  const { filteredModel, summaryLoading, startDate, endDate } = useWorkspace();
+  const { filteredModel, summaryLoading } = useWorkspace();
   const rows = filteredModel?.by_region || [];
   const ranked = useMemo(
     () => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10),
@@ -143,11 +104,18 @@ export function RegionsListView() {
         <SectionCard title="All Regions" bodyClassName="p-0" className="xl:col-span-2">
           <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[420px]" />
         </SectionCard>
-        <TopBarCard
+        <RankedNumbersCard
           title="Highest Forward EI Regions"
-          labels={ranked.map((r) => r.region)}
-          values={ranked.map((r) => r.fwd_task_per_1k)}
-          onClickHref={(region) => `/regions/${encodeURIComponent(region)}`}
+          subtitle="Click a region to open its profile"
+          valueLabel="Fwd EI"
+          items={ranked.map((r) => ({
+            key: r.region,
+            label: r.region,
+            sublabel: `Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)} · Rev ${fmtInt(r.reverse_task)} / ${fmtInt(r.ofp)}`,
+            value: r.fwd_task_per_1k,
+            threshold: FWD_EI_THRESHOLD,
+            href: `/regions/${encodeURIComponent(r.region)}`,
+          }))}
         />
       </div>
     </div>
@@ -235,7 +203,19 @@ export function CLListView() {
         <SectionCard title="All CLs" bodyClassName="p-0" className="xl:col-span-2">
           <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[420px]" />
         </SectionCard>
-        <TopBarCard title="Highest Forward EI CLs" labels={ranked.map((r) => r.cl)} values={ranked.map((r) => r.fwd_task_per_1k)} />
+        <RankedNumbersCard
+          title="Highest Forward EI CLs"
+          subtitle="Click a CL to open its profile"
+          valueLabel="Fwd EI"
+          items={ranked.map((r) => ({
+            key: r.cl,
+            label: r.cl,
+            sublabel: `Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)} · Rev ${fmtInt(r.reverse_task)} / ${fmtInt(r.ofp)}`,
+            value: r.fwd_task_per_1k,
+            threshold: FWD_EI_THRESHOLD,
+            href: `/cl/${encodeURIComponent(r.cl)}`,
+          }))}
+        />
       </div>
     </div>
   );
@@ -317,7 +297,19 @@ export function ALListView() {
         <SectionCard title="All ALs" bodyClassName="p-0" className="xl:col-span-2">
           <DataTable data={rows} columns={columns} stickyFirstCol defaultPageSize={15} maxHeightClass="max-h-[420px]" />
         </SectionCard>
-        <TopBarCard title="Highest Forward EI ALs" labels={ranked.map((r) => r.al)} values={ranked.map((r) => r.fwd_task_per_1k)} />
+        <RankedNumbersCard
+          title="Highest Forward EI ALs"
+          subtitle="Click an AL to open its profile"
+          valueLabel="Fwd EI"
+          items={ranked.map((r) => ({
+            key: r.al,
+            label: r.al,
+            sublabel: `Fwd ${fmtInt(r.forward_task)} / ${fmtInt(r.ofd)} · Rev ${fmtInt(r.reverse_task)} / ${fmtInt(r.ofp)}`,
+            value: r.fwd_task_per_1k,
+            threshold: FWD_EI_THRESHOLD,
+            href: `/al/${encodeURIComponent(r.al)}`,
+          }))}
+        />
       </div>
     </div>
   );

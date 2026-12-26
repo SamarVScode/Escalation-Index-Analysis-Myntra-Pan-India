@@ -12,9 +12,9 @@ import {
 import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
 import { EiBadge } from "@/components/ui/Badges";
-import { PageHeader, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
+import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { ProfileTrendCard } from "@/components/layout/ProfileSections";
-import { CHART_PALETTE, DonutChart } from "@/components/charts/Charts";
+import { DonutChart, getDistinctCatColor } from "@/components/charts/Charts";
 
 export function OverviewView() {
   const { filteredModel, summaryLoading } = useWorkspace();
@@ -64,7 +64,13 @@ export function OverviewView() {
   );
 
   const topCats = (filteredModel?.by_category_3 || []).slice(0, 8);
-  const maxCat = Math.max(1, ...topCats.map((c) => c.task_count));
+  const totalCatTasks = Math.max(1, (filteredModel?.by_category_3 || []).reduce((a, c) => a + (Number(c.task_count) || 0), 0));
+  const fwdTotal = Number(s?.total_forward_task) || 0;
+  const revTotal = Number(s?.total_reverse_task) || 0;
+  const ofdTotal = Number(s?.total_ofd) || 0;
+  const ofpTotal = Number(s?.total_ofp) || 0;
+  const fwdShare = fwdTotal + revTotal > 0 ? ((fwdTotal / (fwdTotal + revTotal)) * 100).toFixed(1) : "0.0";
+  const revShare = fwdTotal + revTotal > 0 ? ((revTotal / (fwdTotal + revTotal)) * 100).toFixed(1) : "0.0";
 
   return (
     <div className="space-y-5">
@@ -78,51 +84,48 @@ export function OverviewView() {
           <ProfileTrendCard title="Network Trend" dailyTrend={filteredModel?.daily_trend || []} loading={summaryLoading} />
         </div>
         <div className="space-y-5">
-          <SectionCard title="Escalation Split" bodyClassName="p-3">
-            <div className="h-[180px]">
+          <SectionCard title="Forward vs Reverse Split" bodyClassName="p-4">
+            <div className="h-[175px]">
               <DonutChart
                 labels={["Forward (incl. Delayed)", "Reverse"]}
-                data={[Number(s?.total_forward_task) || 0, Number(s?.total_reverse_task) || 0]}
-                colors={[CHART_PALETTE.cobalt, CHART_PALETTE.teal]}
+                data={[fwdTotal, revTotal]}
+                colors={["#4F46E5", "#0F766E"]}
                 centerText={fmtInt(s?.total_tasks)}
               />
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-[12px]">
-              <div className="rounded-lg border border-[var(--border-soft)] px-3 py-2">
-                <div className="text-[var(--ink-muted)]">Forward</div>
-                <div className="font-mono-num text-[16px] font-bold">{fmtInt(s?.total_forward_task)}</div>
+            <div className="mt-3 grid grid-cols-2 gap-2.5 text-[12px]">
+              <div className="rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-3 py-2.5 dark:border-[#4f46e5]/40 dark:bg-[#4f46e5]/15">
+                <div className="flex items-center justify-between font-bold text-[#4F46E5] dark:text-[#A5B4FC]">
+                  <span>Forward</span>
+                  <span className="font-mono-num">{fwdShare}%</span>
+                </div>
+                <div className="mt-0.5 font-mono-num text-[20px] font-extrabold text-[var(--ink-primary)]">{fmtInt(fwdTotal)}</div>
+                <div className="font-mono-num text-[11px] font-semibold text-[var(--ink-muted)]">OFD: {fmtInt(ofdTotal)}</div>
               </div>
-              <div className="rounded-lg border border-[var(--border-soft)] px-3 py-2">
-                <div className="text-[var(--ink-muted)]">Reverse</div>
-                <div className="font-mono-num text-[16px] font-bold">{fmtInt(s?.total_reverse_task)}</div>
+              <div className="rounded-lg border border-[#99f6e4] bg-[#f0fdfa] px-3 py-2.5 dark:border-[#0f766e]/50 dark:bg-[#0f766e]/20">
+                <div className="flex items-center justify-between font-bold text-[#0F766E] dark:text-[#5EEAD4]">
+                  <span>Reverse</span>
+                  <span className="font-mono-num">{revShare}%</span>
+                </div>
+                <div className="mt-0.5 font-mono-num text-[20px] font-extrabold text-[var(--ink-primary)]">{fmtInt(revTotal)}</div>
+                <div className="font-mono-num text-[11px] font-semibold text-[var(--ink-muted)]">OFP: {fmtInt(ofpTotal)}</div>
               </div>
             </div>
           </SectionCard>
-          <SectionCard title="Top Category 3 Drivers" subtitle="Delayed categories count as Forward" bodyClassName="p-4">
-            {topCats.length === 0 ? (
-              <div className="py-4 text-center text-[12.5px] text-[var(--ink-muted)]">No categories.</div>
-            ) : (
-              <div className="space-y-2.5">
-                {topCats.map((c) => (
-                  <div key={`${c.category_3}-${c.leg}`}>
-                    <div className="mb-1 flex items-center justify-between gap-2 text-[12px]">
-                      <span className="truncate text-[var(--ink-secondary)]" title={c.category_3}>{c.category_3}</span>
-                      <span className="shrink-0 font-mono-num font-bold">{fmtInt(c.task_count)}</span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${Math.max(3, Math.round((c.task_count / maxCat) * 100))}%`,
-                          background: c.leg === "REVERSE" ? CHART_PALETTE.teal : CHART_PALETTE.cobalt,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </SectionCard>
+          <RankedNumbersCard
+            title="Top Category 3 Drivers"
+            subtitle="Delayed categories count as Forward"
+            valueLabel="Tasks · Share"
+            emptyText="No categories."
+            items={topCats.map((c, idx) => ({
+              key: `${c.category_3}-${c.leg}`,
+              label: c.category_3,
+              sublabel: c.leg === "REVERSE" ? "Reverse" : c.is_delayed ? "Delayed (Forward)" : "Forward",
+              value: c.task_count,
+              sharePct: (Number(c.task_count) / totalCatTasks) * 100,
+              color: getDistinctCatColor(idx),
+            }))}
+          />
         </div>
       </div>
       <SectionCard

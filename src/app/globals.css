@@ -1,73 +1,73 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #f8fafc;
+  --bg-canvas: #f2f4fa;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
+  --bg-subtle: #e9edf6;
   --bg-elevated: #ffffff;
 
-  --border-hairline: #e2e8f0;
-  --border-soft: #f1f5f9;
-  --border-strong: #cbd5e1;
+  --border-hairline: #cbd5e1;
+  --border-soft: #e2e8f0;
+  --border-strong: #94a3b8;
 
-  --ink-primary: #0f172a;
-  --ink-secondary: #334155;
-  --ink-muted: #64748b;
-  --ink-faint: #94a3b8;
+  --ink-primary: #090d16;
+  --ink-secondary: #1e293b;
+  --ink-muted: #475569;
+  --ink-faint: #64748b;
 
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --accent-border: #bfdbfe;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --accent-border: #c7d2fe;
 
-  --emerald: #059669;
-  --emerald-soft: #ecfdf5;
-  --emerald-border: #a7f3d0;
+  --emerald: #047857;
+  --emerald-soft: #d1fae5;
+  --emerald-border: #6ee7b7;
 
-  --rose: #e11d48;
-  --rose-soft: #fff1f2;
-  --rose-border: #fecdd3;
+  --rose: #be123c;
+  --rose-soft: #ffe4e6;
+  --rose-border: #fda4af;
 
-  --amber: #d97706;
-  --amber-soft: #fffbeb;
-  --amber-border: #fde68a;
+  --amber: #b45309;
+  --amber-soft: #fef3c7;
+  --amber-border: #fcd34d;
 
-  --teal: #0d9488;
+  --teal: #0f766e;
 }
 
 html.dark {
-  --bg-canvas: #090d16;
-  --bg-surface: #111827;
-  --bg-subtle: #1e293b;
-  --bg-elevated: #161f30;
+  --bg-canvas: #0b0f19;
+  --bg-surface: #121826;
+  --bg-subtle: #1c2436;
+  --bg-elevated: #182032;
 
-  --border-hairline: #1f2937;
-  --border-soft: #1a2333;
-  --border-strong: #334155;
+  --border-hairline: #283348;
+  --border-soft: #1f293d;
+  --border-strong: #3d4b66;
 
   --ink-primary: #f8fafc;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #94a3b8;
-  --ink-faint: #64748b;
+  --ink-secondary: #e2e8f0;
+  --ink-muted: #a8b4c7;
+  --ink-faint: #7c8aa3;
 
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-soft: rgba(59, 130, 246, 0.14);
-  --accent-border: rgba(59, 130, 246, 0.35);
+  --accent: #818cf8;
+  --accent-hover: #a5b4fc;
+  --accent-soft: rgba(129, 140, 248, 0.16);
+  --accent-border: rgba(129, 140, 248, 0.4);
 
-  --emerald: #10b981;
-  --emerald-soft: rgba(16, 185, 129, 0.14);
-  --emerald-border: rgba(16, 185, 129, 0.35);
+  --emerald: #34d399;
+  --emerald-soft: rgba(16, 185, 129, 0.18);
+  --emerald-border: rgba(52, 211, 153, 0.4);
 
   --rose: #fb7185;
-  --rose-soft: rgba(244, 63, 94, 0.15);
-  --rose-border: rgba(244, 63, 94, 0.38);
+  --rose-soft: rgba(244, 63, 94, 0.18);
+  --rose-border: rgba(251, 113, 133, 0.42);
 
-  --amber: #f59e0b;
-  --amber-soft: rgba(245, 158, 11, 0.14);
-  --amber-border: rgba(245, 158, 11, 0.35);
+  --amber: #fbbf24;
+  --amber-soft: rgba(245, 158, 11, 0.18);
+  --amber-border: rgba(251, 191, 36, 0.42);
 
-  --teal: #14b8a6;
+  --teal: #2dd4bf;
 }
 
 * {

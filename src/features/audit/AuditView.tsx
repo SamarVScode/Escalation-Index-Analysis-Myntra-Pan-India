@@ -6,8 +6,8 @@ import { Search, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useDcMappingAudit, useEscalationBacklog, useRawTicketSearch } from "@/lib/api/hooks";
 import type { RawTicketRow } from "@/lib/contracts/escalation";
-import { fmtInt, fmtMrp } from "@/lib/aggregation/math";
-import { CHART_PALETTE, DonutChart, GroupedBarChart } from "@/components/charts/Charts";
+import { fmtInt } from "@/lib/aggregation/math";
+import { DonutChart } from "@/components/charts/Charts";
 import { DataTable } from "@/components/data-table/DataTable";
 import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
 import { CopyButton, DataStatusBadge, LegBadge, LoadingOverlay } from "@/components/ui/Badges";
@@ -161,12 +161,6 @@ export function AuditView({
       },
       { accessorKey: "status_status", header: "Status" },
       { accessorKey: "cts_cohort", header: "CTS Cohort" },
-      {
-        accessorKey: "item_mrp_value",
-        header: () => <span className="block text-right">MRP</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => fmtMrp(getValue() as number | null),
-      },
     ],
     [openHubDrawer, openAgentDrawer]
   );
@@ -187,7 +181,7 @@ export function AuditView({
       : tab === "backlog"
       ? {
           title: "Backlog",
-          subtitle: "Open tickets, aging cohorts and MRP exposure across your active scope.",
+          subtitle: "Open tickets and aging cohorts across your active scope.",
         }
       : {
           title: "Hygiene",
@@ -324,10 +318,10 @@ export function AuditView({
       {tab === "backlog" && (
         <ErrorBoundary name="Backlog & CTS Risk">
           <div className="relative space-y-5">
-            <LoadingOverlay active={backlog.isLoading || backlog.isFetching} message="Calculating backlog MRP exposure..." />
+            <LoadingOverlay active={backlog.isLoading || backlog.isFetching} message="Calculating backlog..." />
             {backlog.data && (
               <>
-                <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:grid-cols-5">
+                <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:grid-cols-4">
                   <div className="border-b border-r border-[var(--border-soft)] px-4 py-3 sm:border-b-0">
                     <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Total Tickets</div>
                     <div className="mt-1 font-mono-num text-[20px] font-bold">{fmtInt(backlog.data.total_rows)}</div>
@@ -342,16 +336,10 @@ export function AuditView({
                     <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Open Share %</div>
                     <div className="mt-1 font-mono-num text-[20px] font-bold">{backlog.data.open_pct.toFixed(1)}%</div>
                   </div>
-                  <div className="border-r border-[var(--border-soft)] px-4 py-3">
+                  <div className="px-4 py-3">
                     <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Reopened</div>
                     <div className="mt-1 font-mono-num text-[20px] font-bold text-[var(--amber)]">
                       {fmtInt(backlog.data.total_reopened)}
-                    </div>
-                  </div>
-                  <div className="px-4 py-3">
-                    <div className="text-[12px] font-semibold text-[var(--ink-muted)]">Open MRP At Risk</div>
-                    <div className="mt-1 font-mono-num text-[20px] font-bold text-[var(--rose)]">
-                      {fmtMrp(backlog.data.total_mrp_at_risk)}
                     </div>
                   </div>
                 </div>
@@ -366,16 +354,25 @@ export function AuditView({
                       />
                     </div>
                   </SectionCard>
-                  <SectionCard title="CTS Aging Cohort (Open vs Closed)" className="lg:col-span-8">
-                    <div className="h-[240px]">
-                      <GroupedBarChart
-                        labels={backlog.data.by_cohort.map((c) => c.cts_cohort)}
-                        series={[
-                          { label: "Open", data: backlog.data.by_cohort.map((c) => c.open_count), color: CHART_PALETTE.rose },
-                          { label: "Closed", data: backlog.data.by_cohort.map((c) => c.closed_count), color: CHART_PALETTE.emerald },
-                        ]}
-                      />
-                    </div>
+                  <SectionCard title="CTS Aging Cohort (Open vs Closed)" className="lg:col-span-8" bodyClassName="p-0">
+                    <DataTable
+                      data={backlog.data.by_cohort}
+                      defaultPageSize={15}
+                      maxHeightClass="max-h-[280px]"
+                      columns={[
+                        { accessorKey: "cts_cohort", header: "CTS Cohort", cell: ({ getValue }) => <span className="font-bold">{String(getValue() || "Unknown")}</span> },
+                        { accessorKey: "open_count", header: () => <span className="block text-right">Open</span>, meta: { numeric: true }, cell: ({ getValue }) => <span className="font-bold text-[var(--rose)]">{fmtInt(getValue() as number)}</span> },
+                        { accessorKey: "closed_count", header: () => <span className="block text-right">Closed</span>, meta: { numeric: true }, cell: ({ getValue }) => <span className="font-bold text-[var(--emerald)]">{fmtInt(getValue() as number)}</span> },
+                        { accessorKey: "total", header: () => <span className="block text-right">Total</span>, meta: { numeric: true }, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+                        {
+                          id: "open_pct",
+                          header: () => <span className="block text-right">Open %</span>,
+                          meta: { numeric: true },
+                          accessorFn: (r) => (r.total > 0 ? (r.open_count / r.total) * 100 : 0),
+                          cell: ({ getValue }) => `${Number(getValue()).toFixed(1)}%`,
+                        },
+                      ]}
+                    />
                   </SectionCard>
                 </div>
 
@@ -390,7 +387,6 @@ export function AuditView({
                         { accessorKey: "open_count", header: () => <span className="block text-right">Open</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
                         { accessorKey: "total", header: () => <span className="block text-right">Total</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
                         { accessorKey: "open_pct", header: () => <span className="block text-right">Open %</span>, meta: { numeric: true }, cell: ({ getValue }) => `${Number(getValue()).toFixed(1)}%` },
-                        { accessorKey: "mrp_sum", header: () => <span className="block text-right">MRP</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtMrp(getValue() as number) },
                       ]}
                     />
                   </SectionCard>
@@ -404,7 +400,6 @@ export function AuditView({
                         { accessorKey: "open_count", header: () => <span className="block text-right">Open</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
                         { accessorKey: "total", header: () => <span className="block text-right">Total</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtInt(getValue() as number) },
                         { accessorKey: "open_pct", header: () => <span className="block text-right">Open %</span>, meta: { numeric: true }, cell: ({ getValue }) => `${Number(getValue()).toFixed(1)}%` },
-                        { accessorKey: "mrp_sum", header: () => <span className="block text-right">MRP</span>, meta: { numeric: true }, cell: ({ getValue }) => fmtMrp(getValue() as number) },
                       ]}
                     />
                   </SectionCard>

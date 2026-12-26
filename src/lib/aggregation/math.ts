@@ -38,12 +38,6 @@ export function fmtEI(ei: number | null | undefined): string {
   return Number(ei).toFixed(2);
 }
 
-export function fmtMrp(val: number | null | undefined): string {
-  const n = Number(val);
-  if (val === null || val === undefined || Number.isNaN(n)) return "₹0";
-  return "₹" + Math.round(n).toLocaleString("en-IN");
-}
-
 export function getDefaultD1IstYmd(): string {
   const istNowMs = Date.now() + 5.5 * 60 * 60 * 1000;
   const istYesterday = new Date(istNowMs - 24 * 60 * 60 * 1000);
