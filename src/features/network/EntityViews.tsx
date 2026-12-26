@@ -421,7 +421,14 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
       )}
 
       {tab === "cat3" && (
-        <ProfileCat3Detail rows={data?.by_category_3 || []} title={`Category 3 in ${sourceDc}`} contextLabel={sourceDc} loading={isLoading} />
+        <ProfileCat3Detail
+          rows={data?.by_category_3 || []}
+          title={`Category 3 in ${sourceDc}`}
+          contextLabel={sourceDc}
+          profileLevel="source_dc"
+          scope={{ source_dc: sourceDc }}
+          loading={isLoading}
+        />
       )}
 
       {tab === "dexters" && (
@@ -681,7 +688,14 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
       )}
 
       {tab === "cat3" && (
-        <ProfileCat3Detail rows={data?.by_category_3 || []} title={`Category 3 in ${dexter}`} contextLabel={dexter} loading={isLoading} />
+        <ProfileCat3Detail
+          rows={data?.by_category_3 || []}
+          title={`Category 3 in ${dexter}`}
+          contextLabel={dexter}
+          profileLevel="dexter"
+          scope={{ dexter }}
+          loading={isLoading}
+        />
       )}
 
       {tab === "agents" && (

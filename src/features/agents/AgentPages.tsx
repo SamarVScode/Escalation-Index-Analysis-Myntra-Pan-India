@@ -347,7 +347,6 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
                 name: c.category_3,
                 sub: `${c.leg === "REVERSE" ? "Reverse" : "Forward"} · ${Number(c.share_pct || 0).toFixed(1)}% share`,
                 primary: fmtInt(c.task_count),
-                href: `/cat3/${encodeURIComponent(c.category_3)}`,
               }))}
             />
             <Top3MiniCard
@@ -393,6 +392,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
           rows={data?.by_category_3 || []}
           title="Agent Category 3 Breakdown"
           contextLabel={displayName}
+          profileLevel="agent"
           loading={isLoading}
         />
       )}

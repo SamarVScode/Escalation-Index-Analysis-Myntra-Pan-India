@@ -14,7 +14,8 @@ function isProfilePath(path: string): boolean {
     path.startsWith("/al/") ||
     path.startsWith("/source-dc/") ||
     path.startsWith("/dexters/") ||
-    path.startsWith("/hubs/")
+    path.startsWith("/hubs/") ||
+    path.startsWith("/cat3/")
   ) {
     return true;
   }
@@ -36,11 +37,13 @@ export function AppLink({
   children,
   className,
   title,
+  onClick,
 }: {
   href: string;
   children: React.ReactNode;
   className?: string;
   title?: string;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 }) {
   const sp = useSearchParams();
   const [path, query] = href.split("?");
@@ -63,7 +66,7 @@ export function AppLink({
   }
   const qs = merged.toString();
   return (
-    <Link href={qs ? `${path}?${qs}` : path} prefetch className={className} title={title}>
+    <Link href={qs ? `${path}?${qs}` : path} prefetch className={className} title={title} onClick={onClick}>
       {children}
     </Link>
   );

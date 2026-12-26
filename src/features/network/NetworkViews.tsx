@@ -391,7 +391,14 @@ export function RegionProfileView({ region }: { region: string }) {
         </div>
       )}
       {tab === "cat3" && (
-        <ProfileCat3Detail rows={trend.data?.by_category_3 || []} title={`Category 3 in ${region}`} contextLabel={region} loading={trend.isLoading} />
+        <ProfileCat3Detail
+          rows={trend.data?.by_category_3 || []}
+          title={`Category 3 in ${region}`}
+          contextLabel={region}
+          profileLevel="region"
+          scope={{ region }}
+          loading={trend.isLoading}
+        />
       )}
       {tab === "cls" && (
         <SectionCard title={`CLs in Region (${fmtInt(clGroups.length)})`} bodyClassName="p-0">
@@ -691,7 +698,14 @@ export function CLProfileView({ cl }: { cl: string }) {
         </div>
       )}
       {tab === "cat3" && (
-        <ProfileCat3Detail rows={trend.data?.by_category_3 || []} title={`Category 3 in ${cl}`} contextLabel={cl} loading={trend.isLoading} />
+        <ProfileCat3Detail
+          rows={trend.data?.by_category_3 || []}
+          title={`Category 3 in ${cl}`}
+          contextLabel={cl}
+          profileLevel="cl"
+          scope={{ cl }}
+          loading={trend.isLoading}
+        />
       )}
       {tab === "als" && (
         <SectionCard title={`ALs in CL (${fmtInt(alGroups.length)})`} bodyClassName="p-0">
@@ -941,7 +955,14 @@ export function ALProfileView({ al }: { al: string }) {
         </div>
       )}
       {tab === "cat3" && (
-        <ProfileCat3Detail rows={trend.data?.by_category_3 || []} title={`Category 3 in ${al}`} contextLabel={al} loading={trend.isLoading} />
+        <ProfileCat3Detail
+          rows={trend.data?.by_category_3 || []}
+          title={`Category 3 in ${al}`}
+          contextLabel={al}
+          profileLevel="al"
+          scope={{ al }}
+          loading={trend.isLoading}
+        />
       )}
       {tab === "dcs" && (
         <SectionCard title={`Source DCs in AL (${fmtInt(dcGroups.length)})`} bodyClassName="p-0">

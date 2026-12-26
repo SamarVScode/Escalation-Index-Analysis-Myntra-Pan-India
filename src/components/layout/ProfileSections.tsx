@@ -1,20 +1,25 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import type { ColumnDef } from "@tanstack/react-table";
+import { X } from "lucide-react";
 import {
   FWD_EI_THRESHOLD,
   REV_EI_THRESHOLD,
+  type Cat3DimRow,
   type Cat3Row,
   type DailyTrendRow,
 } from "@/lib/contracts/escalation";
+import { useWorkspace } from "@/components/providers/WorkspaceContext";
+import { useCategory3Detail } from "@/lib/api/hooks";
 import { calcWeightedEI, fmtInt, isSafetyCat3 } from "@/lib/aggregation/math";
 import { CHART_PALETTE, getDistinctCatColor } from "@/components/charts/Charts";
 import { DataTable } from "@/components/data-table/DataTable";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
-import { SectionCard } from "@/components/layout/PageChrome";
-import { LegBadge } from "@/components/ui/Badges";
+import { ProfileTabs, SectionCard } from "@/components/layout/PageChrome";
+import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
+import { EiBadge, LegBadge, LoadingOverlay } from "@/components/ui/Badges";
 
 const MultiLineChart = dynamic(
   () => import("@/components/charts/Charts").then((m) => m.MultiLineChart),
@@ -247,24 +252,317 @@ export function Top3MiniCard({
   );
 }
 
+export type ProfileLevel = "region" | "cl" | "al" | "source_dc" | "dexter" | "agent";
+type Cat3ModalTab = "cls" | "als" | "dcs" | "dexters" | "agents";
+
+const MODAL_TABS_BY_LEVEL: Record<Exclude<ProfileLevel, "agent">, { id: Cat3ModalTab; label: string }[]> = {
+  region: [
+    { id: "cls", label: "CLs" },
+    { id: "als", label: "ALs" },
+  ],
+  cl: [{ id: "als", label: "ALs" }],
+  al: [
+    { id: "dcs", label: "Source DCs" },
+    { id: "dexters", label: "Dexters" },
+  ],
+  source_dc: [
+    { id: "dexters", label: "Dexters" },
+    { id: "agents", label: "Agents" },
+  ],
+  dexter: [{ id: "agents", label: "Agents" }],
+};
+
+function ProfileCat3BreakdownModal({
+  category3,
+  profileLevel,
+  scope,
+  contextLabel,
+  onClose,
+}: {
+  category3: string;
+  profileLevel: Exclude<ProfileLevel, "agent">;
+  scope?: {
+    region?: string;
+    cl?: string;
+    al?: string;
+    source_dc?: string;
+    dexter?: string;
+  };
+  contextLabel: string;
+  onClose: () => void;
+}) {
+  const { startDate, endDate } = useWorkspace();
+  const allowedTabs = MODAL_TABS_BY_LEVEL[profileLevel];
+  const [activeTab, setActiveTab] = useState<Cat3ModalTab>(allowedTabs[0].id);
+
+  useEffect(() => {
+    setActiveTab(MODAL_TABS_BY_LEVEL[profileLevel][0].id);
+  }, [profileLevel, category3]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const query = useCategory3Detail(
+    category3,
+    {
+      start_date: startDate,
+      end_date: endDate,
+      region: scope?.region || undefined,
+      cl: scope?.cl || undefined,
+      al: scope?.al || undefined,
+      source_dc: scope?.source_dc || undefined,
+      dexter: scope?.dexter || undefined,
+      raw_limit: 1,
+    },
+    Boolean(category3 && startDate && endDate)
+  );
+
+  const data = query.data;
+  const leg = (data?.leg || "FORWARD").toUpperCase();
+  const threshold = leg === "REVERSE" ? REV_EI_THRESHOLD : FWD_EI_THRESHOLD;
+  const volLabel = leg === "REVERSE" ? "OFP" : "OFD";
+  const numMeta = { numeric: true } as const;
+
+  const makeCols = (dim: "cl" | "al" | "source_dc" | "dexter"): ColumnDef<Cat3DimRow, unknown>[] => {
+    const first: ColumnDef<Cat3DimRow, unknown>[] = [];
+    if (dim === "cl") {
+      first.push({
+        accessorKey: "cl",
+        header: "CL",
+        cell: ({ row }) => (
+          <AppLink href={`/cl/${encodeURIComponent(row.original.cl || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
+            {row.original.cl}
+          </AppLink>
+        ),
+      });
+    } else if (dim === "al") {
+      first.push({
+        accessorKey: "al",
+        header: "AL",
+        cell: ({ row }) => (
+          <AppLink href={`/al/${encodeURIComponent(row.original.al || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
+            {row.original.al}
+          </AppLink>
+        ),
+      });
+    } else if (dim === "source_dc") {
+      first.push({
+        accessorKey: "source_dc",
+        header: "Source DC",
+        cell: ({ row }) => (
+          <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
+            {row.original.source_dc}
+          </AppLink>
+        ),
+      });
+    } else {
+      first.push(
+        {
+          accessorKey: "dexter",
+          header: "Dexter",
+          cell: ({ row }) => (
+            <AppLink href={`/dexters/${encodeURIComponent(row.original.dexter || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
+              {row.original.dexter}
+            </AppLink>
+          ),
+        },
+        {
+          accessorKey: "source_dc",
+          header: "Source DC",
+          cell: ({ row }) => (
+            <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} onClick={onClose} className="hover:text-[var(--accent)] hover:underline">
+              {row.original.source_dc}
+            </AppLink>
+          ),
+        }
+      );
+    }
+
+    return [
+      ...first,
+      { accessorKey: "task_count", header: () => <span className="block text-right">Tasks</span>, meta: numMeta, cell: ({ getValue }) => <span className="font-mono-num font-extrabold">{fmtInt(getValue() as number)}</span> },
+      { accessorKey: "share_pct", header: () => <span className="block text-right">Share %</span>, meta: numMeta, cell: ({ getValue }) => `${Number(getValue() || 0).toFixed(2)}%` },
+      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "ei_per_1k", header: () => <span className="block text-right">EI (/1k {volLabel})</span>, meta: numMeta, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={threshold} /> },
+    ];
+  };
+
+  const clCols = useMemo(() => makeCols("cl"), [leg, threshold, volLabel]);
+  const alCols = useMemo(() => makeCols("al"), [leg, threshold, volLabel]);
+  const dcCols = useMemo(() => makeCols("source_dc"), [leg, threshold, volLabel]);
+  const dexCols = useMemo(() => makeCols("dexter"), [leg, threshold, volLabel]);
+
+  const tabCount = (id: Cat3ModalTab): number | string => {
+    if (query.isLoading) return "…";
+    if (id === "cls") return data?.by_cl?.length || 0;
+    if (id === "als") return data?.by_al?.length || 0;
+    if (id === "dcs") return data?.by_source_dc?.length || 0;
+    if (id === "dexters") return data?.by_dexter?.length || 0;
+    return data?.top_agents?.length || 0;
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[1px] sm:p-4">
+      <div className="absolute inset-0" onClick={onClose} />
+      <div className="relative z-10 flex max-h-[88vh] w-full max-w-[920px] flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-4 py-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--accent)]">
+                {contextLabel}
+              </span>
+              <LegBadge leg={data?.is_delayed ? "DELAYED_DELIVERY" : leg} />
+              <h3 className="truncate text-[14.5px] font-extrabold text-[var(--ink-primary)]">{category3}</h3>
+            </div>
+            <p className="mt-0.5 text-[11.5px] text-[var(--ink-muted)]">
+              {startDate} to {endDate} · {query.isLoading ? "Loading…" : `${fmtInt(data?.summary?.task_count)} tasks`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Category 3 breakdown"
+            className="shrink-0 cursor-pointer rounded-md p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {allowedTabs.length > 1 && (
+          <div className="border-b border-[var(--border-soft)] px-4 py-2">
+            <ProfileTabs
+              active={activeTab}
+              onChange={setActiveTab}
+              tabs={allowedTabs.map((t) => ({ id: t.id, label: t.label, count: tabCount(t.id) }))}
+            />
+          </div>
+        )}
+
+        <div className="relative flex-1 overflow-y-auto p-3 sm:p-4">
+          <LoadingOverlay active={query.isLoading} message="Loading breakdown..." />
+          {query.isError ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] p-3 text-[12px] text-[var(--rose)]">
+              <span>Failed to load breakdown.</span>
+              <button
+                type="button"
+                onClick={() => void query.refetch()}
+                className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-bold"
+              >
+                Retry
+              </button>
+            </div>
+          ) : activeTab === "cls" ? (
+            <DataTable
+              data={data?.by_cl || []}
+              columns={clCols}
+              initialSorting={[{ id: "task_count", desc: true }]}
+              searchable
+              searchPlaceholder="Search CL..."
+              defaultPageSize={15}
+              maxHeightClass="max-h-[440px]"
+              loading={query.isLoading}
+              emptyText="No CLs recorded for this Category 3."
+            />
+          ) : activeTab === "als" ? (
+            <DataTable
+              data={data?.by_al || []}
+              columns={alCols}
+              initialSorting={[{ id: "task_count", desc: true }]}
+              searchable
+              searchPlaceholder="Search AL..."
+              defaultPageSize={15}
+              maxHeightClass="max-h-[440px]"
+              loading={query.isLoading}
+              emptyText="No ALs recorded for this Category 3."
+            />
+          ) : activeTab === "dcs" ? (
+            <DataTable
+              data={data?.by_source_dc || []}
+              columns={dcCols}
+              initialSorting={[{ id: "task_count", desc: true }]}
+              searchable
+              searchPlaceholder="Search Source DC..."
+              defaultPageSize={15}
+              maxHeightClass="max-h-[440px]"
+              loading={query.isLoading}
+              emptyText="No Source DCs recorded for this Category 3."
+            />
+          ) : activeTab === "dexters" ? (
+            <DataTable
+              data={data?.by_dexter || []}
+              columns={dexCols}
+              initialSorting={[{ id: "task_count", desc: true }]}
+              searchable
+              searchPlaceholder="Search Dexter, Source DC..."
+              defaultPageSize={15}
+              maxHeightClass="max-h-[440px]"
+              loading={query.isLoading}
+              emptyText="No Dexters recorded for this Category 3."
+            />
+          ) : (
+            <TopAgentsTable
+              agents={data?.top_agents || []}
+              showDexter={profileLevel === "source_dc"}
+              defaultPageSize={15}
+              loading={query.isLoading}
+              fetching={query.isFetching}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Rich detailed Category 3 panel for the `Cat 3` mini-nav tab inside every profile. */
 export function ProfileCat3Detail({
   rows,
   title = "Category 3 Detailed View",
   contextLabel = "this profile",
+  profileLevel = "agent",
+  scope,
   loading,
 }: {
   rows: Cat3Row[];
   title?: string;
   contextLabel?: string;
+  profileLevel?: ProfileLevel;
+  scope?: {
+    region?: string;
+    cl?: string;
+    al?: string;
+    source_dc?: string;
+    dexter?: string;
+  };
   loading?: boolean;
 }) {
+  const [selectedCat, setSelectedCat] = useState<string | null>(null);
+  const canDrill = profileLevel !== "agent";
   const total = useMemo(() => rows.reduce((a, r) => a + (Number(r.task_count) || 0), 0), [rows]);
   const colorByCat = useMemo(() => {
     const map = new Map<string, string>();
     rows.forEach((r, idx) => map.set(r.category_3, getDistinctCatColor(idx)));
     return map;
   }, [rows]);
+
+  const drillHint =
+    profileLevel === "region"
+      ? "Click any category to view CLs & ALs."
+      : profileLevel === "cl"
+      ? "Click any category to view ALs."
+      : profileLevel === "al"
+      ? "Click any category to view Source DCs & Dexters."
+      : profileLevel === "source_dc"
+      ? "Click any category to view Dexters & Agents."
+      : profileLevel === "dexter"
+      ? "Click any category to view defaulting Agents."
+      : "Category 3 breakdown for this agent.";
 
   const cols = useMemo<ColumnDef<Cat3Row, unknown>[]>(
     () => [
@@ -282,12 +580,17 @@ export function ProfileCat3Detail({
                   SAFETY
                 </span>
               )}
-              <AppLink
-                href={`/cat3/${encodeURIComponent(cat)}`}
-                className="font-semibold text-[var(--accent)] hover:underline"
-              >
-                {cat}
-              </AppLink>
+              {canDrill ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCat(cat)}
+                  className="cursor-pointer text-left font-semibold text-[var(--accent)] hover:underline"
+                >
+                  {cat}
+                </button>
+              ) : (
+                <span className="font-semibold text-[var(--ink-primary)]">{cat}</span>
+              )}
             </div>
           );
         },
@@ -319,33 +622,45 @@ export function ProfileCat3Detail({
         cell: ({ getValue }) => fmtInt(getValue() as number),
       },
     ],
-    [colorByCat, total]
+    [colorByCat, total, canDrill]
   );
 
   return (
-    <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
-      <div className="min-w-0 xl:col-span-4">
-        <Category3Card rows={rows} title="Category 3 Distribution" loading={loading} />
+    <>
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
+        <div className="min-w-0 xl:col-span-4">
+          <Category3Card rows={rows} title="Category 3 Distribution" loading={loading} />
+        </div>
+        <div className="min-w-0 xl:col-span-8">
+          <SectionCard
+            title={`${title} (${fmtInt(rows.length)})`}
+            subtitle={`All Category 3 drivers for ${contextLabel}. ${drillHint}`}
+            bodyClassName="p-0"
+          >
+            <DataTable
+              data={rows}
+              columns={cols}
+              initialSorting={[{ id: "task_count", desc: true }]}
+              searchable
+              searchPlaceholder="Search Category 3..."
+              defaultPageSize={20}
+              maxHeightClass="max-h-[520px]"
+              loading={loading}
+              emptyText="No Category 3 tasks recorded for this profile."
+            />
+          </SectionCard>
+        </div>
       </div>
-      <div className="min-w-0 xl:col-span-8">
-        <SectionCard
-          title={`${title} (${fmtInt(rows.length)})`}
-          subtitle={`All Category 3 drivers for ${contextLabel}. Click any category for Region/CL/AL/Hub/Dexter/Agent drilldown.`}
-          bodyClassName="p-0"
-        >
-          <DataTable
-            data={rows}
-            columns={cols}
-            initialSorting={[{ id: "task_count", desc: true }]}
-            searchable
-            searchPlaceholder="Search Category 3..."
-            defaultPageSize={20}
-            maxHeightClass="max-h-[520px]"
-            loading={loading}
-            emptyText="No Category 3 tasks recorded for this profile."
-          />
-        </SectionCard>
-      </div>
-    </div>
+
+      {canDrill && selectedCat && (
+        <ProfileCat3BreakdownModal
+          category3={selectedCat}
+          profileLevel={profileLevel}
+          scope={scope}
+          contextLabel={contextLabel}
+          onClose={() => setSelectedCat(null)}
+        />
+      )}
+    </>
   );
 }
