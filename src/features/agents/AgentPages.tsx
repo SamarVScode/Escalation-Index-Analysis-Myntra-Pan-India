@@ -74,7 +74,7 @@ export function AgentsListView() {
       },
       {
         accessorKey: "forward_task",
-        header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+        header: () => <span className="block text-right">Fwd</span>,
         meta: numMeta,
         cell: ({ getValue }) => (
           <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
@@ -149,7 +149,7 @@ export function AgentsListView() {
       <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {[
           { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents), cls: "", sub: `Avg ${Number(summary?.avg_tasks_per_agent || 0).toFixed(1)} tasks / agent` },
-          { label: "Forward Tasks (incl. Delayed)", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `OFD: ${fmtInt(summary?.total_ofd)}` },
+          { label: "Forward Tasks", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `OFD: ${fmtInt(summary?.total_ofd)}` },
           { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `OFP: ${fmtInt(summary?.total_ofp)}` },
           { label: "Matched Agent OFD / OFP", value: `${fmtInt(summary?.agent_matched_ofd)} / ${fmtInt(summary?.agent_matched_ofp)}`, cls: "", sub: "From d1_agent_view" },
         ].map((k, idx) => (
@@ -276,7 +276,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
       >
         <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Forward Tasks (incl. Delayed)</span>
+            <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Forward Tasks</span>
             {s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined && (s?.total_ofd || 0) > 0 && (
               <EiBadge value={s.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} />
             )}
@@ -355,7 +355,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
               items={[
                 {
                   key: "fwd",
-                  name: "Forward (incl. Delayed)",
+                  name: "Forward",
                   sub: `OFD: ${fmtInt(s?.total_ofd)}`,
                   primary: s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined ? `${fmtEI(s.fwd_task_per_1k)} EI` : fmtInt(fwdTasks),
                   breach: s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined && s.fwd_task_per_1k > FWD_EI_THRESHOLD,

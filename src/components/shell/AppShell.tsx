@@ -279,7 +279,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           key: k,
           label: FILTER_LABELS[k],
           value: filters[k],
-          display: k === "leg" && filters[k].toUpperCase() === "FORWARD" ? "Forward (incl. Delayed)" : filters[k],
+          display: k === "leg" && filters[k].toUpperCase() === "FORWARD" ? "Forward" : filters[k],
         });
       }
     });
@@ -357,7 +357,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex items-center justify-between">
               <span>Delayed Delivery</span>
-              <span className="font-semibold text-[var(--emerald)]">Counts in Forward</span>
+              <span className="font-semibold text-[var(--amber)]">Excluded from EI</span>
             </div>
           </div>
         )}
@@ -602,8 +602,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[12px] font-medium text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
                   >
                     <option value="">All legs</option>
-                    <option value="FORWARD">Forward (incl. Delayed)</option>
+                    <option value="FORWARD">Forward</option>
                     <option value="REVERSE">Reverse</option>
+                    <option value="DELAYED_DELIVERY">Delayed Delivery (Tickets)</option>
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-[12px] font-semibold text-[var(--ink-muted)]">

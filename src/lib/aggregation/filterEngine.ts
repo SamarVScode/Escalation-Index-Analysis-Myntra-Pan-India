@@ -667,7 +667,6 @@ export function runSummaryInvariants(data: EscalationSummary): InvariantCheckRes
   const delayedCats = (data.by_category_3 || []).filter(
     (c) => c.is_delayed || isDelayedEntry(c.category_3)
   );
-  const delayedBadLeg = delayedCats.filter((c) => String(c.leg || "").toUpperCase() !== "FORWARD");
   const delayedCount = delayedCats.reduce((a, c) => a + (Number(c.task_count) || 0), 0);
 
   const ofd = Number(data.summary?.total_ofd) || 0;
@@ -704,12 +703,12 @@ export function runSummaryInvariants(data: EscalationSummary): InvariantCheckRes
       detail: `${catTotal.toLocaleString()} vs ${sumTotal.toLocaleString()}`,
     },
     {
-      name: "Delayed Delivery counted in Forward",
-      passed: delayedBadLeg.length === 0,
+      name: "Delayed Delivery excluded from EI",
+      passed: delayedCats.length === 0,
       detail:
-        delayedBadLeg.length === 0
-          ? `${delayedCount.toLocaleString()} delayed tasks included in Forward`
-          : `${delayedBadLeg.length} delayed categories not mapped to FORWARD`,
+        delayedCats.length === 0
+          ? "0 delayed tasks in EI calculations (viewable via Tickets checkbox)"
+          : `${delayedCats.length} delayed categories still present (${delayedCount.toLocaleString()} tasks)`,
     },
     {
       name: "Weighted Forward EI vs 2.49 SLA check",

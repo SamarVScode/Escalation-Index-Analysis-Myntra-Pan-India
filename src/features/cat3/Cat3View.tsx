@@ -208,7 +208,7 @@ export function Cat3View() {
               items={top10Cats.map((c, idx) => ({
                 key: `${c.category_3}-${c.leg}`,
                 label: c.category_3,
-                sublabel: `${c.leg === "REVERSE" ? "Reverse" : c.is_delayed ? "Delayed (Forward)" : "Forward"} · ${fmtInt(c.dexter_count)} hubs`,
+                sublabel: `${c.leg === "REVERSE" ? "Reverse" : "Forward"} · ${fmtInt(c.dexter_count)} hubs`,
                 value: c.task_count,
                 sharePct: Number(c.share_pct || 0),
                 color: getDistinctCatColor(idx),

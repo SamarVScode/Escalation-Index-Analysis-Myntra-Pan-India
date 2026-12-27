@@ -195,7 +195,7 @@ export function useRawTicketSearch(params: QueryParams, enabled = false) {
   return useQuery({
     queryKey: ["esc", "raw-search", params],
     queryFn: ({ signal }) =>
-      fetchEscJson("e2e-task/raw-search", RawSearchResponseSchema, { ...params, exclude_delayed: false }, signal),
+      fetchEscJson("e2e-task/raw-search", RawSearchResponseSchema, { ...params }, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
     staleTime: 60_000,

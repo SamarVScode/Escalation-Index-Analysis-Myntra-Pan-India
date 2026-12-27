@@ -128,7 +128,7 @@ export function TopAgentsTable({
       },
       {
         accessorKey: "forward_task",
-        header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+        header: () => <span className="block text-right">Fwd</span>,
         meta: numMeta,
         cell: ({ getValue }) => (
           <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">

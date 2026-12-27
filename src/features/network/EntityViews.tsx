@@ -92,7 +92,7 @@ function sourceDcColumns(): ColumnDef<SourceDCRow, unknown>[] {
     { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
     {
       accessorKey: "forward_task",
-      header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+      header: () => <span className="block text-right">Fwd</span>,
       meta: numMeta,
       cell: ({ getValue }) => (
         <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
@@ -150,7 +150,7 @@ function dexterDirectoryColumns(): ColumnDef<DexterRow, unknown>[] {
     { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
     {
       accessorKey: "forward_task",
-      header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+      header: () => <span className="block text-right">Fwd</span>,
       meta: numMeta,
       cell: ({ getValue }) => (
         <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
@@ -282,7 +282,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
       { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       {
         accessorKey: "forward_task",
-        header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+        header: () => <span className="block text-right">Fwd</span>,
         meta: numMeta,
         cell: ({ getValue }) => (
           <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>

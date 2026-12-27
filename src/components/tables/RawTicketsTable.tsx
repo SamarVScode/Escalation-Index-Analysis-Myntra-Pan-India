@@ -34,20 +34,27 @@ export function RawTicketsTable({
   fetching?: boolean;
 }) {
   const [legFilter, setLegFilter] = useState<LegFilter>("ALL");
+  const [includeDelayed, setIncludeDelayed] = useState(false);
+
+  const visibleBase = useMemo(
+    () => (includeDelayed ? rows : rows.filter((r) => normalizeLeg(r.leg_flag) !== "DELAYED_DELIVERY")),
+    [rows, includeDelayed]
+  );
 
   const legCounts = useMemo(() => {
-    const counts = { ALL: rows.length, FORWARD: 0, REVERSE: 0, DELAYED_DELIVERY: 0 };
+    const counts = { ALL: visibleBase.length, FORWARD: 0, REVERSE: 0, DELAYED_DELIVERY: 0 };
     for (const r of rows) {
       const l = normalizeLeg(r.leg_flag);
-      counts[l] += 1;
+      if (l === "DELAYED_DELIVERY") counts.DELAYED_DELIVERY += 1;
+      else counts[l] += 1;
     }
     return counts;
-  }, [rows]);
+  }, [rows, visibleBase.length]);
 
   const filteredRows = useMemo(() => {
-    if (legFilter === "ALL") return rows;
-    return rows.filter((r) => normalizeLeg(r.leg_flag) === legFilter);
-  }, [rows, legFilter]);
+    if (legFilter === "ALL") return visibleBase;
+    return visibleBase.filter((r) => normalizeLeg(r.leg_flag) === legFilter);
+  }, [visibleBase, legFilter]);
 
   const columns = useMemo<ColumnDef<RawTicketRow, unknown>[]>(
     () => [
@@ -163,7 +170,7 @@ export function RawTicketsTable({
     { id: "ALL", label: "All", count: legCounts.ALL },
     { id: "FORWARD", label: "Forward", count: legCounts.FORWARD },
     { id: "REVERSE", label: "Reverse", count: legCounts.REVERSE },
-    { id: "DELAYED_DELIVERY", label: "Delayed", count: legCounts.DELAYED_DELIVERY },
+    ...(includeDelayed ? [{ id: "DELAYED_DELIVERY" as const, label: "Delayed", count: legCounts.DELAYED_DELIVERY }] : []),
   ];
 
   return (
@@ -179,26 +186,41 @@ export function RawTicketsTable({
       fetching={fetching}
       emptyText={emptyText}
       toolbarExtra={
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 text-[11px] font-semibold">
-          {legTabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setLegFilter(t.id)}
-              className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 transition-colors ${
-                legFilter === t.id
-                  ? t.id === "REVERSE"
-                    ? "bg-[#f0fdfa] text-[#0F766E] dark:bg-[#0f766e]/25 dark:text-[#5EEAD4]"
-                    : t.id === "DELAYED_DELIVERY"
-                    ? "bg-[var(--amber-soft)] text-[var(--amber)]"
-                    : "bg-[var(--accent-soft)] text-[var(--accent)]"
-                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              <span>{t.label}</span>
-              <span className="font-mono-num text-[10px] opacity-80">{fmtInt(t.count)}</span>
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 text-[11px] font-semibold">
+            {legTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setLegFilter(t.id)}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 transition-colors ${
+                  legFilter === t.id
+                    ? t.id === "REVERSE"
+                      ? "bg-[#f0fdfa] text-[#0F766E] dark:bg-[#0f766e]/25 dark:text-[#5EEAD4]"
+                      : t.id === "DELAYED_DELIVERY"
+                      ? "bg-[var(--amber-soft)] text-[var(--amber)]"
+                      : "bg-[var(--accent-soft)] text-[var(--accent)]"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                <span>{t.label}</span>
+                <span className="font-mono-num text-[10px] opacity-80">{fmtInt(t.count)}</span>
+              </button>
+            ))}
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--amber-border)] bg-[var(--amber-soft)]/60 px-2 py-1 text-[11px] font-semibold text-[var(--amber)] select-none">
+            <input
+              type="checkbox"
+              checked={includeDelayed}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setIncludeDelayed(next);
+                if (!next && legFilter === "DELAYED_DELIVERY") setLegFilter("ALL");
+              }}
+              className="h-3.5 w-3.5 cursor-pointer accent-[var(--amber)]"
+            />
+            <span>Delayed ({fmtInt(legCounts.DELAYED_DELIVERY)})</span>
+          </label>
         </div>
       }
     />

@@ -33,10 +33,11 @@ export function AuditView({
   const [draftSearch, setDraftSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [ticketStatus, setTicketStatus] = useState("");
+  const [includeDelayed, setIncludeDelayed] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(50);
 
-  const filterKey = JSON.stringify([startDate, endDate, filters]);
+  const filterKey = JSON.stringify([startDate, endDate, filters, includeDelayed]);
   useEffect(() => {
     setPageIndex(0);
   }, [filterKey]);
@@ -55,6 +56,7 @@ export function AuditView({
       category_3: filters.category_3 || undefined,
       leg_flag: filters.leg || undefined,
       status_status: ticketStatus || undefined,
+      exclude_delayed: !includeDelayed,
       q: submittedSearch || undefined,
       limit: pageSize,
       offset,
@@ -255,7 +257,7 @@ export function AuditView({
               </button>
             ))}
           </div>
-          <span className="text-[12px] text-[var(--ink-muted)]">Delayed Delivery counts in Forward</span>
+          <span className="text-[12px] text-[var(--ink-muted)]">DELAYED_DELIVERY excluded from EI</span>
         </div>
       )}
 
@@ -264,7 +266,7 @@ export function AuditView({
         <ErrorBoundary name="Ticket Explorer">
           <SectionCard
             title={`All Tickets (${fmtInt(totalCount)})`}
-            subtitle="Delayed Delivery rows included in Forward"
+            subtitle={includeDelayed ? "Showing FORWARD, REVERSE & DELAYED_DELIVERY tickets" : "DELAYED_DELIVERY hidden (excluded from EI) — tick checkbox to view"}
             className="relative"
             bodyClassName="p-0"
             actions={
@@ -315,6 +317,19 @@ export function AuditView({
                     </option>
                   ))}
                 </select>
+
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--amber-border)] bg-[var(--amber-soft)]/60 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--amber)] select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeDelayed}
+                    onChange={(e) => {
+                      setIncludeDelayed(e.target.checked);
+                      setPageIndex(0);
+                    }}
+                    className="h-3.5 w-3.5 cursor-pointer accent-[var(--amber)]"
+                  />
+                  <span>Show DELAYED_DELIVERY</span>
+                </label>
 
                 <button
                   type="submit"

@@ -192,7 +192,7 @@ export function SummaryKpiStrip({
         value={loading ? placeholder : fmtEI(fwdEI)}
         badge={<EiBadge value={fwdEI} threshold={FWD_EI_THRESHOLD} />}
         accentClass="text-[#4F46E5] dark:text-[#818CF8]"
-        sub={summary ? `${fmtInt(summary.total_forward_task)} Fwd (incl. Delayed) / ${fmtInt(summary.total_ofd)} OFD` : "Loading..."}
+        sub={summary ? `${fmtInt(summary.total_forward_task)} Fwd / ${fmtInt(summary.total_ofd)} OFD` : "Loading..."}
       />
       <KpiCell
         label="Reverse EI (/1k OFP)"
@@ -213,7 +213,7 @@ export function SummaryKpiStrip({
           summary
             ? summary.unique_dexters || summary.unique_source_dcs
               ? `${fmtInt(summary.unique_dexters)} Dexters · ${fmtInt(summary.unique_source_dcs)} Source DCs`
-              : "Delayed Delivery counted as Forward"
+              : "DELAYED_DELIVERY excluded from EI"
             : "—"
         }
       />

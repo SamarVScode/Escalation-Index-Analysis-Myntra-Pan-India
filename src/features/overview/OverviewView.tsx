@@ -160,7 +160,7 @@ export function OverviewView() {
       },
       {
         accessorKey: "forward_task",
-        header: () => <span className="block text-right">Fwd (incl. Delayed)</span>,
+        header: () => <span className="block text-right">Fwd</span>,
         meta: { numeric: true },
         cell: ({ getValue }) => (
           <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">
@@ -222,7 +222,7 @@ export function OverviewView() {
     <div className="space-y-3">
       <PageHeader
         title="Overview"
-        subtitle="Network-wide escalation health. Forward counts include DELAYED_DELIVERY tasks."
+        subtitle="Network-wide escalation health. DELAYED_DELIVERY is excluded from EI (viewable via Tickets checkbox)."
       />
       <SummaryKpiStrip summary={s} loading={summaryLoading} />
 
@@ -266,7 +266,7 @@ export function OverviewView() {
           >
             <div className="flex flex-1 items-center justify-center">
               <DonutChart
-                labels={["Forward (incl. Delayed)", "Reverse"]}
+                labels={["Forward", "Reverse"]}
                 data={[fwdTotal, revTotal]}
                 colors={["#4F46E5", "#0F766E"]}
                 centerText={fmtInt(s?.total_tasks)}
@@ -309,13 +309,13 @@ export function OverviewView() {
         <div className="min-w-0 xl:col-span-4">
           <RankedNumbersCard
             title="Top Category 3 Drivers"
-            subtitle="Delayed categories count as Forward"
+            subtitle="DELAYED_DELIVERY excluded from EI"
             valueLabel="Tasks · Share"
             emptyText="No categories."
             items={topCats.map((c, idx) => ({
               key: `${c.category_3}-${c.leg}`,
               label: c.category_3,
-              sublabel: c.leg === "REVERSE" ? "Reverse" : c.is_delayed ? "Delayed (Forward)" : "Forward",
+              sublabel: c.leg === "REVERSE" ? "Reverse" : "Forward",
               value: c.task_count,
               sharePct: (Number(c.task_count) / totalCatTasks) * 100,
               color: getDistinctCatColor(idx),

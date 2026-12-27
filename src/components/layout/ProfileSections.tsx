@@ -65,7 +65,7 @@ export function ProfileTrendCard({
   );
 
   return (
-    <SectionCard title={title} subtitle="Forward EI includes DELAYED_DELIVERY tasks" bodyClassName="p-0 relative">
+    <SectionCard title={title} subtitle="DELAYED_DELIVERY excluded from EI" bodyClassName="p-0 relative">
       <div className="grid grid-cols-2 divide-y divide-[var(--border-soft)] border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/40 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         <div className="border-r border-[var(--border-soft)] px-2.5 py-1.5 sm:border-r-0 sm:px-3">
           <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">Fwd / OFD</div>
@@ -134,7 +134,7 @@ export function Category3Card({
   if (restCount > 0) colors.push(CHART_PALETTE.slate);
 
   return (
-    <SectionCard title={title} subtitle="Delayed Delivery counts as Forward" bodyClassName="p-3">
+    <SectionCard title={title} subtitle="DELAYED_DELIVERY excluded from EI" bodyClassName="p-3">
       {loading ? (
         <div className="flex h-[195px] items-center justify-center text-[12px] text-[var(--ink-muted)]">
           Loading categories...
