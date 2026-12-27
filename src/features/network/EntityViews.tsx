@@ -5,7 +5,7 @@ import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Building2, MapPin, User, Users, Warehouse } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { useHubDetail, useSourceDcDetail } from "@/lib/api/hooks";
+import { useHubDetail, useRawTicketSearch, useSourceDcDetail } from "@/lib/api/hooks";
 import {
   FWD_EI_THRESHOLD,
   REV_EI_THRESHOLD,
@@ -246,7 +246,11 @@ export function SourceDCListView() {
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const { startDate, endDate } = useWorkspace();
   const [tab, setTab] = useState<"overview" | "dexters" | "agents" | "cat3" | "tickets">("overview");
-  const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate);
+  const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate, 0);
+  const ticketsQuery = useRawTicketSearch(
+    { start_date: startDate, end_date: endDate, source_dc: sourceDc, exclude_delayed: false, limit: 500 },
+    tab === "tickets"
+  );
 
   const dexterRows = data?.dexters || [];
   const childHubCount = useMemo(
@@ -307,7 +311,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
 
   const meta = data?.meta;
   const agentsCount = data?.top_agents?.length || 0;
-  const srcRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
+  const srcRawCount = ticketsQuery.data ? ticketsQuery.data.total_count : (data?.summary?.total_tasks ?? 0);
   const srcCat3Count = data?.by_category_3?.length ?? 0;
 
   return (
@@ -366,7 +370,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
           { id: "dexters", label: "Dexters", count: isLoading && !dexterRows.length ? "…" : dexterRows.length },
           { id: "agents", label: "Agents", count: isLoading && !agentsCount ? "…" : agentsCount },
           { id: "cat3", label: "Cat 3", count: isLoading && srcCat3Count === 0 ? "…" : srcCat3Count },
-          { id: "tickets", label: "Tickets", count: isLoading && srcRawCount === 0 ? "…" : srcRawCount },
+          { id: "tickets", label: "Tickets", count: (isLoading && !ticketsQuery.data && srcRawCount === 0) ? "…" : srcRawCount },
         ]}
       />
 
@@ -471,11 +475,17 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
 
       {tab === "tickets" && (
         <SectionCard
-          title={`Tickets (${isLoading && srcRawCount === 0 ? "…" : fmtInt(srcRawCount)})`}
+          title={`Tickets (${ticketsQuery.isLoading && !ticketsQuery.data ? "…" : fmtInt(srcRawCount)})`}
           subtitle="Forward, Reverse and Delayed Delivery tickets for this Source DC"
           bodyClassName="p-0"
         >
-          <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={20} maxHeightClass="max-h-[540px]" loading={isLoading} fetching={isFetching} />
+          <RawTicketsTable
+            rows={ticketsQuery.data?.rows || []}
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={ticketsQuery.isLoading}
+            fetching={ticketsQuery.isFetching}
+          />
         </SectionCard>
       )}
     </div>
@@ -579,11 +589,15 @@ export function DextersListView() {
 export function DexterProfileView({ dexter }: { dexter: string }) {
   const { startDate, endDate } = useWorkspace();
   const [tab, setTab] = useState<"overview" | "agents" | "cat3" | "tickets">("overview");
-  const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate);
+  const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate, 0);
+  const ticketsQuery = useRawTicketSearch(
+    { start_date: startDate, end_date: endDate, dexter, exclude_delayed: false, limit: 500 },
+    tab === "tickets"
+  );
   const hub = data?.hub;
   const isParent = Boolean(hub && isDirectParentDc({ dexter, source_dc: hub.source_dc }));
   const agentsCount = data?.top_agents?.length || 0;
-  const dexRawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
+  const dexRawCount = ticketsQuery.data ? ticketsQuery.data.total_count : (data?.summary?.total_tasks ?? 0);
   const dexCat3Count = data?.by_category_3?.length ?? 0;
 
   return (
@@ -645,7 +659,7 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
           { id: "overview", label: "Overview" },
           { id: "agents", label: "Agents", count: isLoading && !agentsCount ? "…" : agentsCount },
           { id: "cat3", label: "Cat 3", count: isLoading && dexCat3Count === 0 ? "…" : dexCat3Count },
-          { id: "tickets", label: "Tickets", count: isLoading && dexRawCount === 0 ? "…" : dexRawCount },
+          { id: "tickets", label: "Tickets", count: (isLoading && !ticketsQuery.data && dexRawCount === 0) ? "…" : dexRawCount },
         ]}
       />
 
@@ -715,11 +729,17 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
 
       {tab === "tickets" && (
         <SectionCard
-          title={`Tickets (${isLoading && dexRawCount === 0 ? "…" : fmtInt(dexRawCount)})`}
+          title={`Tickets (${ticketsQuery.isLoading && !ticketsQuery.data ? "…" : fmtInt(dexRawCount)})`}
           subtitle="Forward, Reverse and Delayed Delivery tickets for this Dexter hub"
           bodyClassName="p-0"
         >
-          <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={20} maxHeightClass="max-h-[540px]" loading={isLoading} fetching={isFetching} />
+          <RawTicketsTable
+            rows={ticketsQuery.data?.rows || []}
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={ticketsQuery.isLoading}
+            fetching={ticketsQuery.isFetching}
+          />
         </SectionCard>
       )}
     </div>

@@ -66,7 +66,7 @@ export function AppLink({
   }
   const qs = merged.toString();
   return (
-    <Link href={qs ? `${path}?${qs}` : path} prefetch className={className} title={title} onClick={onClick}>
+    <Link href={qs ? `${path}?${qs}` : path} prefetch={false} className={className} title={title} onClick={onClick}>
       {children}
     </Link>
   );

@@ -332,7 +332,7 @@ function ProfileCat3BreakdownModal({
       al: scope?.al || undefined,
       source_dc: scope?.source_dc || undefined,
       dexter: scope?.dexter || undefined,
-      raw_limit: 1,
+      raw_limit: 0,
     },
     Boolean(category3 && startDate && endDate)
   );

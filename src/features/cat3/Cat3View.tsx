@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { useCategory3Detail, useEscalationMatrix } from "@/lib/api/hooks";
+import { useCategory3Detail, useEscalationMatrix, useRawTicketSearch } from "@/lib/api/hooks";
 import {
   FWD_EI_THRESHOLD,
   REV_EI_THRESHOLD,
@@ -499,8 +499,12 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
   const { data, isLoading, isFetching, isError, error, refetch } = useCategory3Detail(category3, {
     start_date: startDate,
     end_date: endDate,
-    raw_limit: 500,
+    raw_limit: 0,
   });
+  const ticketsQuery = useRawTicketSearch(
+    { start_date: startDate, end_date: endDate, category_3: category3, exclude_delayed: false, limit: 500 },
+    tab === "tickets"
+  );
 
   const leg = (data?.leg || "FORWARD").toUpperCase();
   const threshold = leg === "REVERSE" ? REV_EI_THRESHOLD : FWD_EI_THRESHOLD;
@@ -616,7 +620,7 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
   const trendTasks = (data?.daily_trend || []).map((d) => Number(d.task_count) || 0);
   const trendEi = (data?.daily_trend || []).map((d) => Number(d.ei_per_1k ?? 0));
 
-  const rawCount = data?.raw_count ?? data?.raw_rows?.length ?? 0;
+  const rawCount = ticketsQuery.data ? ticketsQuery.data.total_count : (s?.task_count ?? 0);
 
   return (
     <div className="space-y-3">
@@ -690,7 +694,7 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
           { id: "dcs", label: "Source DCs", count: isLoading ? "…" : data?.by_source_dc?.length || 0 },
           { id: "dexters", label: "Dexters", count: isLoading ? "…" : data?.by_dexter?.length || 0 },
           { id: "agents", label: "Agents", count: isLoading ? "…" : data?.top_agents?.length || 0 },
-          { id: "tickets", label: "Tickets", count: isLoading && rawCount === 0 ? "…" : rawCount },
+          { id: "tickets", label: "Tickets", count: (isLoading && !ticketsQuery.data && rawCount === 0) ? "…" : rawCount },
         ]}
       />
 
@@ -810,8 +814,14 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
         </SectionCard>
       )}
       {tab === "tickets" && (
-        <SectionCard title={`Tickets (${fmtInt(rawCount)})`} subtitle="Recent tickets for this Category 3" bodyClassName="p-0">
-          <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={20} maxHeightClass="max-h-[540px]" loading={isLoading} fetching={isFetching} />
+        <SectionCard title={`Tickets (${ticketsQuery.isLoading && !ticketsQuery.data ? "…" : fmtInt(rawCount)})`} subtitle="Recent tickets for this Category 3" bodyClassName="p-0">
+          <RawTicketsTable
+            rows={ticketsQuery.data?.rows || []}
+            defaultPageSize={20}
+            maxHeightClass="max-h-[540px]"
+            loading={ticketsQuery.isLoading}
+            fetching={ticketsQuery.isFetching}
+          />
         </SectionCard>
       )}
     </div>

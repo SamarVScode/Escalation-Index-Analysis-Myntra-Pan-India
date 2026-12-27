@@ -371,7 +371,12 @@ export function AuditView({
       {tab === "backlog" && (
         <ErrorBoundary name="Backlog & Status">
           <div className="relative space-y-5">
-            <LoadingOverlay active={backlog.isLoading || backlog.isFetching} message="Calculating backlog..." />
+            <LoadingOverlay active={backlog.isLoading} message="Calculating backlog..." />
+            {backlog.isFetching && !backlog.isLoading && (
+              <div className="h-0.5 w-full overflow-hidden bg-[var(--accent-soft)]">
+                <div className="h-full w-1/3 animate-[navSlide_1s_ease-in-out_infinite] bg-[var(--accent)]" />
+              </div>
+            )}
             {backlog.data && (
               <>
                 <div className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card sm:grid-cols-4 sm:divide-x sm:divide-y-0">
