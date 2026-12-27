@@ -46,9 +46,13 @@ export function OverviewView() {
         key: r.cl,
         name: r.cl,
         sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
-        primary: r.fwd_task_per_1k !== null ? `${Number(r.fwd_task_per_1k).toFixed(2)}` : fmtInt(r.total_tasks),
-        href: `/cl/${encodeURIComponent(r.cl)}`,
+        primaryLabel: "F",
+        primary: r.fwd_task_per_1k !== null ? Number(r.fwd_task_per_1k).toFixed(2) : "—",
         breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+        secondaryLabel: "R",
+        secondary: r.rev_task_per_1k !== null ? Number(r.rev_task_per_1k).toFixed(2) : "—",
+        secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+        href: `/cl/${encodeURIComponent(r.cl)}`,
       }));
     const als = [...(filteredModel?.by_al || [])]
       .sort((a, b) => (b.total_tasks || 0) - (a.total_tasks || 0))
@@ -57,9 +61,13 @@ export function OverviewView() {
         key: r.al,
         name: r.al,
         sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
-        primary: r.fwd_task_per_1k !== null ? `${Number(r.fwd_task_per_1k).toFixed(2)}` : fmtInt(r.total_tasks),
-        href: `/al/${encodeURIComponent(r.al)}`,
+        primaryLabel: "F",
+        primary: r.fwd_task_per_1k !== null ? Number(r.fwd_task_per_1k).toFixed(2) : "—",
         breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+        secondaryLabel: "R",
+        secondary: r.rev_task_per_1k !== null ? Number(r.rev_task_per_1k).toFixed(2) : "—",
+        secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+        href: `/al/${encodeURIComponent(r.al)}`,
       }));
     const dcs = [...(filteredModel?.by_source_dc || [])]
       .sort((a, b) => (b.total_tasks || 0) - (a.total_tasks || 0))
@@ -68,9 +76,13 @@ export function OverviewView() {
         key: r.source_dc,
         name: r.source_dc,
         sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
-        primary: r.fwd_task_per_1k !== null ? `${Number(r.fwd_task_per_1k).toFixed(2)}` : fmtInt(r.total_tasks),
-        href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
+        primaryLabel: "F",
+        primary: r.fwd_task_per_1k !== null ? Number(r.fwd_task_per_1k).toFixed(2) : "—",
         breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+        secondaryLabel: "R",
+        secondary: r.rev_task_per_1k !== null ? Number(r.rev_task_per_1k).toFixed(2) : "—",
+        secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+        href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
       }));
     const dexters = [...(filteredModel?.by_dexter || [])]
       .filter((r) => !(isDirectParentDc(r) && (Number(r.ofd) || 0) === 0))
@@ -80,9 +92,13 @@ export function OverviewView() {
         key: r.dexter,
         name: r.dexter,
         sub: `${r.source_dc} · F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
-        primary: r.fwd_task_per_1k !== null ? `${Number(r.fwd_task_per_1k).toFixed(2)}` : fmtInt(r.total_tasks),
-        href: `/dexters/${encodeURIComponent(r.dexter)}`,
+        primaryLabel: "F",
+        primary: r.fwd_task_per_1k !== null ? Number(r.fwd_task_per_1k).toFixed(2) : "—",
         breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+        secondaryLabel: "R",
+        secondary: r.rev_task_per_1k !== null ? Number(r.rev_task_per_1k).toFixed(2) : "—",
+        secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+        href: `/dexters/${encodeURIComponent(r.dexter)}`,
       }));
     const agents = [...(agentTopQuery.data?.agents || [])]
       .sort((a, b) => (b.total_task || 0) - (a.total_task || 0))
@@ -90,8 +106,13 @@ export function OverviewView() {
       .map<MiniTopItem>((a) => ({
         key: `${a.casper_fhr_id}-${a.agent_name}`,
         name: a.agent_name,
-        sub: `${a.dc} · F ${fmtInt(a.forward_task)}${(a.ofd ?? 0) > 0 ? `/${fmtInt(a.ofd)}` : ""} · R ${fmtInt(a.reverse_task)}${(a.ofp ?? 0) > 0 ? `/${fmtInt(a.ofp)}` : ""}`,
-        primary: fmtInt(a.total_task),
+        sub: `${a.dc} · ${fmtInt(a.total_task)} tasks (${fmtInt(a.forward_task)}/${fmtInt(a.reverse_task)})`,
+        primaryLabel: "F",
+        primary: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined ? Number(a.fwd_task_per_1k).toFixed(1) : "—",
+        breach: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined && a.fwd_task_per_1k > FWD_EI_THRESHOLD,
+        secondaryLabel: "R",
+        secondary: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined ? Number(a.rev_task_per_1k).toFixed(1) : "—",
+        secondaryBreach: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined && a.rev_task_per_1k > REV_EI_THRESHOLD,
         href: agentProfileHref({
           casper_fhr_id: a.casper_fhr_id,
           agent_name: a.agent_name,
@@ -240,12 +261,12 @@ export function OverviewView() {
 
       {/* Top 3 Hierarchical Snapshot: CL · AL · Source DC · Dexter · Agent */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <Top3MiniCard title="Top 3 CLs (Fwd EI)" items={top3.cls} loading={summaryLoading} />
-        <Top3MiniCard title="Top 3 ALs (Fwd EI)" items={top3.als} loading={summaryLoading} />
-        <Top3MiniCard title="Top 3 Source DCs (Fwd EI)" items={top3.dcs} loading={summaryLoading} />
-        <Top3MiniCard title="Top 3 Dexters (Fwd EI)" items={top3.dexters} loading={summaryLoading} />
+        <Top3MiniCard title="Top 3 CLs (Fwd / Rev EI)" items={top3.cls} loading={summaryLoading} />
+        <Top3MiniCard title="Top 3 ALs (Fwd / Rev EI)" items={top3.als} loading={summaryLoading} />
+        <Top3MiniCard title="Top 3 Source DCs (Fwd / Rev EI)" items={top3.dcs} loading={summaryLoading} />
+        <Top3MiniCard title="Top 3 Dexters (Fwd / Rev EI)" items={top3.dexters} loading={summaryLoading} />
         <Top3MiniCard
-          title="Top 3 Agents (Tasks)"
+          title="Top 3 Agents (Fwd / Rev EI)"
           items={top3.agents}
           loading={agentTopQuery.isLoading}
           errorText={agentTopQuery.isError ? "Failed to load agents" : null}

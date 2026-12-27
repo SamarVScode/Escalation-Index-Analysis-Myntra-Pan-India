@@ -171,8 +171,12 @@ export interface MiniTopItem {
   name: string;
   sub: string;
   primary: string;
+  primaryLabel?: string;
+  secondary?: string;
+  secondaryLabel?: string;
   href?: string;
   breach?: boolean;
+  secondaryBreach?: boolean;
 }
 
 /** Compact ranked Top-3 card used on Overview and every profile Overview tab. */
@@ -220,13 +224,24 @@ export function Top3MiniCard({
                     </div>
                   </div>
                 </div>
-                <span
-                  className={`shrink-0 font-mono-num text-[11.5px] font-extrabold ${
-                    it.breach ? "text-[var(--rose)]" : "text-[var(--accent)]"
-                  }`}
-                >
-                  {it.primary}
-                </span>
+                {it.secondary !== undefined ? (
+                  <div className="flex shrink-0 flex-col items-end font-mono-num text-[10.5px] font-extrabold leading-tight">
+                    <span className={it.breach ? "text-[var(--rose)]" : "text-[#4F46E5] dark:text-[#818CF8]"}>
+                      {it.primaryLabel ? `${it.primaryLabel} ` : ""}{it.primary}
+                    </span>
+                    <span className={it.secondaryBreach ? "text-[var(--rose)]" : "text-[#0F766E] dark:text-[#2DD4BF]"}>
+                      {it.secondaryLabel ? `${it.secondaryLabel} ` : ""}{it.secondary}
+                    </span>
+                  </div>
+                ) : (
+                  <span
+                    className={`shrink-0 font-mono-num text-[11.5px] font-extrabold ${
+                      it.breach ? "text-[var(--rose)]" : "text-[var(--accent)]"
+                    }`}
+                  >
+                    {it.primary}
+                  </span>
+                )}
               </>
             );
             if (it.href) {
