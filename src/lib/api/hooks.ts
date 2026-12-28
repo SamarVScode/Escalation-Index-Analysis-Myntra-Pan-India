@@ -59,23 +59,23 @@ export function useIngestedDates(limit = 60) {
   return useQuery({
     queryKey: ["esc", "dates", limit],
     queryFn: ({ signal }) => fetchEscJson("e2e-task/dates", DatesResponseSchema, { limit }, signal),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: 30 * 60_000,
+    gcTime: 60 * 60_000,
   });
 }
 
-export function useFiltersMeta(startDate: string, endDate: string) {
+export function useFiltersMeta(startDate: string, endDate: string, enabled = true) {
   return useQuery({
     queryKey: ["esc", "filters", startDate, endDate],
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/filters", FiltersResponseSchema, { start_date: startDate, end_date: endDate }, signal),
-    enabled: Boolean(startDate && endDate),
+    enabled: Boolean(enabled && startDate && endDate),
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000,
   });
 }
 
-export function useEscalationSummary(startDate: string, endDate: string) {
+export function useEscalationSummary(startDate: string, endDate: string, enabled = true) {
   return useQuery({
     queryKey: ["esc", "summary", startDate, endDate],
     queryFn: ({ signal }) =>
@@ -85,7 +85,7 @@ export function useEscalationSummary(startDate: string, endDate: string) {
         { start_date: startDate, end_date: endDate },
         signal
       ),
-    enabled: Boolean(startDate && endDate),
+    enabled: Boolean(enabled && startDate && endDate),
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000,
   });
@@ -199,7 +199,8 @@ export function useRawTicketSearch(params: QueryParams, enabled = false) {
       fetchEscJson("e2e-task/raw-search", RawSearchResponseSchema, { ...params }, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
   });
 }
 
@@ -208,7 +209,8 @@ export function useDcMappingAudit(enabled = false) {
     queryKey: ["esc", "mapping"],
     queryFn: ({ signal }) => fetchEscJson("l4d/mapping", MappingResponseSchema, undefined, signal),
     enabled,
-    staleTime: 10 * 60_000,
+    staleTime: 30 * 60_000,
+    gcTime: 60 * 60_000,
     meta: { silent: true },
   });
 }

@@ -44,24 +44,29 @@ export function ServerWarmupOverlay({
     return () => clearTimeout(timer);
   }, [isLive]);
 
-  // Live elapsed timer while sleeping/booting
+  // Live elapsed timer while sleeping/booting; only mark wasBlocked when server actually returned !ok
   useEffect(() => {
+    if (isSleeping) {
+      wasBlockedRef.current = true;
+    }
     if (!shouldShow) {
       setElapsedSec(0);
       return;
     }
-    wasBlockedRef.current = true;
     const iv = setInterval(() => setElapsedSec((s) => s + 1), 1000);
     return () => clearInterval(iv);
-  }, [shouldShow]);
+  }, [shouldShow, isSleeping]);
 
-  // When server comes back online after sleeping/slow wake-up, notify & refresh data
+  // When server recovers from actual sleep (!ok -> ok), retry only failed or empty queries
   useEffect(() => {
     if (isLive && wasBlockedRef.current) {
       wasBlockedRef.current = false;
       setDismissed(false);
       showToast("Analytics server is live — loading dashboard data!", "emerald");
-      queryClient.invalidateQueries({ queryKey: ["esc"] });
+      queryClient.invalidateQueries({
+        queryKey: ["esc"],
+        predicate: (q) => q.state.status === "error" || !q.state.data,
+      });
     }
   }, [isLive, queryClient, showToast]);
 

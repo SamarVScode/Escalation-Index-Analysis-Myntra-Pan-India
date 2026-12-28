@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
+import { useNavigationProgress } from "@/components/shell/NavigationProgress";
 import { useCategory3Detail, useEscalationMatrix, useRawTicketSearch } from "@/lib/api/hooks";
 import {
   FWD_EI_THRESHOLD,
@@ -37,6 +38,7 @@ export function Cat3View() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, setFilter, openPivotModal } = useWorkspace();
+  const { startTransition } = useNavigationProgress();
 
   const [safetyOnly, setSafetyOnly] = useState(false);
   const [matrixDim, setMatrixDim] = useState<"region" | "cl" | "al" | "source_dc" | "dexter">("al");
@@ -142,6 +144,7 @@ export function Cat3View() {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                startTransition(`Loading tickets for ${row.original.category_3}`, "nav");
                 const sp = new URLSearchParams(searchParams.toString());
                 sp.set("category_3", row.original.category_3);
                 router.push(`/tickets?${sp.toString()}`);
@@ -154,7 +157,7 @@ export function Cat3View() {
         ),
       },
     ],
-    [router, searchParams, setFilter]
+    [router, searchParams, setFilter, startTransition]
   );
 
   // Full paginated + searchable Cross-Pivot Matrix (no hardcoded .slice(0, 80)!)

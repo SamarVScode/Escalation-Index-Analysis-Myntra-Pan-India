@@ -46,7 +46,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         defaultOptions: {
           queries: {
             refetchOnWindowFocus: false,
-            refetchOnReconnect: true,
+            refetchOnReconnect: false,
             staleTime: 5 * 60_000,
             gcTime: 15 * 60_000,
             retry: 1,

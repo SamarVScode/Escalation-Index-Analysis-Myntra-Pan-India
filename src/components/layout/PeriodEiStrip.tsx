@@ -96,6 +96,7 @@ export function PeriodEiStrip({
   externalLoading?: boolean;
 }) {
   const { datesList, endDate } = useWorkspace();
+  const hasAnchor = Boolean(datesList.length || endDate);
   const anchorYmd = datesList.length ? datesList[datesList.length - 1] : endDate || getDefaultD1IstYmd();
 
   const win = useMemo(() => compute5Periods(anchorYmd), [anchorYmd]);
@@ -112,7 +113,7 @@ export function PeriodEiStrip({
       dexter: scope?.dexter || undefined,
       leg: scope?.leg || undefined,
     },
-    !useExternal && Boolean(win.fetchStart && win.fetchEnd),
+    !useExternal && hasAnchor && Boolean(win.fetchStart && win.fetchEnd),
     { silent: true }
   );
 

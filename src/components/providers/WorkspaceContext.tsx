@@ -134,8 +134,11 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const urlEnd = searchParams.get("end") || "";
   const urlPreset = (searchParams.get("preset") as DatePresetKey | null) || "";
 
-  const startDate = urlStart || default1W.start;
-  const endDate = urlEnd || default1W.end;
+  // Wait for datesQuery before falling back to today's D-1 when URL omits dates,
+  // preventing a double API wave (e.g. 2026-12-27 followed by 2026-12-26).
+  const datesReady = Boolean(urlStart && urlEnd) || !datesQuery.isLoading;
+  const startDate = urlStart || (datesReady ? default1W.start : "");
+  const endDate = urlEnd || (datesReady ? default1W.end : "");
   const activePreset: DatePresetKey | "" = urlPreset || (!urlStart && !urlEnd ? "1W" : "");
 
   const filters: GlobalFilters = useMemo(
@@ -333,9 +336,27 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const openPivotModal = useCallback((ctx: PivotModalContext) => setPivotModal(ctx), []);
   const closePivotModal = useCallback(() => setPivotModal(null), []);
 
-  // Core queries
-  const filtersQuery = useFiltersMeta(startDate, endDate);
-  const summaryQuery = useEscalationSummary(startDate, endDate);
+  // Standalone focused profiles fetch their own detail endpoint and never read Pan-India summary/filters
+  const isStandaloneProfile = useMemo(() => {
+    if (
+      pathname.startsWith("/source-dc/") ||
+      pathname.startsWith("/dexters/") ||
+      pathname.startsWith("/hubs/") ||
+      pathname.startsWith("/cat3/")
+    ) {
+      return true;
+    }
+    if (pathname.startsWith("/agents/")) {
+      const seg = pathname.slice("/agents/".length).split("/")[0] || "";
+      const AGENT_SUBDIRS = new Set(["al", "cl", "dexter", "region", "source-dc"]);
+      return Boolean(seg && !AGENT_SUBDIRS.has(seg));
+    }
+    return false;
+  }, [pathname]);
+
+  // Core queries (skipped on standalone focused profiles)
+  const filtersQuery = useFiltersMeta(startDate, endDate, !isStandaloneProfile);
+  const summaryQuery = useEscalationSummary(startDate, endDate, !isStandaloneProfile);
 
   // Run reconciliation invariants automatically when base summary arrives
   useEffect(() => {
@@ -563,8 +584,8 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     cascadingOptions,
     filteredModel,
     allDexters: summaryQuery.data?.by_dexter || [],
-    summaryLoading: summaryQuery.isLoading,
-    summaryFetching: summaryQuery.isFetching,
+    summaryLoading: summaryQuery.isLoading || (!datesReady && !isStandaloneProfile),
+    summaryFetching: summaryQuery.isFetching || (!datesReady && !isStandaloneProfile),
     summaryError,
     dexterMatrix: dexterMatrixQuery.data,
     loadingScopedTrend: needScopedTrend && scopedTrendQuery.isFetching,
