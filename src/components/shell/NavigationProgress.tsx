@@ -182,11 +182,23 @@ function NavigationObserver({
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const anchor = (e.target as HTMLElement | null)?.closest("a[href]") as HTMLAnchorElement | null;
       if (!anchor) return;
+      if (anchor.hasAttribute("download")) return;
       if (anchor.target && anchor.target !== "_self") return;
       const rawHref = anchor.getAttribute("href");
-      if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:")) return;
+      if (
+        !rawHref ||
+        rawHref.startsWith("#") ||
+        rawHref.startsWith("mailto:") ||
+        rawHref.startsWith("tel:") ||
+        rawHref.startsWith("blob:") ||
+        rawHref.startsWith("data:") ||
+        rawHref.startsWith("javascript:")
+      ) {
+        return;
+      }
       try {
         const nextUrl = new URL(anchor.href, window.location.href);
+        if (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") return;
         if (nextUrl.origin !== window.location.origin) return;
         const cur = window.location.pathname + window.location.search;
         const next = nextUrl.pathname + nextUrl.search;
