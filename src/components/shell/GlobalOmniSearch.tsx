@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, Globe2, Loader2, Search, UserCheck, Users, Warehouse, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
+import { useNavigationProgress } from "@/components/shell/NavigationProgress";
 import { useAgentAnalytics } from "@/lib/api/hooks";
 
 export function GlobalOmniSearch({
@@ -24,6 +25,7 @@ export function GlobalOmniSearch({
     setGlobalQuery,
     openAgentDrawer,
   } = useWorkspace();
+  const { startTransition } = useNavigationProgress();
 
   const [open, setOpen] = useState(false);
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -67,7 +69,8 @@ export function GlobalOmniSearch({
       end_date: endDate,
       q: debouncedQuery,
     },
-    agentSearchEnabled
+    agentSearchEnabled,
+    { silent: true }
   );
 
   const matches = useMemo(() => {
@@ -102,6 +105,19 @@ export function GlobalOmniSearch({
 
   const navigateTo = (path: string) => {
     setOpen(false);
+    const decoded = (() => {
+      const seg = path.split("/").filter(Boolean)[1] || "";
+      try {
+        return decodeURIComponent(seg);
+      } catch {
+        return seg;
+      }
+    })();
+    startTransition(
+      decoded ? `Loading ${decoded}...` : "Loading profile...",
+      "nav",
+      "Fetching profile metrics from database..."
+    );
     router.push(withQs(path));
   };
 
@@ -278,6 +294,11 @@ export function GlobalOmniSearch({
                     onClick={() => {
                       setOpen(false);
                       if (validId) {
+                        startTransition(
+                          `Loading Agent profile: ${ag.agent_name || ag.casper_fhr_id}`,
+                          "nav",
+                          "Fetching profile metrics from database..."
+                        );
                         const sp = new URLSearchParams(searchParams.toString());
                         if (ag.agent_name) sp.set("name", ag.agent_name);
                         if (ag.dc) sp.set("dc", ag.dc);

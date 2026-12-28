@@ -112,7 +112,8 @@ export function PeriodEiStrip({
       dexter: scope?.dexter || undefined,
       leg: scope?.leg || undefined,
     },
-    !useExternal && Boolean(win.fetchStart && win.fetchEnd)
+    !useExternal && Boolean(win.fetchStart && win.fetchEnd),
+    { silent: true }
   );
 
   const isLoading = useExternal ? Boolean(externalLoading) : query.isLoading;

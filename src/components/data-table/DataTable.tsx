@@ -18,6 +18,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Loader2,
   Search,
   X,
 } from "lucide-react";
@@ -209,7 +210,20 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className={`w-full overflow-auto ${maxHeightClass}`}>
+      <div className="relative">
+        {(loading || fetching) && rows.length > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-[var(--bg-surface)]/75 backdrop-blur-[1.5px]"
+          >
+            <div className="flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2 text-[12px] font-bold text-[var(--ink-primary)] shadow-md">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+              <span>Loading records...</span>
+            </div>
+          </div>
+        )}
+        <div className={`w-full overflow-auto ${maxHeightClass}`}>
         <table className="w-full border-collapse text-[11.5px]">
           <thead>
             {table.getHeaderGroups().map((hg) => (
@@ -314,6 +328,7 @@ export function DataTable<T>({
             </tfoot>
           )}
         </table>
+      </div>
       </div>
 
       {/* Responsive Unified Pagination Footer */}

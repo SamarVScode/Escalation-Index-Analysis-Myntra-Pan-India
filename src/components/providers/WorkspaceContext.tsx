@@ -25,6 +25,7 @@ import {
 } from "@/lib/aggregation/math";
 import type { DateRow, FiltersMeta, MatrixResponse } from "@/lib/contracts/escalation";
 import { diagnosticsStore } from "@/lib/diagnostics/store";
+import { useNavigationProgress } from "@/components/shell/NavigationProgress";
 import { useToast } from "./AppProviders";
 
 export interface PivotModalContext {
@@ -112,6 +113,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { startTransition } = useNavigationProgress();
 
   // Derive date range + filters + drawer from URL cleanly with fallbacks
   const datesQuery = useIngestedDates(60);
@@ -203,6 +205,9 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
 
   const setDateRange = useCallback(
     (start: string, end: string, preset: DatePresetKey | "" = "") => {
+      if (start === startDate && end === endDate && preset === activePreset) return;
+      const label = preset ? `Loading ${preset} data...` : "Loading date range...";
+      startTransition(label, "filter", `${start} → ${end}`);
       updateUrlParams((sp) => {
         if (start) sp.set("start", start);
         else sp.delete("start");
@@ -212,7 +217,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
         else sp.delete("preset");
       });
     },
-    [updateUrlParams]
+    [startDate, endDate, activePreset, startTransition, updateUrlParams]
   );
 
   const applyPreset = useCallback(
@@ -225,8 +230,13 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
 
   const setFilter = useCallback(
     (key: keyof GlobalFilters, value: string) => {
+      const clean = value.trim();
+      if (clean === filters[key]) return;
+      startTransition(
+        clean ? `Filtering by ${key.replace(/_/g, " ").toUpperCase()}: ${clean}` : `Clearing ${key.replace(/_/g, " ")} filter...`,
+        "filter"
+      );
       updateUrlParams((sp) => {
-        const clean = value.trim();
         if (clean) sp.set(key, clean);
         else sp.delete(key);
         // Reset downstream selections cleanly when parent changes
@@ -247,46 +257,55 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
         }
       });
     },
-    [updateUrlParams]
+    [filters, startTransition, updateUrlParams]
   );
 
   const clearFilter = useCallback(
     (key: keyof GlobalFilters | "_global") => {
+      startTransition(key === "_global" ? "Clearing search..." : `Clearing ${key.replace(/_/g, " ")} filter...`, "filter");
       updateUrlParams((sp) => {
         if (key === "_global") sp.delete("q");
         else sp.delete(key);
       });
     },
-    [updateUrlParams]
+    [startTransition, updateUrlParams]
   );
 
   const resetAllFilters = useCallback(() => {
+    const hasAny =
+      (Object.keys(filters) as (keyof GlobalFilters)[]).some((k) => Boolean(filters[k])) ||
+      Boolean(globalQuery);
+    if (!hasAny) return;
+    startTransition("Resetting all filters...", "filter");
     updateUrlParams((sp) => {
       (Object.keys(EMPTY_FILTERS) as (keyof GlobalFilters)[]).forEach((k) => sp.delete(k));
       sp.delete("q");
     });
-  }, [updateUrlParams]);
+  }, [filters, globalQuery, startTransition, updateUrlParams]);
 
   const setGlobalQuery = useCallback(
     (q: string) => {
+      const clean = q.trim();
+      if (clean === globalQuery) return;
+      startTransition(clean ? `Searching "${clean}"...` : "Clearing search...", "filter");
       updateUrlParams((sp) => {
-        const clean = q.trim();
         if (clean) sp.set("q", clean);
         else sp.delete("q");
       });
     },
-    [updateUrlParams]
+    [globalQuery, startTransition, updateUrlParams]
   );
 
   const openHubDrawer = useCallback(
     (dexter: string) => {
       if (!dexter) return;
+      startTransition(`Loading Dexter profile: ${dexter}`, "nav", "Fetching profile metrics from database...");
       const sp = new URLSearchParams(searchParams.toString());
       ["hub", "agent_id", "agent_name", "agent_dc"].forEach((k) => sp.delete(k));
       const qs = sp.toString();
       router.push(`/dexters/${encodeURIComponent(dexter)}${qs ? `?${qs}` : ""}`);
     },
-    [router, searchParams]
+    [router, searchParams, startTransition]
   );
 
   const closeHubDrawer = useCallback(() => undefined, []);
@@ -297,6 +316,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       const aname = (agent.agent_name || "").trim();
       if (!cid && !aname) return;
       const id = cid && cid.toUpperCase() !== "NA" ? cid : aname;
+      startTransition(`Loading Agent profile: ${aname || cid}`, "nav", "Fetching profile metrics from database...");
       const sp = new URLSearchParams(searchParams.toString());
       ["hub", "agent_id", "agent_dc"].forEach((k) => sp.delete(k));
       sp.delete("agent_name");
@@ -305,7 +325,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       const qs = sp.toString();
       router.push(`/agents/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`);
     },
-    [router, searchParams]
+    [router, searchParams, startTransition]
   );
 
   const closeAgentDrawer = useCallback(() => undefined, []);
@@ -394,11 +414,12 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   }, [filters, globalQuery]);
 
   const refreshAll = useCallback(async () => {
+    startTransition("Refreshing latest data...", "refresh", "Syncing fresh records from database...");
     showToast("Refreshing data from server...", "cobalt");
     await queryClient.invalidateQueries({ queryKey: ["esc"] });
     await queryClient.refetchQueries({ queryKey: ["esc"], type: "active" });
     showToast("Fresh data synced", "emerald");
-  }, [queryClient, showToast]);
+  }, [queryClient, showToast, startTransition]);
 
   const exportActiveXlsx = useCallback(
     async (overrideView?: string, extra?: Record<string, string | number | undefined>) => {

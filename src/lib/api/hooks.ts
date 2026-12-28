@@ -113,7 +113,7 @@ export function useEscalationMatrix(
   });
 }
 
-export function useScopedTrend(params: QueryParams, enabled = true) {
+export function useScopedTrend(params: QueryParams, enabled = true, options?: { silent?: boolean }) {
   return useQuery({
     queryKey: ["esc", "trend", params],
     queryFn: ({ signal }) =>
@@ -121,6 +121,7 @@ export function useScopedTrend(params: QueryParams, enabled = true) {
     enabled: Boolean(enabled && params.start_date && params.end_date),
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000,
+    meta: options?.silent ? { silent: true } : undefined,
   });
 }
 
@@ -208,10 +209,11 @@ export function useDcMappingAudit(enabled = false) {
     queryFn: ({ signal }) => fetchEscJson("l4d/mapping", MappingResponseSchema, undefined, signal),
     enabled,
     staleTime: 10 * 60_000,
+    meta: { silent: true },
   });
 }
 
-export function useAgentAnalytics(params: QueryParams, enabled = true) {
+export function useAgentAnalytics(params: QueryParams, enabled = true, options?: { silent?: boolean }) {
   return useQuery({
     queryKey: ["esc", "agent-analytics", params],
     queryFn: ({ signal }) =>
@@ -220,6 +222,7 @@ export function useAgentAnalytics(params: QueryParams, enabled = true) {
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000,
+    meta: options?.silent ? { silent: true } : undefined,
   });
 }
 

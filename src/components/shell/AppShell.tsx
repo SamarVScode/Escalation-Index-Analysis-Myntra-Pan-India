@@ -40,7 +40,7 @@ import type { DatePresetKey } from "@/lib/aggregation/math";
 import { GlobalOmniSearch } from "./GlobalOmniSearch";
 import { ServerWarmupOverlay } from "./ServerWarmupOverlay";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { NavigationProgress } from "./NavigationProgress";
+import { ContentLoaderOverlay, NavigationProgress } from "./NavigationProgress";
 
 const PivotModal = dynamic(
   () => import("@/components/overlays/PivotModal").then((m) => m.PivotModal),
@@ -672,7 +672,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-[1680px] flex-1 space-y-3 p-2.5 sm:p-3">
+        <main className="relative mx-auto w-full max-w-[1680px] flex-1 space-y-3 p-2.5 sm:p-3">
+          <ContentLoaderOverlay />
           {!isFocusedProfile && summaryError && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-4 py-2.5 text-[13px] text-[var(--rose)]">
               <div className="flex items-center gap-2">
