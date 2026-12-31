@@ -279,6 +279,52 @@ export interface MiniTopItem {
   secondaryBreach?: boolean;
 }
 
+function Top3MetricPill({
+  label,
+  value,
+  tone,
+  breach,
+}: {
+  label?: string;
+  value: string;
+  tone: "fwd" | "rev" | "neutral";
+  breach?: boolean;
+}) {
+  const pillClass = breach
+    ? "border-[var(--rose-border)] bg-[var(--rose-soft)] text-[var(--rose)]"
+    : tone === "fwd"
+      ? "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200"
+      : tone === "rev"
+        ? "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-500/35 dark:bg-teal-500/15 dark:text-teal-200"
+        : "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]";
+
+  const labelClass = breach
+    ? "bg-[var(--rose)]/15 text-[var(--rose)]"
+    : tone === "fwd"
+      ? "bg-indigo-600/15 text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-200"
+      : tone === "rev"
+        ? "bg-teal-600/15 text-teal-700 dark:bg-teal-400/20 dark:text-teal-200"
+        : "bg-[var(--accent)]/15 text-[var(--accent)]";
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 font-mono-num text-[11.5px] font-bold leading-tight whitespace-nowrap ${
+        label ? "pl-1 pr-2.5" : "px-2.5"
+      } ${pillClass}`}
+      title={label === "F" ? "Forward EI" : label === "R" ? "Reverse EI" : undefined}
+    >
+      {label ? (
+        <span
+          className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold uppercase ${labelClass}`}
+        >
+          {label}
+        </span>
+      ) : null}
+      <span>{value}</span>
+    </span>
+  );
+}
+
 /** Compact ranked Top-3 card used on Overview and every profile Overview tab. */
 export function Top3MiniCard({
   title,
@@ -293,70 +339,89 @@ export function Top3MiniCard({
 }) {
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card">
-      <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-2.5 py-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[var(--ink-secondary)]">
+      <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[var(--ink-secondary)]">
         {title}
       </div>
       {loading ? (
         <div className="space-y-1.5 p-2.5">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-6 animate-pulse rounded bg-[var(--bg-subtle)]" />
+            <div key={i} className="h-8 animate-pulse rounded bg-[var(--bg-subtle)]" />
           ))}
         </div>
       ) : errorText ? (
-        <div className="px-2.5 py-4 text-center text-[11px] font-medium text-[var(--rose)]">{errorText}</div>
+        <div className="px-3 py-4 text-center text-[11px] font-medium text-[var(--rose)]">{errorText}</div>
       ) : items.length === 0 ? (
-        <div className="px-2.5 py-4 text-center text-[11px] text-[var(--ink-faint)]">No data</div>
+        <div className="px-3 py-4 text-center text-[11px] text-[var(--ink-faint)]">No data</div>
       ) : (
         <div className="divide-y divide-[var(--border-soft)]">
           {items.map((it, idx) => {
-            const inner = (
-              <>
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
+            const hasDual = it.secondary !== undefined;
+            const inner = hasDual ? (
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <div className="flex min-w-0 items-start gap-2">
+                  <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
                     {idx + 1}
                   </span>
-                  <div className="min-w-0">
-                    <div className="truncate text-[11.5px] font-bold text-[var(--ink-primary)]" title={it.name}>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12px] font-bold text-[var(--ink-primary)]" title={it.name}>
                       {it.name}
                     </div>
-                    <div className="truncate font-mono-num text-[10px] text-[var(--ink-muted)]" title={it.sub}>
+                    <div className="truncate font-mono-num text-[10.5px] text-[var(--ink-muted)]" title={it.sub}>
                       {it.sub}
                     </div>
                   </div>
                 </div>
-                {it.secondary !== undefined ? (
-                  <div className="flex shrink-0 flex-col items-end font-mono-num text-[11.5px] font-extrabold leading-snug">
-                    <span className={it.breach ? "text-[var(--rose)]" : "text-[#4F46E5] dark:text-[#818CF8]"}>
-                      {it.primaryLabel ? `${it.primaryLabel} ` : ""}{it.primary}
-                    </span>
-                    <span className={it.secondaryBreach ? "text-[var(--rose)]" : "text-[#0F766E] dark:text-[#2DD4BF]"}>
-                      {it.secondaryLabel ? `${it.secondaryLabel} ` : ""}{it.secondary}
-                    </span>
-                  </div>
-                ) : (
-                  <span
-                    className={`shrink-0 font-mono-num text-[11.5px] font-extrabold ${
-                      it.breach ? "text-[var(--rose)]" : "text-[var(--accent)]"
-                    }`}
-                  >
-                    {it.primary}
+                <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                  <Top3MetricPill
+                    label={it.primaryLabel}
+                    value={it.primary}
+                    tone="fwd"
+                    breach={it.breach}
+                  />
+                  <Top3MetricPill
+                    label={it.secondaryLabel}
+                    value={it.secondary ?? "—"}
+                    tone="rev"
+                    breach={it.secondaryBreach}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
+                    {idx + 1}
                   </span>
-                )}
-              </>
+                  <div className="min-w-0">
+                    <div className="truncate text-[12px] font-bold text-[var(--ink-primary)]" title={it.name}>
+                      {it.name}
+                    </div>
+                    <div className="truncate font-mono-num text-[10.5px] text-[var(--ink-muted)]" title={it.sub}>
+                      {it.sub}
+                    </div>
+                  </div>
+                </div>
+                <Top3MetricPill
+                  label={it.primaryLabel}
+                  value={it.primary}
+                  tone="neutral"
+                  breach={it.breach}
+                />
+              </div>
             );
             if (it.href) {
               return (
                 <AppLink
                   key={it.key}
                   href={it.href}
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 transition-colors hover:bg-[var(--accent-soft)]"
+                  className="block px-3 py-2 transition-colors hover:bg-[var(--accent-soft)]"
                 >
                   {inner}
                 </AppLink>
               );
             }
             return (
-              <div key={it.key} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+              <div key={it.key} className="px-3 py-2">
                 {inner}
               </div>
             );
