@@ -111,7 +111,7 @@ export function PeriodEiStrip({
     {
       start_date: win.fetchStart,
       end_date: win.fetchEnd,
-      include_cat3: false,
+      include_cat3: true,
       region: scope?.region || undefined,
       cl: scope?.cl || undefined,
       al: scope?.al || undefined,
@@ -216,18 +216,20 @@ export function PeriodEiStrip({
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-num">
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[10.5px] font-mono-num">
                   <span
-                    className="inline-flex items-center gap-1 rounded border border-amber-300/70 bg-amber-50 px-1.5 py-0.5 font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+                    className="inline-flex items-center justify-between gap-1 rounded border border-amber-300/80 bg-amber-50 px-2 py-1 font-bold text-amber-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300"
                     title="Incorrectly Marked Delivered"
                   >
-                    IMD {fmtInt(b.imd)}
+                    <span>IMD</span>
+                    <span className="text-[11.5px] font-extrabold">{fmtInt(b.imd)}</span>
                   </span>
                   <span
-                    className="inline-flex items-center gap-1 rounded border border-teal-300/70 bg-teal-50 px-1.5 py-0.5 font-bold text-teal-800 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-300"
+                    className="inline-flex items-center justify-between gap-1 rounded border border-teal-300/80 bg-teal-50 px-2 py-1 font-bold text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300"
                     title="Picked Up Not Delivered To WH"
                   >
-                    PNDWH {fmtInt(b.pndwh)}
+                    <span>PNDWH</span>
+                    <span className="text-[11.5px] font-extrabold">{fmtInt(b.pndwh)}</span>
                   </span>
                 </div>
               </div>

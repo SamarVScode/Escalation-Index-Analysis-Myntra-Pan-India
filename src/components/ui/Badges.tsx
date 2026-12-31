@@ -13,7 +13,7 @@ export function EiBadge({
   threshold: number;
 }) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) {
-    return <span className="font-mono-num text-[11px] text-[var(--ink-faint)]">—</span>;
+    return <span className="font-mono-num text-[11.5px] text-[var(--ink-faint)]">—</span>;
   }
   const num = Number(value);
   const breach = num > threshold;
@@ -21,8 +21,8 @@ export function EiBadge({
     <span
       className={
         breach
-          ? "inline-flex items-center gap-1.5 rounded-full border border-[var(--rose-border)] bg-[var(--rose-soft)] px-2 py-0.5 font-mono-num text-[11px] font-bold text-[var(--rose)]"
-          : "inline-flex items-center gap-1.5 px-1 py-0.5 font-mono-num text-[11px] font-semibold text-[var(--ink-secondary)]"
+          ? "inline-flex min-w-[54px] items-center justify-end gap-1.5 rounded-full border border-[var(--rose-border)] bg-[var(--rose-soft)] px-2 py-0.5 font-mono-num text-[11.5px] font-bold text-[var(--rose)]"
+          : "inline-flex min-w-[54px] items-center justify-end gap-1.5 px-1.5 py-0.5 font-mono-num text-[11.5px] font-semibold text-[var(--ink-secondary)]"
       }
     >
       <span

@@ -223,8 +223,8 @@ export function DataTable<T>({
             </div>
           </div>
         )}
-        <div className={`w-full overflow-auto ${maxHeightClass}`}>
-        <table className="w-full border-collapse text-[11.5px]">
+        <div className={`w-full overflow-auto scroll-smooth ${maxHeightClass}`}>
+        <table className="w-full border-collapse text-[12px]">
           <thead>
             {table.getHeaderGroups().map((hg, hgIdx, hgArr) => {
               const isGrouped = hgArr.length > 1;
@@ -235,36 +235,44 @@ export function DataTable<T>({
                     if (header.isPlaceholder) {
                       const stickyCls =
                         stickyFirstCol && idx === 0
-                          ? "sticky left-0 z-20 border-r border-[var(--border-hairline)]"
+                          ? "sticky left-0 z-20 border-r border-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                           : "";
                       return (
                         <th
                           key={header.id}
                           colSpan={header.colSpan}
-                          className={`sticky top-0 z-10 h-7 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 ${stickyCls}`}
+                          className={`sticky top-0 z-10 h-7 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 ${stickyCls}`}
                         />
                       );
                     }
                     const canSort = !isGroupRow && sortingEnabled && header.column.getCanSort();
                     const sorted = !isGroupRow && sortingEnabled ? header.column.getIsSorted() : false;
-                    const meta = header.column.columnDef.meta as { numeric?: boolean; groupStart?: boolean; groupHeader?: boolean } | undefined;
+                    const meta = header.column.columnDef.meta as {
+                      numeric?: boolean;
+                      groupStart?: boolean;
+                      groupHeader?: boolean;
+                      groupBg?: string;
+                    } | undefined;
                     const stickyCls =
                       stickyFirstCol && idx === 0 && !isGroupRow
-                        ? "sticky left-0 z-20 border-r border-[var(--border-hairline)]"
+                        ? "sticky left-0 z-20 border-r border-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                         : "";
                     const groupBorderCls =
                       isGroupRow || meta?.groupStart
-                        ? "border-l border-[var(--border-hairline)]"
+                        ? "border-l-2 border-[var(--border-hairline)]"
                         : "";
                     const topCls = isGrouped && !isGroupRow ? "top-[28px]" : "top-0";
+                    const bgCls = isGroupRow
+                      ? (meta?.groupBg || "bg-[var(--bg-canvas)]/95")
+                      : "bg-[var(--bg-subtle)]";
                     return (
                       <th
                         key={header.id}
                         colSpan={header.colSpan}
                         onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                        className={`sticky ${topCls} z-10 ${isGroupRow ? "h-7 text-center text-[10px]" : "h-8 text-[10.5px]"} whitespace-nowrap border-b ${
-                          isGroupRow ? "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90" : "border-[var(--border-strong)] bg-[var(--bg-subtle)]"
-                        } px-2.5 font-bold uppercase tracking-wide select-none ${
+                        className={`sticky ${topCls} z-10 ${isGroupRow ? "h-7 text-center text-[10.5px]" : "h-8 text-[10.5px]"} whitespace-nowrap border-b ${
+                          isGroupRow ? "border-[var(--border-hairline)]" : "border-[var(--border-strong)]"
+                        } ${bgCls} px-3 font-bold uppercase tracking-wide select-none ${
                           isGroupRow ? "text-center" : meta?.numeric ? "text-right" : "text-left"
                         } ${canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${
                           sorted ? "text-[var(--accent)]" : "text-[var(--ink-secondary)]"
@@ -330,13 +338,13 @@ export function DataTable<T>({
                     const meta = cell.column.columnDef.meta as { numeric?: boolean; groupStart?: boolean } | undefined;
                     const stickyCls =
                       stickyFirstCol && idx === 0
-                        ? "sticky left-0 z-[5] bg-[var(--bg-surface)] group-hover:bg-[var(--accent-soft)] border-r border-[var(--border-hairline)]"
+                        ? "sticky left-0 z-[5] bg-[var(--bg-surface)] group-hover:bg-[var(--accent-soft)] border-r border-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                         : "";
-                    const groupBorderCls = meta?.groupStart ? "border-l border-[var(--border-soft)]" : "";
+                    const groupBorderCls = meta?.groupStart ? "border-l-2 border-[var(--border-hairline)]" : "";
                     return (
                       <td
                         key={cell.id}
-                        className={`h-8 whitespace-nowrap px-2.5 text-[var(--ink-primary)] ${
+                        className={`h-9 whitespace-nowrap px-3 text-[var(--ink-primary)] ${
                           meta?.numeric ? "text-right font-mono-num" : "text-left"
                         } ${groupBorderCls} ${stickyCls}`}
                       >

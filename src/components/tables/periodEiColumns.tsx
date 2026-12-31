@@ -8,17 +8,43 @@ import {
   type PeriodEiCell,
   type PeriodEiEntity,
 } from "@/lib/contracts/escalation";
+import { EiBadge } from "@/components/ui/Badges";
 import { fmtEI, fmtInt, fmtShortYmd } from "@/lib/aggregation/math";
 
 const numMeta = { numeric: true } as const;
 
 export type PeriodKey = "today" | "yesterday" | "this_week" | "prev_week";
 
-export const PERIOD_DEFS: Array<{ key: PeriodKey; label: string }> = [
-  { key: "today", label: "Today" },
-  { key: "yesterday", label: "Yesterday" },
-  { key: "this_week", label: "This Week" },
-  { key: "prev_week", label: "Prev Week" },
+export const PERIOD_DEFS: Array<{
+  key: PeriodKey;
+  label: string;
+  headerBg: string;
+  accentText: string;
+}> = [
+  {
+    key: "today",
+    label: "Today",
+    headerBg: "bg-indigo-50/90 dark:bg-indigo-950/50",
+    accentText: "text-indigo-700 dark:text-indigo-300",
+  },
+  {
+    key: "yesterday",
+    label: "Yesterday",
+    headerBg: "bg-slate-100/90 dark:bg-slate-800/60",
+    accentText: "text-slate-700 dark:text-slate-200",
+  },
+  {
+    key: "this_week",
+    label: "This Week",
+    headerBg: "bg-blue-50/90 dark:bg-blue-950/50",
+    accentText: "text-blue-700 dark:text-blue-300",
+  },
+  {
+    key: "prev_week",
+    label: "Prev Week",
+    headerBg: "bg-teal-50/90 dark:bg-teal-950/50",
+    accentText: "text-teal-700 dark:text-teal-300",
+  },
 ];
 
 /** Clean pill badge for Category 3 share percentage so it never runs into counts. */
@@ -31,37 +57,40 @@ export function SharePill({ value }: { value: number | null | undefined }) {
   );
 }
 
-/** Stacked Fwd / Rev EI cell for a single period window (Today / Yesterday / This Week / Prev Week). */
-export function StackedPeriodEiCell({ cell }: { cell?: PeriodEiCell | null }) {
-  if (!cell || ((cell.ofd ?? 0) <= 0 && (cell.ofp ?? 0) <= 0 && (cell.fwd ?? 0) <= 0 && (cell.rev ?? 0) <= 0)) {
-    return <span className="font-mono-num text-[10.5px] text-[var(--ink-faint)]">—</span>;
+function PeriodEiBadgeCell({
+  val,
+  tasks,
+  vol,
+  volLabel,
+  threshold,
+}: {
+  val: number | null | undefined;
+  tasks: number;
+  vol: number;
+  volLabel: string;
+  threshold: number;
+}) {
+  if (vol <= 0 && tasks <= 0) {
+    return <span className="font-mono-num text-[11.5px] text-[var(--ink-faint)]">—</span>;
   }
-  const fwdBreach = cell.fwd_ei !== null && cell.fwd_ei !== undefined && cell.fwd_ei > FWD_EI_THRESHOLD;
-  const revBreach = cell.rev_ei !== null && cell.rev_ei !== undefined && cell.rev_ei > REV_EI_THRESHOLD;
-  const title = `Fwd: ${fmtInt(cell.fwd)}/${fmtInt(cell.ofd)} (${fmtEI(cell.fwd_ei)}) · Rev: ${fmtInt(cell.rev)}/${fmtInt(cell.ofp)} (${fmtEI(cell.rev_ei)})`;
-
+  const tip = `${fmtInt(tasks)} / ${fmtInt(vol)} ${volLabel} (EI ${fmtEI(val)})`;
   return (
-    <div className="inline-flex flex-col items-end font-mono-num text-[10.5px] font-extrabold leading-[1.2]" title={title}>
-      <span className={fwdBreach ? "text-[var(--rose)]" : "text-[#4F46E5] dark:text-[#818CF8]"}>
-        F {cell.ofd > 0 ? fmtEI(cell.fwd_ei) : "—"}
-      </span>
-      <span className={revBreach ? "text-[var(--rose)]" : "text-[#0F766E] dark:text-[#2DD4BF]"}>
-        R {cell.ofp > 0 ? fmtEI(cell.rev_ei) : "—"}
-      </span>
-    </div>
+    <span className="inline-flex justify-end" title={tip}>
+      <EiBadge value={vol > 0 ? val ?? null : null} threshold={threshold} />
+    </span>
   );
 }
 
 function CaseCountCell({ value, tone }: { value: number; tone: "imd" | "pndwh" }) {
   if (!value) {
-    return <span className="font-mono-num text-[10.5px] text-[var(--ink-faint)]">0</span>;
+    return <span className="font-mono-num text-[11px] font-medium text-[var(--ink-faint)]">0</span>;
   }
   const cls =
     tone === "imd"
-      ? "border-amber-300/70 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
-      : "border-teal-300/70 bg-teal-50 text-teal-800 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-300";
+      ? "border-amber-300/80 bg-amber-50 text-amber-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300"
+      : "border-teal-300/80 bg-teal-50 text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300";
   return (
-    <span className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono-num text-[10.5px] font-bold leading-none ${cls}`}>
+    <span className={`inline-flex min-w-[26px] items-center justify-center rounded-full border px-2 py-0.5 font-mono-num text-[11px] font-bold leading-none ${cls}`}>
       {fmtInt(value)}
     </span>
   );
@@ -74,39 +103,83 @@ function formatPeriodSpan(meta?: { start: string; end: string }): string {
 }
 
 /**
- * Builds the 4 grouped period blocks in exact order:
- * TODAY [EI | IMD | PNDWH] · YESTERDAY [EI | IMD | PNDWH] · THIS WEEK [EI | IMD | PNDWH] · PREV WEEK [EI | IMD | PNDWH]
+ * Builds 4 spacious, horizontally scrollable grouped period blocks in exact order:
+ * TODAY [Fwd EI | Rev EI | IMD | PNDWH] · YESTERDAY [...] · THIS WEEK [...] · PREV WEEK [...]
  */
 export function buildPeriodEiColumnGroups<T>(
   getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
   periodsMeta?: Record<string, { start: string; end: string }>
 ): ColumnDef<T, unknown>[] {
-  return PERIOD_DEFS.map(({ key, label }) => {
+  return PERIOD_DEFS.map(({ key, label, headerBg, accentText }) => {
     const span = formatPeriodSpan(periodsMeta?.[key]);
     return {
       id: `grp_${key}`,
       header: () => (
-        <span className="inline-flex items-center gap-1">
+        <span className={`inline-flex items-center gap-1.5 ${accentText}`}>
           <span>{label}</span>
-          {span && <span className="font-mono-num text-[9px] font-semibold text-[var(--ink-faint)] normal-case">{span}</span>}
+          {span && (
+            <span className="font-mono-num text-[10px] font-semibold opacity-75 normal-case">
+              {span}
+            </span>
+          )}
         </span>
       ),
-      meta: { groupHeader: true },
+      meta: { groupHeader: true, groupBg: headerBg },
       columns: [
         {
-          id: `${key}_ei`,
-          header: () => <span className="block text-right">EI</span>,
+          id: `${key}_fwd_ei`,
+          header: () => (
+            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]">
+              Fwd EI
+            </span>
+          ),
           accessorFn: (row) => {
             const c = getEntityPeriod(row)?.[key];
-            return c?.fwd_ei ?? -1;
+            return c && c.ofd > 0 ? (c.fwd_ei ?? 0) : -1;
           },
           meta: { ...numMeta, groupStart: true },
-          cell: ({ row }) => <StackedPeriodEiCell cell={getEntityPeriod(row.original)?.[key]} />,
+          cell: ({ row }) => {
+            const c: PeriodEiCell | undefined = getEntityPeriod(row.original)?.[key];
+            return (
+              <PeriodEiBadgeCell
+                val={c?.fwd_ei}
+                tasks={c?.fwd ?? 0}
+                vol={c?.ofd ?? 0}
+                volLabel="OFD"
+                threshold={FWD_EI_THRESHOLD}
+              />
+            );
+          },
+        },
+        {
+          id: `${key}_rev_ei`,
+          header: () => (
+            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">
+              Rev EI
+            </span>
+          ),
+          accessorFn: (row) => {
+            const c = getEntityPeriod(row)?.[key];
+            return c && c.ofp > 0 ? (c.rev_ei ?? 0) : -1;
+          },
+          meta: numMeta,
+          cell: ({ row }) => {
+            const c: PeriodEiCell | undefined = getEntityPeriod(row.original)?.[key];
+            return (
+              <PeriodEiBadgeCell
+                val={c?.rev_ei}
+                tasks={c?.rev ?? 0}
+                vol={c?.ofp ?? 0}
+                volLabel="OFP"
+                threshold={REV_EI_THRESHOLD}
+              />
+            );
+          },
         },
         {
           id: `${key}_imd`,
           header: () => (
-            <span className="block text-right" title="Incorrectly Marked Delivered">
+            <span className="block text-right text-amber-700 dark:text-amber-400" title="Incorrectly Marked Delivered">
               IMD
             </span>
           ),
@@ -117,7 +190,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_pndwh`,
           header: () => (
-            <span className="block text-right" title="Picked Up Not Delivered To WH">
+            <span className="block text-right text-teal-700 dark:text-teal-400" title="Picked Up Not Delivered To WH">
               PNDWH
             </span>
           ),
@@ -136,19 +209,19 @@ export function buildTrailingTaskColumns<T>(
 ): ColumnDef<T, unknown> {
   return {
     id: "grp_tasks",
-    header: () => <span>Tasks (Range)</span>,
-    meta: { groupHeader: true },
+    header: () => <span className="text-[var(--ink-primary)]">Tasks (Range)</span>,
+    meta: { groupHeader: true, groupBg: "bg-emerald-50/80 dark:bg-emerald-950/40" },
     columns: [
       {
         id: "forward_task",
-        header: () => <span className="block text-right">Fwd</span>,
+        header: () => <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]">Fwd</span>,
         accessorFn: (row) => getCounts(row).fwd,
         meta: { ...numMeta, groupStart: true },
         cell: ({ row }) => {
           const c = getCounts(row.original);
           return (
             <span
-              className="font-semibold text-[#4F46E5] dark:text-[#818CF8]"
+              className="font-mono-num text-[12px] font-bold text-[#4F46E5] dark:text-[#818CF8]"
               title={c.ofd !== undefined ? `OFD: ${fmtInt(c.ofd)}` : undefined}
             >
               {fmtInt(c.fwd)}
@@ -158,14 +231,14 @@ export function buildTrailingTaskColumns<T>(
       },
       {
         id: "reverse_task",
-        header: () => <span className="block text-right">Rev</span>,
+        header: () => <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">Rev</span>,
         accessorFn: (row) => getCounts(row).rev,
         meta: numMeta,
         cell: ({ row }) => {
           const c = getCounts(row.original);
           return (
             <span
-              className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]"
+              className="font-mono-num text-[12px] font-bold text-[#0F766E] dark:text-[#2DD4BF]"
               title={c.ofp !== undefined ? `OFP: ${fmtInt(c.ofp)}` : undefined}
             >
               {fmtInt(c.rev)}
@@ -178,7 +251,11 @@ export function buildTrailingTaskColumns<T>(
         header: () => <span className="block text-right">Total</span>,
         accessorFn: (row) => getCounts(row).total,
         meta: numMeta,
-        cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span>,
+        cell: ({ getValue }) => (
+          <span className="font-mono-num text-[12.5px] font-extrabold text-[var(--ink-primary)]">
+            {fmtInt(getValue() as number)}
+          </span>
+        ),
       },
     ],
   };

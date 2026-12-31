@@ -325,7 +325,7 @@ export function Top3MiniCard({
                   </div>
                 </div>
                 {it.secondary !== undefined ? (
-                  <div className="flex shrink-0 flex-col items-end font-mono-num text-[10.5px] font-extrabold leading-tight">
+                  <div className="flex shrink-0 flex-col items-end font-mono-num text-[11.5px] font-extrabold leading-snug">
                     <span className={it.breach ? "text-[var(--rose)]" : "text-[#4F46E5] dark:text-[#818CF8]"}>
                       {it.primaryLabel ? `${it.primaryLabel} ` : ""}{it.primary}
                     </span>
