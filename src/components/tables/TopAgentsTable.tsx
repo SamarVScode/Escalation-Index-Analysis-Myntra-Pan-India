@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { usePeriodEiMatrix } from "@/lib/api/hooks";
 import {
+  buildAgentShortPeriodMap,
   buildPeriodEiColumnGroups,
   buildTrailingTaskColumns,
   lookupAgentPeriodEi,
@@ -36,6 +37,8 @@ export function TopAgentsTable({
   agents,
   showDexter = false,
   showSourceDc = false,
+  scopeSourceDc,
+  scopeDexter,
   periodByAgent,
   periodsMeta,
   defaultPageSize = 15,
@@ -45,6 +48,8 @@ export function TopAgentsTable({
   agents: TopAgentRow[];
   showDexter?: boolean;
   showSourceDc?: boolean;
+  scopeSourceDc?: string;
+  scopeDexter?: string;
   periodByAgent?: Record<string, PeriodEiEntity>;
   periodsMeta?: Record<string, { start: string; end: string }>;
   defaultPageSize?: number;
@@ -52,9 +57,17 @@ export function TopAgentsTable({
   fetching?: boolean;
 }) {
   const { anchorYmd } = useWorkspace();
-  const periodQuery = usePeriodEiMatrix(anchorYmd, true, Boolean(anchorYmd && !periodByAgent));
+  const periodQuery = usePeriodEiMatrix(
+    anchorYmd,
+    true,
+    Boolean(anchorYmd && !periodByAgent),
+    scopeSourceDc || scopeDexter
+      ? { source_dc: scopeSourceDc, dexter: scopeDexter }
+      : undefined
+  );
   const resolvedByAgent = periodByAgent ?? periodQuery.data?.by_agent;
   const resolvedPeriods = periodsMeta ?? periodQuery.data?.periods;
+  const shortMap = useMemo(() => buildAgentShortPeriodMap(resolvedByAgent), [resolvedByAgent]);
 
   const columns = useMemo<ColumnDef<TopAgentRow, unknown>[]>(() => {
     const cols: ColumnDef<TopAgentRow, unknown>[] = [
@@ -71,7 +84,7 @@ export function TopAgentsTable({
         ),
       },
       ...buildPeriodEiColumnGroups<TopAgentRow>(
-        (r) => lookupAgentPeriodEi(resolvedByAgent, r),
+        (r) => lookupAgentPeriodEi(resolvedByAgent, r, shortMap),
         resolvedPeriods
       ),
       buildTrailingTaskColumns<TopAgentRow>((r) => ({
@@ -168,21 +181,40 @@ export function TopAgentsTable({
     );
 
     return cols;
-  }, [showDexter, showSourceDc, resolvedByAgent, resolvedPeriods]);
+  }, [showDexter, showSourceDc, resolvedByAgent, resolvedPeriods, shortMap]);
 
   return (
-    <DataTable
-      data={agents}
-      columns={columns}
-      initialSorting={[{ id: "total_tasks", desc: true }]}
-      defaultPageSize={defaultPageSize}
-      stickyFirstCol
-      searchable
-      searchPlaceholder="Search agent, Casper ID, hub, Cat 3..."
-      maxHeightClass="max-h-[480px]"
-      loading={loading}
-      fetching={fetching || periodQuery.isFetching}
-      emptyText="No attributed agent tasks in this range. Agent attribution is mapped directly from the Raw sheet's FWD/REV agent columns."
-    />
+    <div className="w-full min-w-0">
+      {!periodByAgent && periodQuery.isError && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
+          <span>Unable to load Today / Yesterday / This Week / Prev Week agent EI data.</span>
+          <button
+            type="button"
+            onClick={() => void periodQuery.refetch()}
+            className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold hover:opacity-90"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {!periodByAgent && periodQuery.isLoading && !resolvedByAgent && (
+        <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)]">
+          Loading Today / Yesterday / This Week / Prev Week agent EI &amp; IMD / PNDWH counts...
+        </div>
+      )}
+      <DataTable
+        data={agents}
+        columns={columns}
+        initialSorting={[{ id: "total_tasks", desc: true }]}
+        defaultPageSize={defaultPageSize}
+        stickyFirstCol
+        searchable
+        searchPlaceholder="Search agent, Casper ID, hub, Cat 3..."
+        maxHeightClass="max-h-[480px]"
+        loading={loading}
+        fetching={fetching || periodQuery.isFetching}
+        emptyText="No attributed agent tasks in this range. Agent attribution is mapped directly from the Raw sheet's FWD/REV agent columns."
+      />
+    </div>
   );
 }

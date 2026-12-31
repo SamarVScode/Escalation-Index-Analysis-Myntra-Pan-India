@@ -449,6 +449,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
           <TopAgentsTable
             agents={data?.top_agents || []}
             showDexter
+            scopeSourceDc={sourceDc}
             defaultPageSize={20}
             loading={isLoading}
             fetching={isFetching}
@@ -708,6 +709,7 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
         >
           <TopAgentsTable
             agents={data?.top_agents || []}
+            scopeDexter={dexter}
             defaultPageSize={20}
             loading={isLoading}
             fetching={isFetching}

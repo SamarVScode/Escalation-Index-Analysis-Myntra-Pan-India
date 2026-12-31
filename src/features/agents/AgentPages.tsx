@@ -21,6 +21,7 @@ import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
 import {
+  buildAgentShortPeriodMap,
   buildPeriodEiColumnGroups,
   buildTrailingTaskColumns,
   lookupAgentPeriodEi,
@@ -30,7 +31,18 @@ const numMeta = { numeric: true } as const;
 
 export function AgentsListView() {
   const { startDate, endDate, filters, anchorYmd } = useWorkspace();
-  const periodQuery = usePeriodEiMatrix(anchorYmd, true, Boolean(anchorYmd));
+  const periodQuery = usePeriodEiMatrix(
+    anchorYmd,
+    true,
+    Boolean(anchorYmd),
+    filters.source_dc || filters.dexter
+      ? { source_dc: filters.source_dc || undefined, dexter: filters.dexter || undefined }
+      : undefined
+  );
+  const shortMap = useMemo(
+    () => buildAgentShortPeriodMap(periodQuery.data?.by_agent),
+    [periodQuery.data?.by_agent]
+  );
 
   const params = useMemo(
     () => ({
@@ -67,7 +79,7 @@ export function AgentsListView() {
         ),
       },
       ...buildPeriodEiColumnGroups<AgentEntityRow>(
-        (r) => lookupAgentPeriodEi(periodQuery.data?.by_agent, r),
+        (r) => lookupAgentPeriodEi(periodQuery.data?.by_agent, r, shortMap),
         periodQuery.data?.periods
       ),
       buildTrailingTaskColumns<AgentEntityRow>((r) => ({
@@ -110,7 +122,7 @@ export function AgentsListView() {
       { accessorKey: "active_days", header: () => <span className="block text-right">Days</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
     ],
-    [periodQuery.data]
+    [periodQuery.data, shortMap]
   );
 
   const summary = data?.summary;
@@ -138,6 +150,23 @@ export function AgentsListView() {
         ))}
       </section>
       <SectionCard title={`All Agents (${isLoading && !agents.length ? "…" : fmtInt(agents.length)})`} bodyClassName="p-0">
+        {periodQuery.isError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
+            <span>Unable to load Today / Yesterday / This Week / Prev Week agent EI data.</span>
+            <button
+              type="button"
+              onClick={() => void periodQuery.refetch()}
+              className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold hover:opacity-90"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {periodQuery.isLoading && !periodQuery.data && (
+          <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)]">
+            Loading Today / Yesterday / This Week / Prev Week agent EI &amp; IMD / PNDWH counts...
+          </div>
+        )}
         <DataTable
           data={agents}
           columns={columns}

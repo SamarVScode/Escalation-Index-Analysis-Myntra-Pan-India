@@ -76,9 +76,16 @@ export function useFiltersMeta(startDate: string, endDate: string, enabled = tru
   });
 }
 
-export function usePeriodEiMatrix(anchorDate: string, includeAgents = false, enabled = true) {
+export function usePeriodEiMatrix(
+  anchorDate: string,
+  includeAgents = false,
+  enabled = true,
+  scope?: { source_dc?: string; dexter?: string }
+) {
+  const srcDc = scope?.source_dc || "";
+  const dex = scope?.dexter || "";
   return useQuery({
-    queryKey: ["esc", "period-ei-matrix", anchorDate, includeAgents],
+    queryKey: ["esc", "period-ei-matrix", anchorDate, includeAgents, srcDc, dex],
     queryFn: ({ signal }) =>
       fetchEscJson(
         "e2e-task/period-ei-matrix",
@@ -86,6 +93,8 @@ export function usePeriodEiMatrix(anchorDate: string, includeAgents = false, ena
         {
           anchor_date: anchorDate || undefined,
           include_agents: includeAgents ? true : undefined,
+          source_dc: srcDc || undefined,
+          dexter: dex || undefined,
         },
         signal
       ),

@@ -691,6 +691,8 @@ function ProfileCat3BreakdownModal({
             <TopAgentsTable
               agents={data?.top_agents || []}
               showDexter={profileLevel === "source_dc"}
+              scopeSourceDc={scope?.source_dc}
+              scopeDexter={scope?.dexter}
               defaultPageSize={15}
               loading={query.isLoading}
               fetching={query.isFetching}

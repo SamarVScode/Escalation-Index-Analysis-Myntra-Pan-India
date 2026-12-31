@@ -57,6 +57,50 @@ export function SharePill({ value }: { value: number | null | undefined }) {
   );
 }
 
+/** Build a client-side `casper||agent` fallback index from canonical `casper||agent||dc` keys. */
+export function buildAgentShortPeriodMap(
+  byAgent: Record<string, PeriodEiEntity> | undefined
+): Record<string, PeriodEiEntity> | undefined {
+  if (!byAgent) return undefined;
+  const out: Record<string, PeriodEiEntity> = {};
+  for (const [k, entity] of Object.entries(byAgent)) {
+    const parts = k.split("||");
+    if (parts.length < 2) continue;
+    const shortKey = `${parts[0]}||${parts[1]}`;
+    const existing = out[shortKey];
+    if (!existing) {
+      out[shortKey] = entity;
+      continue;
+    }
+    const merged: PeriodEiEntity = { ...existing };
+    for (const pk of ["today", "yesterday", "this_week", "prev_week"] as const) {
+      const a = existing[pk];
+      const b = entity[pk];
+      if (!b) continue;
+      if (!a) {
+        merged[pk] = b;
+        continue;
+      }
+      const ofd = (a.ofd || 0) + (b.ofd || 0);
+      const fwd = (a.fwd || 0) + (b.fwd || 0);
+      const ofp = (a.ofp || 0) + (b.ofp || 0);
+      const rev = (a.rev || 0) + (b.rev || 0);
+      merged[pk] = {
+        ofd,
+        fwd,
+        ofp,
+        rev,
+        imd_count: (a.imd_count || 0) + (b.imd_count || 0),
+        pndwh_count: (a.pndwh_count || 0) + (b.pndwh_count || 0),
+        fwd_ei: ofd > 0 ? Number(((fwd / ofd) * 1000).toFixed(2)) : null,
+        rev_ei: ofp > 0 ? Number(((rev / ofp) * 1000).toFixed(2)) : null,
+      };
+    }
+    out[shortKey] = merged;
+  }
+  return out;
+}
+
 /** O(1) lookup for an agent's period EI/IMD/PNDWH cell matching backend `by_agent` keys. */
 export function lookupAgentPeriodEi(
   byAgent: Record<string, PeriodEiEntity> | undefined,
@@ -66,7 +110,8 @@ export function lookupAgentPeriodEi(
     dc?: string | null;
     dexter?: string | null;
     source_dc?: string | null;
-  }
+  },
+  shortMap?: Record<string, PeriodEiEntity>
 ): PeriodEiEntity | undefined {
   if (!byAgent) return undefined;
   const rawCid = String(row.casper_fhr_id ?? "").trim();
@@ -77,8 +122,9 @@ export function lookupAgentPeriodEi(
   return (
     (dc ? byAgent[`${cid}||${name}||${dc}`] : undefined) ||
     byAgent[`${cid}||${name}`] ||
+    shortMap?.[`${cid}||${name}`] ||
     (rawCid && rawCid !== cid && dc ? byAgent[`${rawCid}||${name}||${dc}`] : undefined) ||
-    (rawCid && rawCid !== cid ? byAgent[`${rawCid}||${name}`] : undefined)
+    (rawCid && rawCid !== cid ? shortMap?.[`${rawCid}||${name}`] : undefined)
   );
 }
 
