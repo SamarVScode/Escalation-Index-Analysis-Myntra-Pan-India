@@ -331,6 +331,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={buildNavHref(item.href)}
+                  prefetch={false}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setMobileMenuOpen(false)}
                   title={sidebarCollapsed ? item.label : item.subtitle}
                   className={`group flex items-center gap-2 rounded-md border px-2 py-1 text-[12px] font-semibold transition-colors ${
@@ -364,6 +366,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className={`flex items-center gap-1 ${sidebarCollapsed ? "flex-col" : "justify-between"}`}>
           <Link
             href="/diagnostics"
+            prefetch={false}
             className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11.5px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
             title="Diagnostics"
           >
@@ -373,8 +376,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={`flex items-center gap-1 ${sidebarCollapsed ? "flex-col" : ""}`}>
             <button
               type="button"
-              onClick={() => refreshAll()}
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+              onClick={() => {
+                if (!anyEscFetching && !summaryFetching) refreshAll();
+              }}
+              disabled={anyEscFetching || summaryFetching}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60"
               title="Refresh server data"
               aria-label="Refresh server data"
             >
@@ -442,6 +448,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="flex min-w-0 items-center gap-2">
                   <Link
                     href={buildProfileBackHref(profileMeta.backHref)}
+                    prefetch={false}
                     className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-2.5 py-1 text-[12px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
@@ -672,7 +679,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </header>
 
-        <main className="relative mx-auto w-full max-w-[1680px] flex-1 space-y-3 p-2.5 sm:p-3">
+        <main className="relative mx-auto w-full min-w-0 max-w-[1680px] flex-1 space-y-3 overflow-x-clip p-2.5 sm:p-3">
           <ContentLoaderOverlay />
           {!isFocusedProfile && summaryError && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-4 py-2.5 text-[13px] text-[var(--rose)]">

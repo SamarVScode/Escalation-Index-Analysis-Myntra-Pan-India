@@ -28,6 +28,30 @@ export class EscApiError extends Error {
   }
 }
 
+// Share identical in-flight GET fetches so rapid clicks / duplicate mounts only hit the server once.
+const inFlightEscGets = new Map<string, Promise<unknown>>();
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("The operation was aborted.", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 export async function fetchEscJson<T>(
   endpoint: string,
   schema: z.ZodType<T, z.ZodTypeDef, unknown>,
@@ -37,59 +61,82 @@ export async function fetchEscJson<T>(
   const cleanEp = endpoint.replace(/^\/+/, "");
   const qs = buildQs(params);
   const url = `/api/esc/${cleanEp}${qs}`;
-  const t0 = performance.now();
+  const isFresh =
+    params?.fresh === true ||
+    params?.fresh === 1 ||
+    params?.fresh === "1" ||
+    params?.fresh === "true";
 
-  try {
-    const res = await fetch(url, { method: "GET", signal, cache: "no-store" });
-    const durationMs = Math.round(performance.now() - t0);
-    const requestId = res.headers.get("X-Request-Id") || undefined;
-    const upMsHdr = res.headers.get("X-Upstream-Ms");
-    const upstreamMs = upMsHdr ? Number(upMsHdr) : undefined;
+  let jsonPromise = !isFresh ? inFlightEscGets.get(url) : undefined;
+  if (!jsonPromise) {
+    const t0 = performance.now();
+    jsonPromise = (async () => {
+      try {
+        const res = await fetch(url, { method: "GET", cache: "no-store" });
+        const durationMs = Math.round(performance.now() - t0);
+        const requestId = res.headers.get("X-Request-Id") || undefined;
+        const upMsHdr = res.headers.get("X-Upstream-Ms");
+        const upstreamMs = upMsHdr ? Number(upMsHdr) : undefined;
 
-    const json = await res.json().catch(() => null);
-    if (!res.ok || (json && json.success === false)) {
-      const msg = (json && (json.detail || json.error)) || `HTTP ${res.status} from ${cleanEp}`;
-      diagnosticsStore.recordTrace({
-        endpoint: cleanEp,
-        query: qs,
-        status: res.status,
-        ok: false,
-        durationMs,
-        upstreamMs,
-        requestId,
-        error: msg,
-      });
-      throw new EscApiError(msg, res.status, cleanEp, requestId);
+        const json = await res.json().catch(() => null);
+        if (!res.ok || (json && json.success === false)) {
+          const msg = (json && (json.detail || json.error)) || `HTTP ${res.status} from ${cleanEp}`;
+          diagnosticsStore.recordTrace({
+            endpoint: cleanEp,
+            query: qs,
+            status: res.status,
+            ok: false,
+            durationMs,
+            upstreamMs,
+            requestId,
+            error: msg,
+          });
+          throw new EscApiError(msg, res.status, cleanEp, requestId);
+        }
+
+        diagnosticsStore.recordTrace({
+          endpoint: cleanEp,
+          query: qs,
+          status: res.status,
+          ok: true,
+          durationMs,
+          upstreamMs,
+          requestId,
+        });
+
+        return json;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          throw err;
+        }
+        if (!(err instanceof EscApiError)) {
+          const msg = err instanceof Error ? err.message : String(err);
+          diagnosticsStore.recordTrace({
+            endpoint: cleanEp,
+            query: qs,
+            status: 0,
+            ok: false,
+            durationMs: Math.round(performance.now() - t0),
+            error: msg,
+          });
+        }
+        throw err;
+      }
+    })();
+
+    if (!isFresh) {
+      inFlightEscGets.set(url, jsonPromise);
+      const cleanup = () => {
+        if (inFlightEscGets.get(url) === jsonPromise) {
+          inFlightEscGets.delete(url);
+        }
+      };
+      jsonPromise.then(cleanup, cleanup);
     }
-
-    diagnosticsStore.recordTrace({
-      endpoint: cleanEp,
-      query: qs,
-      status: res.status,
-      ok: true,
-      durationMs,
-      upstreamMs,
-      requestId,
-    });
-
-    return parseWithDiagnostics(cleanEp, schema, json);
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err;
-    }
-    if (!(err instanceof EscApiError)) {
-      const msg = err instanceof Error ? err.message : String(err);
-      diagnosticsStore.recordTrace({
-        endpoint: cleanEp,
-        query: qs,
-        status: 0,
-        ok: false,
-        durationMs: Math.round(performance.now() - t0),
-        error: msg,
-      });
-    }
-    throw err;
   }
+
+  const json = await raceWithAbort(jsonPromise, signal);
+  return parseWithDiagnostics(cleanEp, schema, json);
 }
 
 export interface ExportQueueProgress {

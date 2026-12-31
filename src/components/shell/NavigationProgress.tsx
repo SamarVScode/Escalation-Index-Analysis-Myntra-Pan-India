@@ -115,6 +115,7 @@ function NavigationObserver({
 
   const settleTimerRef = useRef<number | null>(null);
   const safetyTimerRef = useRef<number | null>(null);
+  const lastNavClickRef = useRef<{ url: string; at: number } | null>(null);
 
   useEffect(() => {
     onFetchingChange(activeMainFetching);
@@ -122,6 +123,10 @@ function NavigationObserver({
 
   // Mark transition as committed as soon as route/query changes
   useEffect(() => {
+    // Allow navigating back to a previous URL once route has settled at a new URL
+    if (lastNavClickRef.current && lastNavClickRef.current.url !== currentKey) {
+      lastNavClickRef.current = null;
+    }
     if (!pending) return;
     if (!pending.committed && currentKey !== pending.originKey) {
       setPending((prev) => (prev ? { ...prev, committed: true } : prev));
@@ -202,14 +207,29 @@ function NavigationObserver({
         if (nextUrl.origin !== window.location.origin) return;
         const cur = window.location.pathname + window.location.search;
         const next = nextUrl.pathname + nextUrl.search;
-        if (next === cur) return;
+        // Ignore clicks on the already-active route/query so Next.js doesn't re-request the server
+        if (next === cur) {
+          e.preventDefault();
+          return;
+        }
+        // Ignore rapid repeat clicks on the same destination while navigation is already in flight
+        const now = Date.now();
+        if (
+          lastNavClickRef.current &&
+          lastNavClickRef.current.url === next &&
+          now - lastNavClickRef.current.at < 1500
+        ) {
+          e.preventDefault();
+          return;
+        }
+        lastNavClickRef.current = { url: next, at: now };
         const { label, sublabel } = inferNavLabel(nextUrl.pathname);
         setPending({
           label,
           sublabel,
           kind: "nav",
           originKey: cur,
-          startedAt: Date.now(),
+          startedAt: now,
           committed: false,
         });
       } catch {

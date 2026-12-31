@@ -165,7 +165,7 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="relative flex flex-col">
+    <div className="relative flex w-full min-w-0 max-w-full flex-col overflow-hidden">
       {(loading || fetching) && (
         <div
           role="status"
@@ -210,7 +210,7 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className="relative">
+      <div className="relative w-full min-w-0 overflow-hidden">
         {(loading || fetching) && rows.length > 0 && (
           <div
             role="status"
@@ -223,7 +223,7 @@ export function DataTable<T>({
             </div>
           </div>
         )}
-        <div className={`w-full overflow-auto scroll-smooth ${maxHeightClass}`}>
+        <div className={`w-full max-w-full overflow-auto scroll-smooth ${maxHeightClass}`}>
         <table className="w-full border-collapse text-[12px]">
           <thead>
             {table.getHeaderGroups().map((hg, hgIdx, hgArr) => {

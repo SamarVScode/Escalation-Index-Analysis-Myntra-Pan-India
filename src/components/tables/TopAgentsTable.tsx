@@ -4,7 +4,13 @@ import React, { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { DataTable } from "@/components/data-table/DataTable";
-import { buildPeriodEiColumnGroups, buildTrailingTaskColumns } from "@/components/tables/periodEiColumns";
+import { useWorkspace } from "@/components/providers/WorkspaceContext";
+import { usePeriodEiMatrix } from "@/lib/api/hooks";
+import {
+  buildPeriodEiColumnGroups,
+  buildTrailingTaskColumns,
+  lookupAgentPeriodEi,
+} from "@/components/tables/periodEiColumns";
 import type { PeriodEiEntity, TopAgentRow } from "@/lib/contracts/escalation";
 
 export function agentProfileHref(row: {
@@ -45,6 +51,11 @@ export function TopAgentsTable({
   loading?: boolean;
   fetching?: boolean;
 }) {
+  const { anchorYmd } = useWorkspace();
+  const periodQuery = usePeriodEiMatrix(anchorYmd, true, Boolean(anchorYmd && !periodByAgent));
+  const resolvedByAgent = periodByAgent ?? periodQuery.data?.by_agent;
+  const resolvedPeriods = periodsMeta ?? periodQuery.data?.periods;
+
   const columns = useMemo<ColumnDef<TopAgentRow, unknown>[]>(() => {
     const cols: ColumnDef<TopAgentRow, unknown>[] = [
       {
@@ -59,6 +70,17 @@ export function TopAgentsTable({
           </AppLink>
         ),
       },
+      ...buildPeriodEiColumnGroups<TopAgentRow>(
+        (r) => lookupAgentPeriodEi(resolvedByAgent, r),
+        resolvedPeriods
+      ),
+      buildTrailingTaskColumns<TopAgentRow>((r) => ({
+        fwd: Number(r.forward_task) || 0,
+        rev: Number(r.reverse_task) || 0,
+        total: Number(r.total_task) || 0,
+        ofd: Number(r.ofd) || 0,
+        ofp: Number(r.ofp) || 0,
+      })),
       {
         id: "rank",
         header: "#",
@@ -122,45 +144,7 @@ export function TopAgentsTable({
       });
     }
 
-    if (periodByAgent) {
-      cols.push(
-        ...buildPeriodEiColumnGroups<TopAgentRow>(
-          (r) => {
-            const cid = String(r.casper_fhr_id || "NA");
-            const nm = String(r.agent_name || "");
-            const dx = String(r.dexter || "");
-            return periodByAgent[`${cid}||${nm}||${dx}`] || periodByAgent[`${cid}||${nm}`];
-          },
-          periodsMeta
-        )
-      );
-    } else {
-      cols.push(
-        {
-          id: "imd_count",
-          header: () => <span className="block text-right" title="Incorrectly Marked Delivered">IMD</span>,
-          accessorFn: (r) => Number(r.imd_count || 0),
-          meta: numMeta,
-          cell: ({ getValue }) => <span className="font-mono-num text-[11px] font-bold">{Number(getValue() || 0)}</span>,
-        },
-        {
-          id: "pndwh_count",
-          header: () => <span className="block text-right" title="Picked Up Not Delivered To WH">PNDWH</span>,
-          accessorFn: (r) => Number(r.pndwh_count || 0),
-          meta: numMeta,
-          cell: ({ getValue }) => <span className="font-mono-num text-[11px] font-bold">{Number(getValue() || 0)}</span>,
-        }
-      );
-    }
-
     cols.push(
-      buildTrailingTaskColumns<TopAgentRow>((r) => ({
-        fwd: Number(r.forward_task) || 0,
-        rev: Number(r.reverse_task) || 0,
-        total: Number(r.total_task) || 0,
-        ofd: Number(r.ofd) || 0,
-        ofp: Number(r.ofp) || 0,
-      })),
       {
         accessorKey: "share_pct",
         header: () => <span className="block text-right">Share</span>,
@@ -184,7 +168,7 @@ export function TopAgentsTable({
     );
 
     return cols;
-  }, [showDexter, showSourceDc, periodByAgent, periodsMeta]);
+  }, [showDexter, showSourceDc, resolvedByAgent, resolvedPeriods]);
 
   return (
     <DataTable
@@ -197,7 +181,7 @@ export function TopAgentsTable({
       searchPlaceholder="Search agent, Casper ID, hub, Cat 3..."
       maxHeightClass="max-h-[480px]"
       loading={loading}
-      fetching={fetching}
+      fetching={fetching || periodQuery.isFetching}
       emptyText="No attributed agent tasks in this range. Agent attribution is mapped directly from the Raw sheet's FWD/REV agent columns."
     />
   );

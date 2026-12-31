@@ -308,19 +308,19 @@ function Top3MetricPill({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 font-mono-num text-[11.5px] font-bold leading-tight whitespace-nowrap ${
-        label ? "pl-1 pr-2.5" : "px-2.5"
+      className={`inline-flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-full border py-0.5 font-mono-num text-[11px] font-bold leading-tight ${
+        label ? "pl-1 pr-2" : "px-2"
       } ${pillClass}`}
-      title={label === "F" ? "Forward EI" : label === "R" ? "Reverse EI" : undefined}
+      title={label === "F" ? `Forward EI: ${value}` : label === "R" ? `Reverse EI: ${value}` : value}
     >
       {label ? (
         <span
-          className={`inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold uppercase ${labelClass}`}
+          className={`inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold uppercase ${labelClass}`}
         >
           {label}
         </span>
       ) : null}
-      <span>{value}</span>
+      <span className="min-w-0 truncate tabular-nums">{value}</span>
     </span>
   );
 }
@@ -338,8 +338,8 @@ export function Top3MiniCard({
   errorText?: string | null;
 }) {
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card">
-      <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[var(--ink-secondary)]">
+    <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card">
+      <div className="truncate border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[var(--ink-secondary)]" title={title}>
         {title}
       </div>
       {loading ? (
@@ -371,7 +371,7 @@ export function Top3MiniCard({
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:pl-6">
                   <Top3MetricPill
                     label={it.primaryLabel}
                     value={it.primary}
@@ -387,12 +387,12 @@ export function Top3MiniCard({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
                     {idx + 1}
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="truncate text-[12px] font-bold text-[var(--ink-primary)]" title={it.name}>
                       {it.name}
                     </div>
@@ -401,12 +401,14 @@ export function Top3MiniCard({
                     </div>
                   </div>
                 </div>
-                <Top3MetricPill
-                  label={it.primaryLabel}
-                  value={it.primary}
-                  tone="neutral"
-                  breach={it.breach}
-                />
+                <div className="shrink-0 max-w-[45%]">
+                  <Top3MetricPill
+                    label={it.primaryLabel}
+                    value={it.primary}
+                    tone="neutral"
+                    breach={it.breach}
+                  />
+                </div>
               </div>
             );
             if (it.href) {

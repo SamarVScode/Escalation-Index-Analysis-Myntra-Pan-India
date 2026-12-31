@@ -57,6 +57,31 @@ export function SharePill({ value }: { value: number | null | undefined }) {
   );
 }
 
+/** O(1) lookup for an agent's period EI/IMD/PNDWH cell matching backend `by_agent` keys. */
+export function lookupAgentPeriodEi(
+  byAgent: Record<string, PeriodEiEntity> | undefined,
+  row: {
+    casper_fhr_id?: string | null;
+    agent_name?: string | null;
+    dc?: string | null;
+    dexter?: string | null;
+    source_dc?: string | null;
+  }
+): PeriodEiEntity | undefined {
+  if (!byAgent) return undefined;
+  const rawCid = String(row.casper_fhr_id ?? "").trim();
+  const cid = rawCid && rawCid.toUpperCase() !== "NA" ? rawCid : "NA";
+  const name = String(row.agent_name ?? "").trim();
+  const dc = String(row.dc ?? row.dexter ?? row.source_dc ?? "").trim();
+  if (!name) return undefined;
+  return (
+    (dc ? byAgent[`${cid}||${name}||${dc}`] : undefined) ||
+    byAgent[`${cid}||${name}`] ||
+    (rawCid && rawCid !== cid && dc ? byAgent[`${rawCid}||${name}||${dc}`] : undefined) ||
+    (rawCid && rawCid !== cid ? byAgent[`${rawCid}||${name}`] : undefined)
+  );
+}
+
 function PeriodEiBadgeCell({
   val,
   tasks,

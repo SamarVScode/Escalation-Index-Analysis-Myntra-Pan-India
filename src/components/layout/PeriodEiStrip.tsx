@@ -157,7 +157,7 @@ export function PeriodEiStrip({
   return (
     <section
       aria-label="Period EI Snapshot"
-      className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
+      className="grid w-full min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
     >
       {buckets.map((b) => {
         const fwdEi = b.hasData ? calcWeightedEI(b.fwd, b.ofd) : null;
@@ -168,10 +168,10 @@ export function PeriodEiStrip({
         return (
           <div
             key={b.id}
-            className="flex min-w-0 flex-col gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2 shadow-card"
+            className="flex w-full min-w-0 flex-col gap-1.5 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2 shadow-card"
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="truncate text-[10.5px] font-bold uppercase tracking-wide text-[var(--ink-secondary)]">
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
+              <span className="min-w-0 truncate text-[10.5px] font-bold uppercase tracking-wide text-[var(--ink-secondary)]">
                 {b.label}
               </span>
               <span className="shrink-0 font-mono-num text-[9.5px] font-semibold text-[var(--ink-faint)]">
@@ -187,12 +187,12 @@ export function PeriodEiStrip({
             ) : !b.hasData ? (
               <div className="py-1.5 text-[11px] font-medium text-[var(--ink-faint)]">No ingested data</div>
             ) : (
-              <div className="space-y-1 pt-0.5">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <div className="min-w-0 rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
+              <div className="min-w-0 space-y-1.5 pt-0.5">
+                <div className="flex min-w-0 flex-wrap gap-1.5">
+                  <div className="min-w-0 flex-1 basis-[76px] overflow-hidden rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
                     <div className="text-[9.5px] font-bold text-[#4F46E5] dark:text-[#818CF8]">FWD</div>
                     <div
-                      className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
+                      className={`truncate font-mono-num text-[13.5px] font-extrabold leading-tight ${
                         fwdBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
                       }`}
                     >
@@ -202,10 +202,10 @@ export function PeriodEiStrip({
                       {fmtInt(b.fwd)}/{fmtInt(b.ofd)}
                     </div>
                   </div>
-                  <div className="min-w-0 rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
+                  <div className="min-w-0 flex-1 basis-[76px] overflow-hidden rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
                     <div className="text-[9.5px] font-bold text-[#0F766E] dark:text-[#2DD4BF]">REV</div>
                     <div
-                      className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
+                      className={`truncate font-mono-num text-[13.5px] font-extrabold leading-tight ${
                         revBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
                       }`}
                     >
@@ -216,20 +216,20 @@ export function PeriodEiStrip({
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[10.5px] font-mono-num">
+                <div className="flex min-w-0 flex-wrap gap-1.5 font-mono-num text-[10.5px]">
                   <span
-                    className="inline-flex items-center justify-between gap-1 rounded border border-amber-300/80 bg-amber-50 px-2 py-1 font-bold text-amber-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300"
+                    className="inline-flex min-w-0 flex-1 basis-[104px] items-center justify-between gap-1.5 overflow-hidden rounded-md border border-amber-300/80 bg-amber-50 px-2 py-1 font-bold text-amber-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300"
                     title="Incorrectly Marked Delivered"
                   >
-                    <span>IMD</span>
-                    <span className="text-[11.5px] font-extrabold">{fmtInt(b.imd)}</span>
+                    <span className="shrink-0 whitespace-nowrap">IMD</span>
+                    <span className="truncate text-[11.5px] font-extrabold tabular-nums">{fmtInt(b.imd)}</span>
                   </span>
                   <span
-                    className="inline-flex items-center justify-between gap-1 rounded border border-teal-300/80 bg-teal-50 px-2 py-1 font-bold text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300"
+                    className="inline-flex min-w-0 flex-1 basis-[104px] items-center justify-between gap-1.5 overflow-hidden rounded-md border border-teal-300/80 bg-teal-50 px-2 py-1 font-bold text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300"
                     title="Picked Up Not Delivered To WH"
                   >
-                    <span>PNDWH</span>
-                    <span className="text-[11.5px] font-extrabold">{fmtInt(b.pndwh)}</span>
+                    <span className="shrink-0 whitespace-nowrap">PNDWH</span>
+                    <span className="truncate text-[11.5px] font-extrabold tabular-nums">{fmtInt(b.pndwh)}</span>
                   </span>
                 </div>
               </div>

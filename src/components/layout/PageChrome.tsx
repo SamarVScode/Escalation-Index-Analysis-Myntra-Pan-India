@@ -87,7 +87,7 @@ export function SectionCard({
 }) {
   return (
     <section
-      className={`overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card ${className}`}
+      className={`w-full min-w-0 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card ${className}`}
     >
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] px-3 py-2">
@@ -98,7 +98,7 @@ export function SectionCard({
           {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
         </div>
       )}
-      <div className={bodyClassName || "p-3"}>{children}</div>
+      <div className={`min-w-0 ${bodyClassName || "p-3"}`}>{children}</div>
     </section>
   );
 }
@@ -366,7 +366,9 @@ export function ProfileTabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={isActive}
-            onClick={() => onChange(t.id)}
+            onClick={() => {
+              if (!isActive) onChange(t.id);
+            }}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
               isActive
                 ? "bg-[var(--accent)] text-white shadow-2xs"

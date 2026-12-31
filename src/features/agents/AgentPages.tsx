@@ -20,7 +20,11 @@ import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
-import { buildPeriodEiColumnGroups, buildTrailingTaskColumns } from "@/components/tables/periodEiColumns";
+import {
+  buildPeriodEiColumnGroups,
+  buildTrailingTaskColumns,
+  lookupAgentPeriodEi,
+} from "@/components/tables/periodEiColumns";
 
 const numMeta = { numeric: true } as const;
 
@@ -62,6 +66,17 @@ export function AgentsListView() {
           </AppLink>
         ),
       },
+      ...buildPeriodEiColumnGroups<AgentEntityRow>(
+        (r) => lookupAgentPeriodEi(periodQuery.data?.by_agent, r),
+        periodQuery.data?.periods
+      ),
+      buildTrailingTaskColumns<AgentEntityRow>((r) => ({
+        fwd: Number(r.forward_task) || 0,
+        rev: Number(r.reverse_task) || 0,
+        total: Number(r.total_task) || 0,
+        ofd: Number(r.ofd) || 0,
+        ofp: Number(r.ofp) || 0,
+      })),
       { accessorKey: "region", header: "Region" },
       {
         accessorKey: "source_dc",
@@ -81,21 +96,6 @@ export function AgentsListView() {
           </AppLink>
         ),
       },
-      ...buildPeriodEiColumnGroups<AgentEntityRow>(
-        (r) => {
-          const map = periodQuery.data?.by_agent;
-          if (!map) return undefined;
-          return map[`${r.casper_fhr_id}||${r.agent_name}||${r.dc}`] || map[`${r.casper_fhr_id}||${r.agent_name}`];
-        },
-        periodQuery.data?.periods
-      ),
-      buildTrailingTaskColumns<AgentEntityRow>((r) => ({
-        fwd: Number(r.forward_task) || 0,
-        rev: Number(r.reverse_task) || 0,
-        total: Number(r.total_task) || 0,
-        ofd: Number(r.ofd) || 0,
-        ofp: Number(r.ofp) || 0,
-      })),
       { accessorKey: "al", header: "AL" },
       { accessorKey: "cl", header: "CL" },
       {
@@ -120,8 +120,8 @@ export function AgentsListView() {
       <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {[
           { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents), cls: "", sub: `Avg ${Number(summary?.avg_tasks_per_agent || 0).toFixed(1)} tasks / agent` },
-          { label: "Forward Tasks", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `OFD: ${fmtInt(summary?.total_ofd)}` },
-          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `OFP: ${fmtInt(summary?.total_ofp)}` },
+          { label: "Forward Tasks", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `OFD: ${fmtInt(summary?.total_ofd)} · IMD: ${fmtInt(summary?.imd_count)}` },
+          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `OFP: ${fmtInt(summary?.total_ofp)} · PNDWH: ${fmtInt(summary?.pndwh_count)}` },
           { label: "Matched Agent OFD / OFP", value: `${fmtInt(summary?.agent_matched_ofd)} / ${fmtInt(summary?.agent_matched_ofp)}`, cls: "", sub: "From d1_agent_view" },
         ].map((k, idx) => (
           <div key={k.label} className={`px-3 py-2 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
@@ -148,7 +148,7 @@ export function AgentsListView() {
           defaultPageSize={25}
           maxHeightClass="max-h-[580px]"
           loading={isLoading}
-          fetching={isFetching}
+          fetching={isFetching || periodQuery.isFetching}
           emptyText="No agents match current filters."
         />
       </SectionCard>
