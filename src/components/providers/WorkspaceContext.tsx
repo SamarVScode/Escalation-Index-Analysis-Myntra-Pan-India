@@ -8,6 +8,7 @@ import {
   useEscalationSummary,
   useFiltersMeta,
   useIngestedDates,
+  usePeriodEiMatrix,
   useScopedTrend,
 } from "@/lib/api/hooks";
 import { downloadEscXlsx, type ExportQueueProgress } from "@/lib/api/client";
@@ -23,7 +24,7 @@ import {
   getDefaultD1IstYmd,
   type DatePresetKey,
 } from "@/lib/aggregation/math";
-import type { DateRow, FiltersMeta, MatrixResponse } from "@/lib/contracts/escalation";
+import type { DateRow, FiltersMeta, MatrixResponse, PeriodEiMatrixResponse } from "@/lib/contracts/escalation";
 import { diagnosticsStore } from "@/lib/diagnostics/store";
 import { useNavigationProgress } from "@/components/shell/NavigationProgress";
 import { useToast } from "./AppProviders";
@@ -48,6 +49,9 @@ interface WorkspaceContextValue {
   applyPreset: (preset: DatePresetKey) => void;
   datesList: string[];
   dateRows: DateRow[];
+  anchorYmd: string;
+  periodEiMatrix: PeriodEiMatrixResponse | undefined;
+  periodEiLoading: boolean;
 
   filters: GlobalFilters;
   setFilter: (key: keyof GlobalFilters, value: string) => void;
@@ -357,6 +361,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   // Core queries (skipped on standalone focused profiles)
   const filtersQuery = useFiltersMeta(startDate, endDate, !isStandaloneProfile);
   const summaryQuery = useEscalationSummary(startDate, endDate, !isStandaloneProfile);
+  const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, datesReady && !isStandaloneProfile);
 
   // Run reconciliation invariants automatically when base summary arrives
   useEffect(() => {
@@ -438,7 +443,6 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     startTransition("Refreshing latest data...", "refresh", "Syncing fresh records from database...");
     showToast("Refreshing data from server...", "cobalt");
     await queryClient.invalidateQueries({ queryKey: ["esc"] });
-    await queryClient.refetchQueries({ queryKey: ["esc"], type: "active" });
     showToast("Fresh data synced", "emerald");
   }, [queryClient, showToast, startTransition]);
 
@@ -573,6 +577,9 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     applyPreset,
     datesList,
     dateRows,
+    anchorYmd,
+    periodEiMatrix: periodEiQuery.data,
+    periodEiLoading: periodEiQuery.isLoading,
     filters,
     setFilter,
     clearFilter,

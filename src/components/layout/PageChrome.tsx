@@ -294,7 +294,7 @@ export function RankedNumbersCard({
                     </span>
                   )}
                   {item.sharePct !== undefined && (
-                    <span className="w-[42px] text-right font-mono-num text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                    <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono-num text-[10px] font-bold leading-none text-[var(--ink-secondary)]">
                       {item.sharePct.toFixed(1)}%
                     </span>
                   )}

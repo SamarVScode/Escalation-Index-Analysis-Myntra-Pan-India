@@ -12,15 +12,16 @@ import {
 } from "@/lib/contracts/escalation";
 import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
-import { EiBadge, isDirectParentDc } from "@/components/ui/Badges";
+import { isDirectParentDc } from "@/components/ui/Badges";
 import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { ProfileTrendCard, Top3MiniCard, type MiniTopItem } from "@/components/layout/ProfileSections";
 import { DonutChart, getDistinctCatColor } from "@/components/charts/Charts";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
+import { buildPeriodEiColumnGroups, buildTrailingTaskColumns } from "@/components/tables/periodEiColumns";
 
 export function OverviewView() {
-  const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, filters } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, filters, periodEiMatrix } = useWorkspace();
   const s = filteredModel?.summary;
 
   const agentTopQuery = useAgentAnalytics(
@@ -173,58 +174,19 @@ export function OverviewView() {
           );
         },
       },
-      {
-        accessorKey: "ofd",
-        header: () => <span className="block text-right">OFD</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => fmtInt(getValue() as number),
-      },
-      {
-        accessorKey: "forward_task",
-        header: () => <span className="block text-right">Fwd</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => (
-          <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">
-            {fmtInt(getValue() as number)}
-          </span>
-        ),
-      },
-      {
-        accessorKey: "fwd_task_per_1k",
-        header: () => <span className="block text-right">Fwd EI</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />,
-      },
-      {
-        accessorKey: "ofp",
-        header: () => <span className="block text-right">OFP</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => fmtInt(getValue() as number),
-      },
-      {
-        accessorKey: "reverse_task",
-        header: () => <span className="block text-right">Rev</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => (
-          <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">
-            {fmtInt(getValue() as number)}
-          </span>
-        ),
-      },
-      {
-        accessorKey: "rev_task_per_1k",
-        header: () => <span className="block text-right">Rev EI</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} />,
-      },
-      {
-        accessorKey: "total_tasks",
-        header: () => <span className="block text-right">Total</span>,
-        meta: { numeric: true },
-        cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span>,
-      },
+      ...buildPeriodEiColumnGroups<SourceDCRow>(
+        (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<SourceDCRow>((r) => ({
+        fwd: Number(r.forward_task) || 0,
+        rev: Number(r.reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.ofd) || 0,
+        ofp: Number(r.ofp) || 0,
+      })),
     ],
-    []
+    [periodEiMatrix]
   );
 
   const topCats = (filteredModel?.by_category_3 || []).slice(0, 8);
@@ -343,33 +305,33 @@ export function OverviewView() {
             }))}
           />
         </div>
-        <div className="min-w-0 xl:col-span-8">
-          <SectionCard
-            title={`Breaching Source DCs — Top 10 (of ${fmtInt(totalBreachingSourceDcs)})`}
-            subtitle={`Overall Source DCs breaching Forward EI > ${FWD_EI_THRESHOLD} or Reverse EI > ${REV_EI_THRESHOLD}`}
-            actions={
-              <AppLink
-                href="/source-dc"
-                className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent)] hover:opacity-90"
-              >
-                View all →
-              </AppLink>
-            }
-            bodyClassName="p-0"
-          >
-            <DataTable
-              data={breachingSourceDcs}
-              columns={columns}
-              initialSorting={[{ id: "total_tasks", desc: true }]}
-              stickyFirstCol
-              defaultPageSize={10}
-              maxHeightClass="max-h-[440px]"
-              loading={summaryLoading}
-              fetching={summaryFetching}
-              emptyText="No breaching Source DCs in current scope."
-            />
-          </SectionCard>
-        </div>
+          <div className="min-w-0 xl:col-span-8">
+            <SectionCard
+              title={`Breaching Source DCs — Top 10 (of ${fmtInt(totalBreachingSourceDcs)})`}
+              subtitle={`Overall Source DCs breaching Forward EI > ${FWD_EI_THRESHOLD} or Reverse EI > ${REV_EI_THRESHOLD}`}
+              actions={
+                <AppLink
+                  href="/source-dc"
+                  className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent)] hover:opacity-90"
+                >
+                  View all →
+                </AppLink>
+              }
+              bodyClassName="p-0"
+            >
+              <DataTable
+                data={breachingSourceDcs}
+                columns={columns}
+                initialSorting={[{ id: "total_tasks", desc: true }]}
+                stickyFirstCol
+                defaultPageSize={10}
+                maxHeightClass="max-h-[440px]"
+                loading={summaryLoading}
+                fetching={summaryFetching}
+                emptyText="No breaching Source DCs in current scope."
+              />
+            </SectionCard>
+          </div>
       </div>
     </div>
   );

@@ -47,6 +47,8 @@ export const SummaryKpiSchema = z.object({
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
   total_cat3_tasks: z.number().optional().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   unique_source_dcs: z.number().optional().default(0),
   unique_dexters: z.number().optional().default(0),
   dates_count: z.number().optional().default(0),
@@ -63,6 +65,8 @@ export const RegionRowSchema = z.object({
   reverse_task: z.number().default(0),
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   dexter_count: z.number().optional().default(0),
   source_dc_count: z.number().optional().default(0),
   top_category_3: z.string().nullable().optional(),
@@ -82,6 +86,8 @@ export const CLRowSchema = z.object({
   reverse_task: z.number().default(0),
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   top_category_3: z.string().nullable().optional(),
   top_category_count: z.number().optional().default(0),
 });
@@ -99,6 +105,8 @@ export const ALRowSchema = z.object({
   reverse_task: z.number().default(0),
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   top_category_3: z.string().nullable().optional(),
   top_category_count: z.number().optional().default(0),
 });
@@ -115,6 +123,8 @@ export const SourceDCRowSchema = z.object({
   fwd_task_per_1k: z.number().nullable().default(null),
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   dexter_count: z.number().optional().default(0),
   child_dexter_count: z.number().optional(),
   top_category_3: z.string().nullable().optional(),
@@ -137,6 +147,8 @@ export const DexterRowSchema = z.object({
   fwd_task_per_1k: z.number().nullable().default(null),
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   top_category_3: z.string().nullable().optional(),
   top_category_count: z.number().optional().default(0),
 });
@@ -163,6 +175,8 @@ export const TopAgentRowSchema = z.object({
   reverse_task: z.number().default(0),
   rev_task_per_1k: z.number().nullable().optional().default(null),
   total_task: z.number().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   share_pct: z.number().default(0),
   top_category_3: z.string().nullable().optional(),
   top_category_count: z.number().optional().default(0),
@@ -181,6 +195,8 @@ export const DailyTrendRowSchema = z.object({
   ofp: z.number().default(0),
   reverse_task: z.number().default(0),
   cat3_tasks: z.number().optional().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   fwd_task_per_1k: z.number().nullable().default(null),
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
@@ -407,6 +423,8 @@ export const SourceDCDetailResponseSchema = z.object({
     reverse_task: z.number().default(0),
     rev_task_per_1k: z.number().nullable().default(null),
     total_tasks: z.number().default(0),
+    imd_count: z.number().optional().default(0),
+    pndwh_count: z.number().optional().default(0),
   })).default([]),
   top_agents: z.array(TopAgentRowSchema).default([]),
   raw_rows: z.array(RawTicketRowSchema).default([]),
@@ -468,6 +486,8 @@ export const AgentHierarchyNodeSchema = z.object({
   forward_task: z.number().default(0),
   reverse_task: z.number().default(0),
   total_task: z.number().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   avg_per_agent: z.number().default(0),
   top_category_3: z.string().nullable().optional(),
   top_category_count: z.number().optional().default(0),
@@ -501,6 +521,8 @@ export const AgentEntityRowSchema = z.object({
   forward_task: z.number().default(0),
   reverse_task: z.number().default(0),
   total_task: z.number().default(0),
+  imd_count: z.number().optional(),
+  pndwh_count: z.number().optional(),
   top_category_3: z.string().nullable().optional(),
   top_category_count: z.number().optional().default(0),
   cat3_counts: z.record(z.number()).optional().default({}),
@@ -522,6 +544,8 @@ export const AgentAnalyticsResponseSchema = z.object({
     total_forward_task: z.number().default(0),
     total_reverse_task: z.number().default(0),
     total_tasks: z.number().default(0),
+    imd_count: z.number().optional().default(0),
+    pndwh_count: z.number().optional().default(0),
     avg_tasks_per_agent: z.number().default(0),
     unique_regions: z.number().optional().default(0),
     unique_cls: z.number().optional().default(0),
@@ -564,6 +588,8 @@ export const AgentDetailResponseSchema = z.object({
     rev_task_per_1k: z.number().nullable().default(null),
     total_tasks: z.number().default(0),
     total_cat3_tasks: z.number().optional().default(0),
+    imd_count: z.number().optional().default(0),
+    pndwh_count: z.number().optional().default(0),
     active_days: z.number().optional().default(0),
     dates_count: z.number().optional().default(0),
   }),
@@ -633,6 +659,38 @@ export const Category3DetailResponseSchema = z.object({
   raw_count: z.number().optional().default(0),
 });
 
+// ── Period EI Matrix (Today / Yesterday / This Week / Prev Week) ───────────
+export const PeriodEiCellSchema = z.object({
+  ofd: z.number().default(0),
+  fwd: z.number().default(0),
+  ofp: z.number().default(0),
+  rev: z.number().default(0),
+  imd_count: z.number().default(0),
+  pndwh_count: z.number().default(0),
+  fwd_ei: z.number().nullable().default(null),
+  rev_ei: z.number().nullable().default(null),
+});
+
+export const PeriodEiEntitySchema = z.object({
+  today: PeriodEiCellSchema.optional(),
+  yesterday: PeriodEiCellSchema.optional(),
+  this_week: PeriodEiCellSchema.optional(),
+  prev_week: PeriodEiCellSchema.optional(),
+});
+
+export const PeriodEiMatrixResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  anchor_date: z.string().nullable().optional(),
+  periods: z.record(z.string(), z.object({ start: z.string(), end: z.string() })).optional().default({}),
+  network: PeriodEiEntitySchema.optional().default({}),
+  by_region: z.record(z.string(), PeriodEiEntitySchema).optional().default({}),
+  by_cl: z.record(z.string(), PeriodEiEntitySchema).optional().default({}),
+  by_al: z.record(z.string(), PeriodEiEntitySchema).optional().default({}),
+  by_source_dc: z.record(z.string(), PeriodEiEntitySchema).optional().default({}),
+  by_dexter: z.record(z.string(), PeriodEiEntitySchema).optional().default({}),
+  by_agent: z.record(z.string(), PeriodEiEntitySchema).optional().default({}),
+});
+
 // ── DC Mapping ─────────────────────────────────────────────────────────────
 export const MappingResponseSchema = z.object({
   success: z.boolean().optional().default(true),
@@ -676,3 +734,6 @@ export type AgentAnalyticsResponse = z.infer<typeof AgentAnalyticsResponseSchema
 export type AgentDetailResponse = z.infer<typeof AgentDetailResponseSchema>;
 export type Cat3DimRow = z.infer<typeof Cat3DimRowSchema>;
 export type Category3DetailResponse = z.infer<typeof Category3DetailResponseSchema>;
+export type PeriodEiCell = z.infer<typeof PeriodEiCellSchema>;
+export type PeriodEiEntity = z.infer<typeof PeriodEiEntitySchema>;
+export type PeriodEiMatrixResponse = z.infer<typeof PeriodEiMatrixResponseSchema>;

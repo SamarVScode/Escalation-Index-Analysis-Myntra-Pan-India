@@ -13,6 +13,7 @@ import {
   HubWeeklyResponseSchema,
   MappingResponseSchema,
   MatrixResponseSchema,
+  PeriodEiMatrixResponseSchema,
   RawSearchResponseSchema,
   ScopedTrendResponseSchema,
   SourceDCDetailResponseSchema,
@@ -70,6 +71,25 @@ export function useFiltersMeta(startDate: string, endDate: string, enabled = tru
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/filters", FiltersResponseSchema, { start_date: startDate, end_date: endDate }, signal),
     enabled: Boolean(enabled && startDate && endDate),
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
+  });
+}
+
+export function usePeriodEiMatrix(anchorDate: string, includeAgents = false, enabled = true) {
+  return useQuery({
+    queryKey: ["esc", "period-ei-matrix", anchorDate, includeAgents],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/period-ei-matrix",
+        PeriodEiMatrixResponseSchema,
+        {
+          anchor_date: anchorDate || undefined,
+          include_agents: includeAgents ? true : undefined,
+        },
+        signal
+      ),
+    enabled: Boolean(enabled),
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000,
   });

@@ -123,10 +123,14 @@ export function applyFiltersToSummary(
   const dexRows: DexterRow[] = rawDex.map((h) => {
     const fwd = legF === "REVERSE" ? 0 : Number(h.forward_task) || 0;
     const rev = legF === "FORWARD" ? 0 : Number(h.reverse_task) || 0;
+    const imd = legF === "REVERSE" ? 0 : Number(h.imd_count) || 0;
+    const pnd = legF === "FORWARD" ? 0 : Number(h.pndwh_count) || 0;
     return {
       ...h,
       forward_task: fwd,
       reverse_task: rev,
+      imd_count: imd,
+      pndwh_count: pnd,
       fwd_task_per_1k: calcWeightedEI(fwd, h.ofd),
       rev_task_per_1k: calcWeightedEI(rev, h.ofp),
       total_tasks: fwd + rev,
@@ -159,6 +163,8 @@ export function applyFiltersToSummary(
         fwd_task_per_1k: null,
         rev_task_per_1k: null,
         total_tasks: 0,
+        imd_count: 0,
+        pndwh_count: 0,
         dexter_count: 0,
         childCount: 0,
         top_category_3: null,
@@ -171,6 +177,8 @@ export function applyFiltersToSummary(
     b.forward_task += h.forward_task;
     b.ofp += Number(h.ofp) || 0;
     b.reverse_task += h.reverse_task;
+    b.imd_count = (b.imd_count || 0) + (Number(h.imd_count) || 0);
+    b.pndwh_count = (b.pndwh_count || 0) + (Number(h.pndwh_count) || 0);
     b.dexter_count += 1;
     if ((h.dexter || "").toUpperCase() !== k.toUpperCase()) {
       b.childCount += 1;
@@ -197,6 +205,8 @@ export function applyFiltersToSummary(
         fwd_task_per_1k: calcWeightedEI(b.forward_task, b.ofd),
         rev_task_per_1k: calcWeightedEI(b.reverse_task, b.ofp),
         total_tasks: b.forward_task + b.reverse_task,
+        imd_count: b.imd_count || 0,
+        pndwh_count: b.pndwh_count || 0,
         dexter_count: b.dexter_count,
         child_dexter_count: b.childCount,
         top_category_3: top.name,
@@ -218,6 +228,8 @@ export function applyFiltersToSummary(
       forward_task: number;
       ofp: number;
       reverse_task: number;
+      imd_count: number;
+      pndwh_count: number;
       cats: Map<string, number>;
     }
   >();
@@ -235,6 +247,8 @@ export function applyFiltersToSummary(
         forward_task: 0,
         ofp: 0,
         reverse_task: 0,
+        imd_count: 0,
+        pndwh_count: 0,
         cats: new Map(),
       };
       alMap.set(k, b);
@@ -246,6 +260,8 @@ export function applyFiltersToSummary(
     b.forward_task += h.forward_task;
     b.ofp += Number(h.ofp) || 0;
     b.reverse_task += h.reverse_task;
+    b.imd_count += Number(h.imd_count) || 0;
+    b.pndwh_count += Number(h.pndwh_count) || 0;
     if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
       b.cats.set(
         h.top_category_3,
@@ -269,6 +285,8 @@ export function applyFiltersToSummary(
         reverse_task: b.reverse_task,
         rev_task_per_1k: calcWeightedEI(b.reverse_task, b.ofp),
         total_tasks: b.forward_task + b.reverse_task,
+        imd_count: b.imd_count,
+        pndwh_count: b.pndwh_count,
         top_category_3: top.name,
         top_category_count: top.count,
       };
@@ -288,6 +306,8 @@ export function applyFiltersToSummary(
       forward_task: number;
       ofp: number;
       reverse_task: number;
+      imd_count: number;
+      pndwh_count: number;
       cats: Map<string, number>;
     }
   >();
@@ -305,6 +325,8 @@ export function applyFiltersToSummary(
         forward_task: 0,
         ofp: 0,
         reverse_task: 0,
+        imd_count: 0,
+        pndwh_count: 0,
         cats: new Map(),
       };
       clMap.set(k, b);
@@ -317,6 +339,8 @@ export function applyFiltersToSummary(
     b.forward_task += h.forward_task;
     b.ofp += Number(h.ofp) || 0;
     b.reverse_task += h.reverse_task;
+    b.imd_count += Number(h.imd_count) || 0;
+    b.pndwh_count += Number(h.pndwh_count) || 0;
     if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
       b.cats.set(
         h.top_category_3,
@@ -340,6 +364,8 @@ export function applyFiltersToSummary(
         reverse_task: b.reverse_task,
         rev_task_per_1k: calcWeightedEI(b.reverse_task, b.ofp),
         total_tasks: b.forward_task + b.reverse_task,
+        imd_count: b.imd_count,
+        pndwh_count: b.pndwh_count,
         top_category_3: top.name,
         top_category_count: top.count,
       };
@@ -357,6 +383,8 @@ export function applyFiltersToSummary(
       forward_task: number;
       ofp: number;
       reverse_task: number;
+      imd_count: number;
+      pndwh_count: number;
       cats: Map<string, number>;
     }
   >();
@@ -372,6 +400,8 @@ export function applyFiltersToSummary(
         forward_task: 0,
         ofp: 0,
         reverse_task: 0,
+        imd_count: 0,
+        pndwh_count: 0,
         cats: new Map(),
       };
       regMap.set(k, b);
@@ -382,6 +412,8 @@ export function applyFiltersToSummary(
     b.forward_task += h.forward_task;
     b.ofp += Number(h.ofp) || 0;
     b.reverse_task += h.reverse_task;
+    b.imd_count += Number(h.imd_count) || 0;
+    b.pndwh_count += Number(h.pndwh_count) || 0;
     if (h.top_category_3 && (Number(h.top_category_count) || 0) > 0) {
       b.cats.set(
         h.top_category_3,
@@ -401,6 +433,8 @@ export function applyFiltersToSummary(
         reverse_task: b.reverse_task,
         rev_task_per_1k: calcWeightedEI(b.reverse_task, b.ofp),
         total_tasks: b.forward_task + b.reverse_task,
+        imd_count: b.imd_count,
+        pndwh_count: b.pndwh_count,
         dexter_count: b.dexters.size,
         source_dc_count: b.dcs.size,
         top_category_3: top.name,
@@ -547,6 +581,8 @@ export function applyFiltersToSummary(
     const ofp = aggSource.reduce((a, r) => a + (Number(r.ofp) || 0), 0);
     const fwd = aggSource.reduce((a, r) => a + r.forward_task, 0);
     const rev = aggSource.reduce((a, r) => a + r.reverse_task, 0);
+    const imd = aggSource.reduce((a, r) => a + (Number(r.imd_count) || 0), 0);
+    const pnd = aggSource.reduce((a, r) => a + (Number(r.pndwh_count) || 0), 0);
     summary = {
       total_ofd: ofd,
       total_forward_task: fwd,
@@ -556,6 +592,8 @@ export function applyFiltersToSummary(
       rev_task_per_1k: calcWeightedEI(rev, ofp),
       total_tasks: fwd + rev,
       total_cat3_tasks: by_category_3.reduce((a, c) => a + (Number(c.task_count) || 0), 0),
+      imd_count: imd,
+      pndwh_count: pnd,
       unique_source_dcs: by_source_dc.length,
       unique_dexters: dexRows.length,
       dates_count: base.summary?.dates_count || 0,

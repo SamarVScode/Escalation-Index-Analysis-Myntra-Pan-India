@@ -32,6 +32,7 @@ import { Top3MiniCard } from "@/components/layout/ProfileSections";
 import { TopAgentsTable, agentProfileHref } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { EiBadge, LegBadge, LoadingOverlay } from "@/components/ui/Badges";
+import { SharePill } from "@/components/tables/periodEiColumns";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
 export function Cat3View() {
@@ -110,7 +111,7 @@ export function Cat3View() {
         accessorKey: "share_pct",
         header: () => <span className="block text-right">Share %</span>,
         meta: { numeric: true },
-        cell: ({ getValue }) => `${Number(getValue() || 0).toFixed(2)}%`,
+        cell: ({ getValue }) => <SharePill value={getValue() as number} />,
       },
       {
         accessorKey: "dexter_count",
@@ -605,7 +606,7 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
 
     base.push(
       { accessorKey: "task_count", header: () => <span className="block text-right">Tasks</span>, meta: catNumMeta, cell: ({ getValue }) => <span className="font-mono-num font-extrabold">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "share_pct", header: () => <span className="block text-right">Share %</span>, meta: catNumMeta, cell: ({ getValue }) => `${Number(getValue() || 0).toFixed(2)}%` },
+      { accessorKey: "share_pct", header: () => <span className="block text-right">Share %</span>, meta: catNumMeta, cell: ({ getValue }) => <SharePill value={getValue() as number} /> },
       { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: catNumMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: catNumMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "ei_per_1k", header: () => <span className="block text-right">EI (/1k {volLabel})</span>, meta: catNumMeta, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={threshold} /> }

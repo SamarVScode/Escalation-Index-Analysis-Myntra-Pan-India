@@ -9,6 +9,7 @@ const ALLOWED_PREFIXES = [
   "health",
   "e2e-task/dates",
   "e2e-task/filters",
+  "e2e-task/period-ei-matrix",
   "e2e-task/escalation-summary",
   "e2e-task/escalation-matrix",
   "e2e-task/escalation-hub-detail",

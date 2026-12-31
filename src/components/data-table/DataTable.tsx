@@ -226,52 +226,77 @@ export function DataTable<T>({
         <div className={`w-full overflow-auto ${maxHeightClass}`}>
         <table className="w-full border-collapse text-[11.5px]">
           <thead>
-            {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id}>
-                {hg.headers.map((header, idx) => {
-                  const canSort = sortingEnabled && header.column.getCanSort();
-                  const sorted = sortingEnabled ? header.column.getIsSorted() : false;
-                  const meta = header.column.columnDef.meta as { numeric?: boolean } | undefined;
-                  const stickyCls =
-                    stickyFirstCol && idx === 0
-                      ? "sticky left-0 z-20 border-r border-[var(--border-hairline)]"
-                      : "";
-                  return (
-                    <th
-                      key={header.id}
-                      onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                      className={`sticky top-0 z-10 h-8 whitespace-nowrap border-b border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2.5 text-[10.5px] font-bold uppercase tracking-wide select-none ${
-                        meta?.numeric ? "text-right" : "text-left"
-                      } ${canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${
-                        sorted ? "text-[var(--accent)]" : "text-[var(--ink-secondary)]"
-                      } ${stickyCls}`}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        {canSort && (
-                          <span className="opacity-60">
-                            {sorted === "asc" ? (
-                              <ArrowUp className="h-3 w-3 text-[var(--accent)]" />
-                            ) : sorted === "desc" ? (
-                              <ArrowDown className="h-3 w-3 text-[var(--accent)]" />
-                            ) : (
-                              <ArrowUpDown className="h-2.5 w-2.5" />
-                            )}
-                          </span>
-                        )}
-                      </span>
-                    </th>
-                  );
-                })}
-              </tr>
-            ))}
+            {table.getHeaderGroups().map((hg, hgIdx, hgArr) => {
+              const isGrouped = hgArr.length > 1;
+              const isGroupRow = isGrouped && hgIdx < hgArr.length - 1;
+              return (
+                <tr key={hg.id}>
+                  {hg.headers.map((header, idx) => {
+                    if (header.isPlaceholder) {
+                      const stickyCls =
+                        stickyFirstCol && idx === 0
+                          ? "sticky left-0 z-20 border-r border-[var(--border-hairline)]"
+                          : "";
+                      return (
+                        <th
+                          key={header.id}
+                          colSpan={header.colSpan}
+                          className={`sticky top-0 z-10 h-7 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 ${stickyCls}`}
+                        />
+                      );
+                    }
+                    const canSort = !isGroupRow && sortingEnabled && header.column.getCanSort();
+                    const sorted = !isGroupRow && sortingEnabled ? header.column.getIsSorted() : false;
+                    const meta = header.column.columnDef.meta as { numeric?: boolean; groupStart?: boolean; groupHeader?: boolean } | undefined;
+                    const stickyCls =
+                      stickyFirstCol && idx === 0 && !isGroupRow
+                        ? "sticky left-0 z-20 border-r border-[var(--border-hairline)]"
+                        : "";
+                    const groupBorderCls =
+                      isGroupRow || meta?.groupStart
+                        ? "border-l border-[var(--border-hairline)]"
+                        : "";
+                    const topCls = isGrouped && !isGroupRow ? "top-[28px]" : "top-0";
+                    return (
+                      <th
+                        key={header.id}
+                        colSpan={header.colSpan}
+                        onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
+                        className={`sticky ${topCls} z-10 ${isGroupRow ? "h-7 text-center text-[10px]" : "h-8 text-[10.5px]"} whitespace-nowrap border-b ${
+                          isGroupRow ? "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/90" : "border-[var(--border-strong)] bg-[var(--bg-subtle)]"
+                        } px-2.5 font-bold uppercase tracking-wide select-none ${
+                          isGroupRow ? "text-center" : meta?.numeric ? "text-right" : "text-left"
+                        } ${canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${
+                          sorted ? "text-[var(--accent)]" : "text-[var(--ink-secondary)]"
+                        } ${groupBorderCls} ${stickyCls}`}
+                      >
+                        <span className={`inline-flex items-center gap-1 ${isGroupRow ? "justify-center" : ""}`}>
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                          {canSort && (
+                            <span className="opacity-60">
+                              {sorted === "asc" ? (
+                                <ArrowUp className="h-3 w-3 text-[var(--accent)]" />
+                              ) : sorted === "desc" ? (
+                                <ArrowDown className="h-3 w-3 text-[var(--accent)]" />
+                              ) : (
+                                <ArrowUpDown className="h-2.5 w-2.5" />
+                              )}
+                            </span>
+                          )}
+                        </span>
+                      </th>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </thead>
           <tbody className={fetching && !loading && rows.length > 0 ? "opacity-65 transition-opacity" : "transition-opacity"}>
             {loading && rows.length === 0 ? (
               Array.from({ length: skeletonRows }).map((_, rIdx) => (
                 <tr key={`sk-${rIdx}`} className="border-b border-[var(--border-soft)] last:border-b-0">
-                  {columns.map((col, cIdx) => {
-                    const meta = col.meta as { numeric?: boolean } | undefined;
+                  {table.getAllLeafColumns().map((col, cIdx) => {
+                    const meta = col.columnDef.meta as { numeric?: boolean } | undefined;
                     return (
                       <td key={`sk-${rIdx}-${cIdx}`} className="h-9 px-3">
                         <div
@@ -286,7 +311,7 @@ export function DataTable<T>({
               ))
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-4 py-10 text-center text-[12.5px] text-[var(--ink-muted)]">
+                <td colSpan={table.getAllLeafColumns().length} className="px-4 py-10 text-center text-[12.5px] text-[var(--ink-muted)]">
                   {searchQuery.trim() ? `No matches for "${searchQuery.trim()}".` : emptyText}
                 </td>
               </tr>
@@ -302,17 +327,18 @@ export function DataTable<T>({
                   }`}
                 >
                   {row.getVisibleCells().map((cell, idx) => {
-                    const meta = cell.column.columnDef.meta as { numeric?: boolean } | undefined;
+                    const meta = cell.column.columnDef.meta as { numeric?: boolean; groupStart?: boolean } | undefined;
                     const stickyCls =
                       stickyFirstCol && idx === 0
                         ? "sticky left-0 z-[5] bg-[var(--bg-surface)] group-hover:bg-[var(--accent-soft)] border-r border-[var(--border-hairline)]"
                         : "";
+                    const groupBorderCls = meta?.groupStart ? "border-l border-[var(--border-soft)]" : "";
                     return (
                       <td
                         key={cell.id}
                         className={`h-8 whitespace-nowrap px-2.5 text-[var(--ink-primary)] ${
                           meta?.numeric ? "text-right font-mono-num" : "text-left"
-                        } ${stickyCls}`}
+                        } ${groupBorderCls} ${stickyCls}`}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>

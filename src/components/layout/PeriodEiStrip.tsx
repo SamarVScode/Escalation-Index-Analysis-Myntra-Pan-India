@@ -18,6 +18,8 @@ interface PeriodBucket {
   fwd: number;
   ofp: number;
   rev: number;
+  imd: number;
+  pndwh: number;
   days: number;
   hasData: boolean;
 }
@@ -61,6 +63,8 @@ function aggregateWindow(rows: DailyTrendRow[], start: string, end: string) {
   let fwd = 0;
   let ofp = 0;
   let rev = 0;
+  let imd = 0;
+  let pndwh = 0;
   let days = 0;
   for (const r of rows) {
     const dt = String(r.report_date || "").slice(0, 10);
@@ -70,8 +74,10 @@ function aggregateWindow(rows: DailyTrendRow[], start: string, end: string) {
     fwd += Number(r.forward_task) || 0;
     ofp += Number(r.ofp) || 0;
     rev += Number(r.reverse_task) || 0;
+    imd += Number(r.imd_count) || 0;
+    pndwh += Number(r.pndwh_count) || 0;
   }
-  return { ofd, fwd, ofp, rev, days, hasData: days > 0 };
+  return { ofd, fwd, ofp, rev, imd, pndwh, days, hasData: days > 0 };
 }
 
 /**
@@ -181,32 +187,48 @@ export function PeriodEiStrip({
             ) : !b.hasData ? (
               <div className="py-1.5 text-[11px] font-medium text-[var(--ink-faint)]">No ingested data</div>
             ) : (
-              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                <div className="min-w-0 rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
-                  <div className="text-[9.5px] font-bold text-[#4F46E5] dark:text-[#818CF8]">FWD</div>
-                  <div
-                    className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
-                      fwdBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
-                    }`}
-                  >
-                    {fmtEI(fwdEi)}
+              <div className="space-y-1 pt-0.5">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="min-w-0 rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
+                    <div className="text-[9.5px] font-bold text-[#4F46E5] dark:text-[#818CF8]">FWD</div>
+                    <div
+                      className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
+                        fwdBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      {fmtEI(fwdEi)}
+                    </div>
+                    <div className="truncate font-mono-num text-[9.5px] text-[var(--ink-muted)]" title={`${b.fwd} / ${b.ofd}`}>
+                      {fmtInt(b.fwd)}/{fmtInt(b.ofd)}
+                    </div>
                   </div>
-                  <div className="truncate font-mono-num text-[9.5px] text-[var(--ink-muted)]" title={`${b.fwd} / ${b.ofd}`}>
-                    {fmtInt(b.fwd)}/{fmtInt(b.ofd)}
+                  <div className="min-w-0 rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
+                    <div className="text-[9.5px] font-bold text-[#0F766E] dark:text-[#2DD4BF]">REV</div>
+                    <div
+                      className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
+                        revBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      {fmtEI(revEi)}
+                    </div>
+                    <div className="truncate font-mono-num text-[9.5px] text-[var(--ink-muted)]" title={`${b.rev} / ${b.ofp}`}>
+                      {fmtInt(b.rev)}/{fmtInt(b.ofp)}
+                    </div>
                   </div>
                 </div>
-                <div className="min-w-0 rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
-                  <div className="text-[9.5px] font-bold text-[#0F766E] dark:text-[#2DD4BF]">REV</div>
-                  <div
-                    className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
-                      revBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
-                    }`}
+                <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-num">
+                  <span
+                    className="inline-flex items-center gap-1 rounded border border-amber-300/70 bg-amber-50 px-1.5 py-0.5 font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+                    title="Incorrectly Marked Delivered"
                   >
-                    {fmtEI(revEi)}
-                  </div>
-                  <div className="truncate font-mono-num text-[9.5px] text-[var(--ink-muted)]" title={`${b.rev} / ${b.ofp}`}>
-                    {fmtInt(b.rev)}/{fmtInt(b.ofp)}
-                  </div>
+                    IMD {fmtInt(b.imd)}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1 rounded border border-teal-300/70 bg-teal-50 px-1.5 py-0.5 font-bold text-teal-800 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-300"
+                    title="Picked Up Not Delivered To WH"
+                  >
+                    PNDWH {fmtInt(b.pndwh)}
+                  </span>
                 </div>
               </div>
             )}

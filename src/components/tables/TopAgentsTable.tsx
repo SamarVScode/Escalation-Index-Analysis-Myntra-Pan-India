@@ -4,9 +4,8 @@ import React, { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { DataTable } from "@/components/data-table/DataTable";
-import { EiBadge } from "@/components/ui/Badges";
-import { FWD_EI_THRESHOLD, REV_EI_THRESHOLD, type TopAgentRow } from "@/lib/contracts/escalation";
-import { fmtInt } from "@/lib/aggregation/math";
+import { buildPeriodEiColumnGroups, buildTrailingTaskColumns } from "@/components/tables/periodEiColumns";
+import type { PeriodEiEntity, TopAgentRow } from "@/lib/contracts/escalation";
 
 export function agentProfileHref(row: {
   casper_fhr_id?: string | null;
@@ -31,6 +30,8 @@ export function TopAgentsTable({
   agents,
   showDexter = false,
   showSourceDc = false,
+  periodByAgent,
+  periodsMeta,
   defaultPageSize = 15,
   loading = false,
   fetching = false,
@@ -38,21 +39,14 @@ export function TopAgentsTable({
   agents: TopAgentRow[];
   showDexter?: boolean;
   showSourceDc?: boolean;
+  periodByAgent?: Record<string, PeriodEiEntity>;
+  periodsMeta?: Record<string, { start: string; end: string }>;
   defaultPageSize?: number;
   loading?: boolean;
   fetching?: boolean;
 }) {
   const columns = useMemo<ColumnDef<TopAgentRow, unknown>[]>(() => {
     const cols: ColumnDef<TopAgentRow, unknown>[] = [
-      {
-        id: "rank",
-        header: "#",
-        accessorFn: (r, idx) => r.rank || idx + 1,
-        meta: numMeta,
-        cell: ({ row }) => (
-          <span className="font-mono-num text-[var(--ink-muted)]">{row.original.rank || row.index + 1}</span>
-        ),
-      },
       {
         accessorKey: "agent_name",
         header: "Agent",
@@ -63,6 +57,15 @@ export function TopAgentsTable({
           >
             {row.original.agent_name}
           </AppLink>
+        ),
+      },
+      {
+        id: "rank",
+        header: "#",
+        accessorFn: (r, idx) => r.rank || idx + 1,
+        meta: numMeta,
+        cell: ({ row }) => (
+          <span className="font-mono-num text-[var(--ink-muted)]">{row.original.rank || row.index + 1}</span>
         ),
       },
       {
@@ -119,59 +122,45 @@ export function TopAgentsTable({
       });
     }
 
+    if (periodByAgent) {
+      cols.push(
+        ...buildPeriodEiColumnGroups<TopAgentRow>(
+          (r) => {
+            const cid = String(r.casper_fhr_id || "NA");
+            const nm = String(r.agent_name || "");
+            const dx = String(r.dexter || "");
+            return periodByAgent[`${cid}||${nm}||${dx}`] || periodByAgent[`${cid}||${nm}`];
+          },
+          periodsMeta
+        )
+      );
+    } else {
+      cols.push(
+        {
+          id: "imd_count",
+          header: () => <span className="block text-right" title="Incorrectly Marked Delivered">IMD</span>,
+          accessorFn: (r) => Number(r.imd_count || 0),
+          meta: numMeta,
+          cell: ({ getValue }) => <span className="font-mono-num text-[11px] font-bold">{Number(getValue() || 0)}</span>,
+        },
+        {
+          id: "pndwh_count",
+          header: () => <span className="block text-right" title="Picked Up Not Delivered To WH">PNDWH</span>,
+          accessorFn: (r) => Number(r.pndwh_count || 0),
+          meta: numMeta,
+          cell: ({ getValue }) => <span className="font-mono-num text-[11px] font-bold">{Number(getValue() || 0)}</span>,
+        }
+      );
+    }
+
     cols.push(
-      {
-        accessorKey: "ofd",
-        header: () => <span className="block text-right">OFD</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => fmtInt(getValue() as number),
-      },
-      {
-        accessorKey: "forward_task",
-        header: () => <span className="block text-right">Fwd</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => (
-          <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">
-            {fmtInt(getValue() as number)}
-          </span>
-        ),
-      },
-      {
-        accessorKey: "fwd_task_per_1k",
-        header: () => <span className="block text-right">Fwd EI</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />,
-      },
-      {
-        accessorKey: "ofp",
-        header: () => <span className="block text-right">OFP</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => fmtInt(getValue() as number),
-      },
-      {
-        accessorKey: "reverse_task",
-        header: () => <span className="block text-right">Reverse</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => (
-          <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">
-            {fmtInt(getValue() as number)}
-          </span>
-        ),
-      },
-      {
-        accessorKey: "rev_task_per_1k",
-        header: () => <span className="block text-right">Rev EI</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} />,
-      },
-      {
-        accessorKey: "total_task",
-        header: () => <span className="block text-right">Total</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => (
-          <span className="font-extrabold text-[var(--ink-primary)]">{fmtInt(getValue() as number)}</span>
-        ),
-      },
+      buildTrailingTaskColumns<TopAgentRow>((r) => ({
+        fwd: Number(r.forward_task) || 0,
+        rev: Number(r.reverse_task) || 0,
+        total: Number(r.total_task) || 0,
+        ofd: Number(r.ofd) || 0,
+        ofp: Number(r.ofp) || 0,
+      })),
       {
         accessorKey: "share_pct",
         header: () => <span className="block text-right">Share</span>,
@@ -195,13 +184,13 @@ export function TopAgentsTable({
     );
 
     return cols;
-  }, [showDexter, showSourceDc]);
+  }, [showDexter, showSourceDc, periodByAgent, periodsMeta]);
 
   return (
     <DataTable
       data={agents}
       columns={columns}
-      initialSorting={[{ id: "total_task", desc: true }]}
+      initialSorting={[{ id: "total_tasks", desc: true }]}
       defaultPageSize={defaultPageSize}
       stickyFirstCol
       searchable

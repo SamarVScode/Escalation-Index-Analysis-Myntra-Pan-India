@@ -12,18 +12,19 @@ import {
   type AgentEntityRow,
   type CLRow,
   type DexterRow,
+  type PeriodEiMatrixResponse,
   type RegionRow,
   type SummaryKpi,
   type TopAgentRow,
 } from "@/lib/contracts/escalation";
 import { calcWeightedEI, fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
-import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
+import { TopAgentsTable, agentProfileHref } from "@/components/tables/TopAgentsTable";
+import { buildPeriodEiColumnGroups, buildTrailingTaskColumns } from "@/components/tables/periodEiColumns";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
 import { MetricKpiStrip, PageHeader, ProfileTabs, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
-import { agentProfileHref } from "@/components/tables/TopAgentsTable";
 
 function toTopAgentRows(agents: AgentEntityRow[] = []): TopAgentRow[] {
   const sorted = [...agents].sort((a, b) => b.total_task - a.total_task || b.forward_task - a.forward_task);
@@ -41,6 +42,8 @@ function toTopAgentRows(agents: AgentEntityRow[] = []): TopAgentRow[] {
     reverse_task: Number(a.reverse_task) || 0,
     rev_task_per_1k: a.rev_task_per_1k ?? null,
     total_task: Number(a.total_task) || 0,
+    imd_count: Number(a.imd_count) || 0,
+    pndwh_count: Number(a.pndwh_count) || 0,
     share_pct: grandTotal > 0 ? Number((((Number(a.total_task) || 0) / grandTotal) * 100).toFixed(2)) : 0,
     top_category_3: a.top_category_3 || null,
     top_category_count: Number(a.top_category_count) || 0,
@@ -57,6 +60,8 @@ function rollupSummary(rows: DexterRow[]): SummaryKpi & {
   const fwd = rows.reduce((a, r) => a + (Number(r.forward_task) || 0), 0);
   const ofp = rows.reduce((a, r) => a + (Number(r.ofp) || 0), 0);
   const rev = rows.reduce((a, r) => a + (Number(r.reverse_task) || 0), 0);
+  const imd = rows.reduce((a, r) => a + (Number(r.imd_count) || 0), 0);
+  const pndwh = rows.reduce((a, r) => a + (Number(r.pndwh_count) || 0), 0);
   return {
     ofd,
     forward_task: fwd,
@@ -69,6 +74,8 @@ function rollupSummary(rows: DexterRow[]): SummaryKpi & {
     total_reverse_task: rev,
     rev_task_per_1k: calcWeightedEI(rev, ofp),
     total_tasks: fwd + rev,
+    imd_count: imd,
+    pndwh_count: pndwh,
     total_cat3_tasks: 0,
     unique_source_dcs: new Set(rows.map((r) => r.source_dc)).size,
     unique_dexters: new Set(rows.map((r) => r.dexter)).size,
@@ -78,7 +85,7 @@ function rollupSummary(rows: DexterRow[]): SummaryKpi & {
 
 const baseNumeric = { numeric: true } as const;
 
-function dexterColumns(): ColumnDef<DexterRow, unknown>[] {
+function dexterColumns(periodEiMatrix?: PeriodEiMatrixResponse): ColumnDef<DexterRow, unknown>[] {
   return [
     {
       accessorKey: "dexter",
@@ -107,33 +114,23 @@ function dexterColumns(): ColumnDef<DexterRow, unknown>[] {
         </AppLink>
       ),
     },
-    { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-    {
-      accessorKey: "forward_task",
-      header: () => <span className="block text-right">Fwd</span>,
-      meta: baseNumeric,
-      cell: ({ getValue }) => (
-        <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
-      ),
-    },
-    { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-    { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-    {
-      accessorKey: "reverse_task",
-      header: () => <span className="block text-right">Rev</span>,
-      meta: baseNumeric,
-      cell: ({ getValue }) => (
-        <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span>
-      ),
-    },
-    { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-    { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+    ...buildPeriodEiColumnGroups<DexterRow>(
+      (r) => periodEiMatrix?.by_dexter?.[r.dexter],
+      periodEiMatrix?.periods
+    ),
+    buildTrailingTaskColumns<DexterRow>((r) => ({
+      fwd: Number(r.forward_task) || 0,
+      rev: Number(r.reverse_task) || 0,
+      total: Number(r.total_tasks) || 0,
+      ofd: Number(r.ofd) || 0,
+      ofp: Number(r.ofp) || 0,
+    })),
     { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue() || "OK")} /> },
   ];
 }
 
 export function RegionsListView() {
-  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching, periodEiMatrix } = useWorkspace();
   const rows = filteredModel?.by_region || [];
   const ranked = useMemo(
     () => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10),
@@ -150,18 +147,22 @@ export function RegionsListView() {
           </AppLink>
         ),
       },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<RegionRow>(
+        (r) => periodEiMatrix?.by_region?.[r.region],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<RegionRow>((r) => ({
+        fwd: Number(r.forward_task) || 0,
+        rev: Number(r.reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.ofd) || 0,
+        ofp: Number(r.ofp) || 0,
+      })),
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "dexter_count", header: () => <span className="block text-right">Dexters</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
     ],
-    []
+    [periodEiMatrix]
   );
   const regStats = useMemo(() => {
     const breaching = rows.filter(
@@ -217,7 +218,7 @@ export function RegionsListView() {
 }
 
 export function RegionProfileView({ region }: { region: string }) {
-  const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, periodEiMatrix } = useWorkspace();
   const [tab, setTab] = useState<"overview" | "cls" | "als" | "dcs" | "dexters" | "agents" | "cat3">("overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.region === region), [allDexters, region]);
   const clGroups = useMemo(() => {
@@ -254,44 +255,56 @@ export function RegionProfileView({ region }: { region: string }) {
   const clCols = useMemo<ColumnDef<(typeof clGroups)[number], unknown>[]>(
     () => [
       { accessorKey: "cl", header: "CL", cell: ({ row }) => <AppLink href={`/cl/${encodeURIComponent(row.original.cl)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.cl}</AppLink> },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<(typeof clGroups)[number]>(
+        (r) => periodEiMatrix?.by_cl?.[r.cl],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<(typeof clGroups)[number]>((r) => ({
+        fwd: Number(r.total_forward_task) || 0,
+        rev: Number(r.total_reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.total_ofd) || 0,
+        ofp: Number(r.total_ofp) || 0,
+      })),
     ],
-    []
+    [periodEiMatrix]
   );
   const alCols = useMemo<ColumnDef<(typeof alGroups)[number], unknown>[]>(
     () => [
       { accessorKey: "al", header: "AL", cell: ({ row }) => <AppLink href={`/al/${encodeURIComponent(row.original.al)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.al}</AppLink> },
       { accessorKey: "cl", header: "CL" },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<(typeof alGroups)[number]>(
+        (r) => periodEiMatrix?.by_al?.[r.al],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<(typeof alGroups)[number]>((r) => ({
+        fwd: Number(r.total_forward_task) || 0,
+        rev: Number(r.total_reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.total_ofd) || 0,
+        ofp: Number(r.total_ofp) || 0,
+      })),
     ],
-    []
+    [periodEiMatrix]
   );
   const dcCols = useMemo<ColumnDef<(typeof dcGroups)[number], unknown>[]>(
     () => [
       { accessorKey: "source_dc", header: "Source DC", cell: ({ row }) => <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.source_dc}</AppLink> },
       { accessorKey: "al", header: "AL" },
       { accessorKey: "cl", header: "CL" },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<(typeof dcGroups)[number]>(
+        (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<(typeof dcGroups)[number]>((r) => ({
+        fwd: Number(r.total_forward_task) || 0,
+        rev: Number(r.total_reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.total_ofd) || 0,
+        ofp: Number(r.total_ofp) || 0,
+      })),
     ],
-    []
+    [periodEiMatrix]
   );
   return (
     <div className="space-y-3">
@@ -320,62 +333,83 @@ export function RegionProfileView({ region }: { region: string }) {
           <PeriodEiStrip scope={{ region }} />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <Top3MiniCard
-              title="Top 3 CLs"
+              title="Top 3 CLs (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...clGroups].sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.cl,
                 name: r.cl,
                 sub: `F ${fmtInt(r.total_forward_task)}/${fmtInt(r.total_ofd)} · R ${fmtInt(r.total_reverse_task)}/${fmtInt(r.total_ofp)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/cl/${encodeURIComponent(r.cl)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/cl/${encodeURIComponent(r.cl)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 ALs"
+              title="Top 3 ALs (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...alGroups].sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.al,
                 name: r.al,
                 sub: `F ${fmtInt(r.total_forward_task)}/${fmtInt(r.total_ofd)} · R ${fmtInt(r.total_reverse_task)}/${fmtInt(r.total_ofp)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/al/${encodeURIComponent(r.al)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/al/${encodeURIComponent(r.al)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Source DCs"
+              title="Top 3 Source DCs (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...dcGroups].sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.source_dc,
                 name: r.source_dc,
                 sub: `F ${fmtInt(r.total_forward_task)}/${fmtInt(r.total_ofd)} · R ${fmtInt(r.total_reverse_task)}/${fmtInt(r.total_ofp)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Dexters"
+              title="Top 3 Dexters (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...scopeDex].filter((r) => !(isDirectParentDc(r) && (Number(r.ofd) || 0) === 0)).sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.dexter,
                 name: r.dexter,
-                sub: `${r.source_dc} · F ${fmtInt(r.forward_task)}/${fmtInt(r.ofd)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/dexters/${encodeURIComponent(r.dexter)}`,
+                sub: `${r.source_dc} · F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/dexters/${encodeURIComponent(r.dexter)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Agents"
+              title="Top 3 Agents (Fwd / Rev EI)"
               loading={agentQuery.isLoading}
               errorText={agentQuery.isError ? "Failed to load agents" : null}
               items={topAgents.slice(0, 3).map((a) => ({
                 key: `${a.casper_fhr_id}-${a.agent_name}`,
                 name: a.agent_name,
-                sub: `${a.dexter} · F ${fmtInt(a.forward_task)}${(a.ofd ?? 0) > 0 ? `/${fmtInt(a.ofd)}` : ""} · R ${fmtInt(a.reverse_task)}${(a.ofp ?? 0) > 0 ? `/${fmtInt(a.ofp)}` : ""}`,
-                primary: fmtInt(a.total_task),
+                sub: `${a.dexter} · ${fmtInt(a.total_task)} tasks (${fmtInt(a.forward_task)}/${fmtInt(a.reverse_task)})`,
+                primaryLabel: "F",
+                primary: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined ? Number(a.fwd_task_per_1k).toFixed(1) : "—",
+                breach: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined && a.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined ? Number(a.rev_task_per_1k).toFixed(1) : "—",
+                secondaryBreach: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined && a.rev_task_per_1k > REV_EI_THRESHOLD,
                 href: agentProfileHref(a),
               }))}
             />
@@ -452,7 +486,7 @@ export function RegionProfileView({ region }: { region: string }) {
         <SectionCard title={`Dexter Hubs in Region (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
           <DataTable
             data={scopeDex}
-            columns={dexterColumns()}
+            columns={dexterColumns(periodEiMatrix)}
             initialSorting={[{ id: "total_tasks", desc: true }]}
             stickyFirstCol
             searchable
@@ -485,23 +519,27 @@ export function RegionProfileView({ region }: { region: string }) {
 }
 
 export function CLListView() {
-  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching, periodEiMatrix } = useWorkspace();
   const rows = filteredModel?.by_cl || [];
   const columns = useMemo<ColumnDef<CLRow, unknown>[]>(
     () => [
       { accessorKey: "cl", header: "CL", cell: ({ row }) => <AppLink href={`/cl/${encodeURIComponent(row.original.cl)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.cl}</AppLink> },
       { accessorKey: "regions", header: "Regions", cell: ({ getValue }) => <span className="text-[12px] text-[var(--ink-secondary)]">{(getValue() as string[])?.join(", ") || "—"}</span> },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<CLRow>(
+        (r) => periodEiMatrix?.by_cl?.[r.cl],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<CLRow>((r) => ({
+        fwd: Number(r.forward_task) || 0,
+        rev: Number(r.reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.ofd) || 0,
+        ofp: Number(r.ofp) || 0,
+      })),
       { accessorKey: "al_count", header: () => <span className="block text-right">ALs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
     ],
-    []
+    [periodEiMatrix]
   );
   const ranked = useMemo(() => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10), [rows]);
   const clStats = useMemo(() => {
@@ -558,7 +596,7 @@ export function CLListView() {
 }
 
 export function CLProfileView({ cl }: { cl: string }) {
-  const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, periodEiMatrix } = useWorkspace();
   const [tab, setTab] = useState<"overview" | "als" | "dcs" | "dexters" | "agents" | "cat3">("overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.cl === cl), [allDexters, cl]);
   const alGroups = useMemo(() => {
@@ -589,29 +627,37 @@ export function CLProfileView({ cl }: { cl: string }) {
   const alCols = useMemo<ColumnDef<(typeof alGroups)[number], unknown>[]>(
     () => [
       { accessorKey: "al", header: "AL", cell: ({ row }) => <AppLink href={`/al/${encodeURIComponent(row.original.al)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.al}</AppLink> },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<(typeof alGroups)[number]>(
+        (r) => periodEiMatrix?.by_al?.[r.al],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<(typeof alGroups)[number]>((r) => ({
+        fwd: Number(r.total_forward_task) || 0,
+        rev: Number(r.total_reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.total_ofd) || 0,
+        ofp: Number(r.total_ofp) || 0,
+      })),
     ],
-    []
+    [periodEiMatrix]
   );
   const dcCols = useMemo<ColumnDef<(typeof dcGroups)[number], unknown>[]>(
     () => [
       { accessorKey: "source_dc", header: "Source DC", cell: ({ row }) => <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.source_dc}</AppLink> },
       { accessorKey: "al", header: "AL" },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<(typeof dcGroups)[number]>(
+        (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<(typeof dcGroups)[number]>((r) => ({
+        fwd: Number(r.total_forward_task) || 0,
+        rev: Number(r.total_reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.total_ofd) || 0,
+        ofp: Number(r.total_ofp) || 0,
+      })),
     ],
-    []
+    [periodEiMatrix]
   );
   return (
     <div className="space-y-3">
@@ -639,50 +685,67 @@ export function CLProfileView({ cl }: { cl: string }) {
           <PeriodEiStrip scope={{ cl }} />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <Top3MiniCard
-              title="Top 3 ALs"
+              title="Top 3 ALs (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...alGroups].sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.al,
                 name: r.al,
                 sub: `F ${fmtInt(r.total_forward_task)}/${fmtInt(r.total_ofd)} · R ${fmtInt(r.total_reverse_task)}/${fmtInt(r.total_ofp)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/al/${encodeURIComponent(r.al)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/al/${encodeURIComponent(r.al)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Source DCs"
+              title="Top 3 Source DCs (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...dcGroups].sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.source_dc,
                 name: r.source_dc,
                 sub: `F ${fmtInt(r.total_forward_task)}/${fmtInt(r.total_ofd)} · R ${fmtInt(r.total_reverse_task)}/${fmtInt(r.total_ofp)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Dexters"
+              title="Top 3 Dexters (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...scopeDex].filter((r) => !(isDirectParentDc(r) && (Number(r.ofd) || 0) === 0)).sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.dexter,
                 name: r.dexter,
-                sub: `${r.source_dc} · F ${fmtInt(r.forward_task)}/${fmtInt(r.ofd)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/dexters/${encodeURIComponent(r.dexter)}`,
+                sub: `${r.source_dc} · F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/dexters/${encodeURIComponent(r.dexter)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Agents"
+              title="Top 3 Agents (Fwd / Rev EI)"
               loading={agentQuery.isLoading}
               errorText={agentQuery.isError ? "Failed to load agents" : null}
               items={topAgents.slice(0, 3).map((a) => ({
                 key: `${a.casper_fhr_id}-${a.agent_name}`,
                 name: a.agent_name,
-                sub: `${a.dexter} · F ${fmtInt(a.forward_task)}${(a.ofd ?? 0) > 0 ? `/${fmtInt(a.ofd)}` : ""} · R ${fmtInt(a.reverse_task)}${(a.ofp ?? 0) > 0 ? `/${fmtInt(a.ofp)}` : ""}`,
-                primary: fmtInt(a.total_task),
+                sub: `${a.dexter} · ${fmtInt(a.total_task)} tasks (${fmtInt(a.forward_task)}/${fmtInt(a.reverse_task)})`,
+                primaryLabel: "F",
+                primary: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined ? Number(a.fwd_task_per_1k).toFixed(1) : "—",
+                breach: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined && a.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined ? Number(a.rev_task_per_1k).toFixed(1) : "—",
+                secondaryBreach: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined && a.rev_task_per_1k > REV_EI_THRESHOLD,
                 href: agentProfileHref(a),
               }))}
             />
@@ -743,7 +806,7 @@ export function CLProfileView({ cl }: { cl: string }) {
         <SectionCard title={`Dexter Hubs in CL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
           <DataTable
             data={scopeDex}
-            columns={dexterColumns()}
+            columns={dexterColumns(periodEiMatrix)}
             initialSorting={[{ id: "total_tasks", desc: true }]}
             stickyFirstCol
             searchable
@@ -776,22 +839,26 @@ export function CLProfileView({ cl }: { cl: string }) {
 }
 
 export function ALListView() {
-  const { filteredModel, summaryLoading, summaryFetching } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching, periodEiMatrix } = useWorkspace();
   const rows = filteredModel?.by_al || [];
   const columns = useMemo<ColumnDef<ALRow, unknown>[]>(
     () => [
       { accessorKey: "al", header: "AL", cell: ({ row }) => <AppLink href={`/al/${encodeURIComponent(row.original.al)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.al}</AppLink> },
       { accessorKey: "cl", header: "CL" },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<ALRow>(
+        (r) => periodEiMatrix?.by_al?.[r.al],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<ALRow>((r) => ({
+        fwd: Number(r.forward_task) || 0,
+        rev: Number(r.reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.ofd) || 0,
+        ofp: Number(r.ofp) || 0,
+      })),
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
     ],
-    []
+    [periodEiMatrix]
   );
   const ranked = useMemo(() => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10), [rows]);
   const alStats = useMemo(() => {
@@ -848,7 +915,7 @@ export function ALListView() {
 }
 
 export function ALProfileView({ al }: { al: string }) {
-  const { allDexters, summaryLoading, summaryFetching, startDate, endDate } = useWorkspace();
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, periodEiMatrix } = useWorkspace();
   const [tab, setTab] = useState<"overview" | "dcs" | "dexters" | "agents" | "cat3">("overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.al === al), [allDexters, al]);
   const dcGroups = useMemo(() => {
@@ -873,15 +940,19 @@ export function ALProfileView({ al }: { al: string }) {
   const dcCols = useMemo<ColumnDef<(typeof dcGroups)[number], unknown>[]>(
     () => [
       { accessorKey: "source_dc", header: "Source DC", cell: ({ row }) => <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.source_dc}</AppLink> },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "forward_task", header: () => <span className="block text-right">Fwd</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "fwd_task_per_1k", header: () => <span className="block text-right">Fwd EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} /> },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "reverse_task", header: () => <span className="block text-right">Rev</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "rev_task_per_1k", header: () => <span className="block text-right">Rev EI</span>, meta: baseNumeric, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} /> },
-      { accessorKey: "total_tasks", header: () => <span className="block text-right">Total</span>, meta: baseNumeric, cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span> },
+      ...buildPeriodEiColumnGroups<(typeof dcGroups)[number]>(
+        (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
+        periodEiMatrix?.periods
+      ),
+      buildTrailingTaskColumns<(typeof dcGroups)[number]>((r) => ({
+        fwd: Number(r.total_forward_task) || 0,
+        rev: Number(r.total_reverse_task) || 0,
+        total: Number(r.total_tasks) || 0,
+        ofd: Number(r.total_ofd) || 0,
+        ofp: Number(r.total_ofp) || 0,
+      })),
     ],
-    []
+    [periodEiMatrix]
   );
   return (
     <div className="space-y-3">
@@ -908,38 +979,51 @@ export function ALProfileView({ al }: { al: string }) {
           <PeriodEiStrip scope={{ al }} />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <Top3MiniCard
-              title="Top 3 Source DCs"
+              title="Top 3 Source DCs (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...dcGroups].sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.source_dc,
                 name: r.source_dc,
                 sub: `F ${fmtInt(r.total_forward_task)}/${fmtInt(r.total_ofd)} · R ${fmtInt(r.total_reverse_task)}/${fmtInt(r.total_ofp)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/source-dc/${encodeURIComponent(r.source_dc)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Dexters"
+              title="Top 3 Dexters (Fwd / Rev EI)"
               loading={summaryLoading}
               items={[...scopeDex].filter((r) => !(isDirectParentDc(r) && (Number(r.ofd) || 0) === 0)).sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.dexter,
                 name: r.dexter,
-                sub: `${r.source_dc} · F ${fmtInt(r.forward_task)}/${fmtInt(r.ofd)}`,
-                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : fmtInt(r.total_tasks),
-                href: `/dexters/${encodeURIComponent(r.dexter)}`,
+                sub: `${r.source_dc} · F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+                primaryLabel: "F",
+                primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: r.rev_task_per_1k !== null ? r.rev_task_per_1k.toFixed(2) : "—",
+                secondaryBreach: r.rev_task_per_1k !== null && r.rev_task_per_1k > REV_EI_THRESHOLD,
+                href: `/dexters/${encodeURIComponent(r.dexter)}`,
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Agents"
+              title="Top 3 Agents (Fwd / Rev EI)"
               loading={agentQuery.isLoading}
               errorText={agentQuery.isError ? "Failed to load agents" : null}
               items={topAgents.slice(0, 3).map((a) => ({
                 key: `${a.casper_fhr_id}-${a.agent_name}`,
                 name: a.agent_name,
-                sub: `${a.dexter} · F ${fmtInt(a.forward_task)}${(a.ofd ?? 0) > 0 ? `/${fmtInt(a.ofd)}` : ""} · R ${fmtInt(a.reverse_task)}${(a.ofp ?? 0) > 0 ? `/${fmtInt(a.ofp)}` : ""}`,
-                primary: fmtInt(a.total_task),
+                sub: `${a.dexter} · ${fmtInt(a.total_task)} tasks (${fmtInt(a.forward_task)}/${fmtInt(a.reverse_task)})`,
+                primaryLabel: "F",
+                primary: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined ? Number(a.fwd_task_per_1k).toFixed(1) : "—",
+                breach: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined && a.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                secondaryLabel: "R",
+                secondary: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined ? Number(a.rev_task_per_1k).toFixed(1) : "—",
+                secondaryBreach: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined && a.rev_task_per_1k > REV_EI_THRESHOLD,
                 href: agentProfileHref(a),
               }))}
             />
@@ -984,7 +1068,7 @@ export function ALProfileView({ al }: { al: string }) {
         <SectionCard title={`Dexter Hubs in AL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
           <DataTable
             data={scopeDex}
-            columns={dexterColumns()}
+            columns={dexterColumns(periodEiMatrix)}
             initialSorting={[{ id: "total_tasks", desc: true }]}
             stickyFirstCol
             searchable

@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Building2, IdCard, User, Users, Warehouse } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { useAgentAnalytics, useAgentDetail } from "@/lib/api/hooks";
+import { useAgentAnalytics, useAgentDetail, usePeriodEiMatrix } from "@/lib/api/hooks";
 import {
   FWD_EI_THRESHOLD,
   REV_EI_THRESHOLD,
@@ -20,11 +20,13 @@ import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
+import { buildPeriodEiColumnGroups, buildTrailingTaskColumns } from "@/components/tables/periodEiColumns";
 
 const numMeta = { numeric: true } as const;
 
 export function AgentsListView() {
-  const { startDate, endDate, filters } = useWorkspace();
+  const { startDate, endDate, filters, anchorYmd } = useWorkspace();
+  const periodQuery = usePeriodEiMatrix(anchorYmd, true, Boolean(anchorYmd));
 
   const params = useMemo(
     () => ({
@@ -60,55 +62,7 @@ export function AgentsListView() {
           </AppLink>
         ),
       },
-      {
-        accessorKey: "total_task",
-        header: () => <span className="block text-right">Total Tasks</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => <span className="font-extrabold">{fmtInt(getValue() as number)}</span>,
-      },
-      {
-        accessorKey: "ofd",
-        header: () => <span className="block text-right">OFD</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => fmtInt(getValue() as number),
-      },
-      {
-        accessorKey: "forward_task",
-        header: () => <span className="block text-right">Fwd</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => (
-          <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{fmtInt(getValue() as number)}</span>
-        ),
-      },
-      {
-        accessorKey: "fwd_task_per_1k",
-        header: () => <span className="block text-right">Fwd EI</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={FWD_EI_THRESHOLD} />,
-      },
-      {
-        accessorKey: "ofp",
-        header: () => <span className="block text-right">OFP</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => fmtInt(getValue() as number),
-      },
-      {
-        accessorKey: "reverse_task",
-        header: () => <span className="block text-right">Rev</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => (
-          <span className="font-semibold text-[#0F766E] dark:text-[#2DD4BF]">{fmtInt(getValue() as number)}</span>
-        ),
-      },
-      {
-        accessorKey: "rev_task_per_1k",
-        header: () => <span className="block text-right">Rev EI</span>,
-        meta: numMeta,
-        cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={REV_EI_THRESHOLD} />,
-      },
       { accessorKey: "region", header: "Region" },
-      { accessorKey: "al", header: "AL" },
-      { accessorKey: "cl", header: "CL" },
       {
         accessorKey: "source_dc",
         header: "Source DC",
@@ -127,6 +81,23 @@ export function AgentsListView() {
           </AppLink>
         ),
       },
+      ...buildPeriodEiColumnGroups<AgentEntityRow>(
+        (r) => {
+          const map = periodQuery.data?.by_agent;
+          if (!map) return undefined;
+          return map[`${r.casper_fhr_id}||${r.agent_name}||${r.dc}`] || map[`${r.casper_fhr_id}||${r.agent_name}`];
+        },
+        periodQuery.data?.periods
+      ),
+      buildTrailingTaskColumns<AgentEntityRow>((r) => ({
+        fwd: Number(r.forward_task) || 0,
+        rev: Number(r.reverse_task) || 0,
+        total: Number(r.total_task) || 0,
+        ofd: Number(r.ofd) || 0,
+        ofp: Number(r.ofp) || 0,
+      })),
+      { accessorKey: "al", header: "AL" },
+      { accessorKey: "cl", header: "CL" },
       {
         accessorKey: "casper_fhr_id",
         header: "Casper ID",
@@ -139,7 +110,7 @@ export function AgentsListView() {
       { accessorKey: "active_days", header: () => <span className="block text-right">Days</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
     ],
-    []
+    [periodQuery.data]
   );
 
   const summary = data?.summary;
@@ -170,7 +141,7 @@ export function AgentsListView() {
         <DataTable
           data={agents}
           columns={columns}
-          initialSorting={[{ id: "total_task", desc: true }]}
+          initialSorting={[{ id: "total_tasks", desc: true }]}
           stickyFirstCol
           searchable
           searchPlaceholder="Search agent, Casper ID, DC, region, Cat 3..."
