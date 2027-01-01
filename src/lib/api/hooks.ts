@@ -1,25 +1,30 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AgentActionsSummaryResponseSchema,
+  AgentActionTimelineResponseSchema,
   AgentAnalyticsResponseSchema,
   AgentDetailResponseSchema,
-  BacklogResponseSchema,
   Category3DetailResponseSchema,
+  CreateAgentActionResponseSchema,
   DatesResponseSchema,
   EscalationSummarySchema,
   FiltersResponseSchema,
   HubDetailResponseSchema,
   HubWeeklyResponseSchema,
-  MappingResponseSchema,
   MatrixResponseSchema,
   PeriodEiMatrixResponseSchema,
   RawSearchResponseSchema,
   ScopedTrendResponseSchema,
   SourceDCDetailResponseSchema,
   TopAgentsResponseSchema,
+  type AgentActionType,
 } from "@/lib/contracts/escalation";
-import { fetchEscJson, type QueryParams } from "./client";
+import { fetchEscJson, postEscJson, type QueryParams } from "./client";
+
+const DAILY_STALE_TIME = Infinity;
+const DAILY_GC_TIME = 24 * 60 * 60_000;
 
 export interface HealthStatusPayload {
   ok: boolean;
@@ -60,8 +65,8 @@ export function useIngestedDates(limit = 60) {
   return useQuery({
     queryKey: ["esc", "dates", limit],
     queryFn: ({ signal }) => fetchEscJson("e2e-task/dates", DatesResponseSchema, { limit }, signal),
-    staleTime: 30 * 60_000,
-    gcTime: 60 * 60_000,
+    staleTime: 10 * 60_000,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -71,8 +76,8 @@ export function useFiltersMeta(startDate: string, endDate: string, enabled = tru
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/filters", FiltersResponseSchema, { start_date: startDate, end_date: endDate }, signal),
     enabled: Boolean(enabled && startDate && endDate),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -99,8 +104,8 @@ export function usePeriodEiMatrix(
         signal
       ),
     enabled: Boolean(enabled),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -115,8 +120,8 @@ export function useEscalationSummary(startDate: string, endDate: string, enabled
         signal
       ),
     enabled: Boolean(enabled && startDate && endDate),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -137,8 +142,8 @@ export function useEscalationMatrix(
       ),
     enabled: Boolean(enabled && dimension && startDate && endDate),
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -148,8 +153,8 @@ export function useScopedTrend(params: QueryParams, enabled = true, options?: { 
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/escalation-trend", ScopedTrendResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
     meta: options?.silent ? { silent: true } : undefined,
   });
 }
@@ -161,8 +166,8 @@ export function useWeeklyMatrix(params: QueryParams, enabled = true) {
       fetchEscJson("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -177,8 +182,8 @@ export function useHubDetail(dexter: string, startDate: string, endDate: string,
         signal
       ),
     enabled: Boolean(dexter && startDate && endDate),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -193,8 +198,8 @@ export function useSourceDcDetail(sourceDc: string, startDate: string, endDate: 
         signal
       ),
     enabled: Boolean(sourceDc && startDate && endDate),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -204,20 +209,8 @@ export function useTopAgents(params: QueryParams, enabled = true) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/top-agents", TopAgentsResponseSchema, params, signal),
     enabled: Boolean(enabled && (params.source_dc || params.dexter) && params.start_date && params.end_date),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
-  });
-}
-
-export function useEscalationBacklog(params: QueryParams, enabled = true) {
-  return useQuery({
-    queryKey: ["esc", "backlog", params],
-    queryFn: ({ signal }) =>
-      fetchEscJson("e2e-task/escalation-backlog", BacklogResponseSchema, params, signal),
-    enabled: Boolean(enabled && params.start_date && params.end_date),
-    placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -233,17 +226,6 @@ export function useRawTicketSearch(params: QueryParams, enabled = false) {
   });
 }
 
-export function useDcMappingAudit(enabled = false) {
-  return useQuery({
-    queryKey: ["esc", "mapping"],
-    queryFn: ({ signal }) => fetchEscJson("l4d/mapping", MappingResponseSchema, undefined, signal),
-    enabled,
-    staleTime: 30 * 60_000,
-    gcTime: 60 * 60_000,
-    meta: { silent: true },
-  });
-}
-
 export function useAgentAnalytics(params: QueryParams, enabled = true, options?: { silent?: boolean }) {
   return useQuery({
     queryKey: ["esc", "agent-analytics", params],
@@ -251,8 +233,8 @@ export function useAgentAnalytics(params: QueryParams, enabled = true, options?:
       fetchEscJson("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
     meta: options?.silent ? { silent: true } : undefined,
   });
 }
@@ -272,8 +254,8 @@ export function useCategory3Detail(
         signal
       ),
     enabled: Boolean(enabled && category3 && params.start_date && params.end_date),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
   });
 }
 
@@ -300,7 +282,100 @@ export function useAgentDetail(
         signal
       ),
     enabled: Boolean((casperFhrId || agentName) && startDate && endDate),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
+    staleTime: DAILY_STALE_TIME,
+    gcTime: DAILY_GC_TIME,
+  });
+}
+
+export interface CreateAgentActionPayload {
+  casper_fhr_id: string;
+  agent_name: string;
+  region?: string;
+  cl?: string;
+  al?: string;
+  source_dc?: string;
+  dc?: string;
+  action_type: AgentActionType;
+  remark: string;
+  action_date?: string;
+  taken_by?: string;
+  week_fwd_tasks?: number;
+  week_rev_tasks?: number;
+  week_imd_count?: number;
+  week_pndwh_count?: number;
+  week_delayed_3bd_count?: number;
+  week_fwd_ei?: number | null;
+  week_rev_ei?: number | null;
+}
+
+export function useAgentActionsSummary(
+  scope?: { source_dc?: string; dexter?: string },
+  enabled = true
+) {
+  const sourceDc = (scope?.source_dc || "").trim();
+  const dexter = (scope?.dexter || "").trim();
+  return useQuery({
+    queryKey: ["esc", "agent-actions-summary", sourceDc, dexter],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/agent-actions/summary",
+        AgentActionsSummaryResponseSchema,
+        {
+          source_dc: sourceDc || undefined,
+          dexter: dexter || undefined,
+        },
+        signal
+      ),
+    enabled,
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
+    meta: { silent: true },
+  });
+}
+
+export function useAgentActionTimeline(
+  params: { casper_fhr_id: string; agent_name: string; dc?: string },
+  enabled = true
+) {
+  const cid = (params.casper_fhr_id || "").trim();
+  const name = (params.agent_name || "").trim();
+  const dc = (params.dc || "").trim();
+  return useQuery({
+    queryKey: ["esc", "agent-actions", cid, name, dc],
+    queryFn: ({ signal }) =>
+      fetchEscJson(
+        "e2e-task/agent-actions",
+        AgentActionTimelineResponseSchema,
+        {
+          casper_fhr_id: cid || undefined,
+          agent_name: name || undefined,
+          dc: dc || undefined,
+        },
+        signal
+      ),
+    enabled: Boolean(enabled && (cid || name)),
+    staleTime: 30_000,
+    gcTime: 10 * 60_000,
+  });
+}
+
+export function useCreateAgentAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateAgentActionPayload) =>
+      postEscJson("e2e-task/agent-actions", CreateAgentActionResponseSchema, payload),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ["esc", "agent-actions-summary"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["esc", "agent-actions"],
+        predicate: (q) => {
+          const cid = String(q.queryKey[2] || "");
+          const name = String(q.queryKey[3] || "");
+          const varCid = (variables.casper_fhr_id || "").trim();
+          const varName = (variables.agent_name || "").trim();
+          return (Boolean(varCid) && cid === varCid) || (Boolean(varName) && name === varName);
+        },
+      });
+    },
   });
 }

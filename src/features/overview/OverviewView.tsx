@@ -18,7 +18,7 @@ import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { ProfileTrendCard, Top3MiniCard, type MiniTopItem } from "@/components/layout/ProfileSections";
 import { DonutChart, getDistinctCatColor } from "@/components/charts/Charts";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
-import { buildPeriodEiColumnGroups, buildTrailingTaskColumns } from "@/components/tables/periodEiColumns";
+import { buildPeriodEiColumnGroups } from "@/components/tables/periodEiColumns";
 
 export function OverviewView() {
   const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, filters, periodEiMatrix } = useWorkspace();
@@ -46,7 +46,8 @@ export function OverviewView() {
       .map<MiniTopItem>((r) => ({
         key: r.cl,
         name: r.cl,
-        sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+        taskCount: fmtInt(r.total_tasks),
+        meta: `F ${fmtInt(r.forward_task)} / R ${fmtInt(r.reverse_task)}`,
         primaryLabel: "F",
         primary: r.fwd_task_per_1k !== null ? Number(r.fwd_task_per_1k).toFixed(2) : "—",
         breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
@@ -61,7 +62,8 @@ export function OverviewView() {
       .map<MiniTopItem>((r) => ({
         key: r.al,
         name: r.al,
-        sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+        taskCount: fmtInt(r.total_tasks),
+        meta: `F ${fmtInt(r.forward_task)} / R ${fmtInt(r.reverse_task)}`,
         primaryLabel: "F",
         primary: r.fwd_task_per_1k !== null ? Number(r.fwd_task_per_1k).toFixed(2) : "—",
         breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
@@ -76,7 +78,8 @@ export function OverviewView() {
       .map<MiniTopItem>((r) => ({
         key: r.source_dc,
         name: r.source_dc,
-        sub: `F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+        taskCount: fmtInt(r.total_tasks),
+        meta: `F ${fmtInt(r.forward_task)} / R ${fmtInt(r.reverse_task)}`,
         primaryLabel: "F",
         primary: r.fwd_task_per_1k !== null ? Number(r.fwd_task_per_1k).toFixed(2) : "—",
         breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
@@ -92,7 +95,8 @@ export function OverviewView() {
       .map<MiniTopItem>((r) => ({
         key: r.dexter,
         name: r.dexter,
-        sub: `${r.source_dc} · F ${fmtInt(r.forward_task)} · R ${fmtInt(r.reverse_task)}`,
+        taskCount: fmtInt(r.total_tasks),
+        meta: r.source_dc,
         primaryLabel: "F",
         primary: r.fwd_task_per_1k !== null ? Number(r.fwd_task_per_1k).toFixed(2) : "—",
         breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
@@ -107,13 +111,12 @@ export function OverviewView() {
       .map<MiniTopItem>((a) => ({
         key: `${a.casper_fhr_id}-${a.agent_name}`,
         name: a.agent_name,
-        sub: `${a.dc} · ${fmtInt(a.total_task)} tasks (${fmtInt(a.forward_task)}/${fmtInt(a.reverse_task)})`,
+        taskCount: fmtInt(a.total_task),
+        meta: a.dc,
         primaryLabel: "F",
-        primary: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined ? Number(a.fwd_task_per_1k).toFixed(1) : "—",
-        breach: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined && a.fwd_task_per_1k > FWD_EI_THRESHOLD,
+        primary: fmtInt(a.forward_task),
         secondaryLabel: "R",
-        secondary: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined ? Number(a.rev_task_per_1k).toFixed(1) : "—",
-        secondaryBreach: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined && a.rev_task_per_1k > REV_EI_THRESHOLD,
+        secondary: fmtInt(a.reverse_task),
         href: agentProfileHref({
           casper_fhr_id: a.casper_fhr_id,
           agent_name: a.agent_name,
@@ -178,13 +181,6 @@ export function OverviewView() {
         (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
         periodEiMatrix?.periods
       ),
-      buildTrailingTaskColumns<SourceDCRow>((r) => ({
-        fwd: Number(r.forward_task) || 0,
-        rev: Number(r.reverse_task) || 0,
-        total: Number(r.total_tasks) || 0,
-        ofd: Number(r.ofd) || 0,
-        ofp: Number(r.ofp) || 0,
-      })),
     ],
     [periodEiMatrix]
   );
@@ -228,7 +224,7 @@ export function OverviewView() {
         <Top3MiniCard title="Top 3 Source DCs (Fwd / Rev EI)" items={top3.dcs} loading={summaryLoading} />
         <Top3MiniCard title="Top 3 Dexters (Fwd / Rev EI)" items={top3.dexters} loading={summaryLoading} />
         <Top3MiniCard
-          title="Top 3 Agents (Fwd / Rev EI)"
+          title="Top 3 Agents (Fwd / Rev Tasks)"
           items={top3.agents}
           loading={agentTopQuery.isLoading}
           errorText={agentTopQuery.isError ? "Failed to load agents" : null}
@@ -322,7 +318,7 @@ export function OverviewView() {
               <DataTable
                 data={breachingSourceDcs}
                 columns={columns}
-                initialSorting={[{ id: "total_tasks", desc: true }]}
+                initialSorting={[{ id: "this_week_total", desc: true }]}
                 stickyFirstCol
                 defaultPageSize={10}
                 maxHeightClass="max-h-[440px]"

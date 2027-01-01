@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowUpRight, FileSpreadsheet, X } from "lucide-react";
+import { FileSpreadsheet, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useEscalationMatrix } from "@/lib/api/hooks";
 import { fmtDateSpan, fmtInt } from "@/lib/aggregation/math";
@@ -17,8 +16,7 @@ interface PivotCatItem {
 }
 
 export function PivotModal() {
-  const router = useRouter();
-  const { pivotModal, closePivotModal, startDate, endDate, exportActiveXlsx, exportingXlsx, setFilter, resetAllFilters } =
+  const { pivotModal, closePivotModal, startDate, endDate, exportActiveXlsx, exportingXlsx } =
     useWorkspace();
 
   const dim = pivotModal?.dimension || "dexter";
@@ -73,36 +71,8 @@ export function PivotModal() {
           </span>
         ),
       },
-      {
-        id: "action",
-        header: "",
-        enableSorting: false,
-        cell: ({ row }) => (
-          <div className="text-right">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!pivotModal) return;
-                resetAllFilters();
-                if (pivotModal.dimension === "region") setFilter("region", pivotModal.entity);
-                else if (pivotModal.dimension === "cl") setFilter("cl", pivotModal.entity);
-                else if (pivotModal.dimension === "al") setFilter("al", pivotModal.entity);
-                else if (pivotModal.dimension === "source_dc") setFilter("source_dc", pivotModal.entity);
-                else if (pivotModal.dimension === "dexter") setFilter("dexter", pivotModal.entity);
-                setFilter("category_3", row.original.category_3);
-                closePivotModal();
-                router.push("/audit");
-              }}
-              className="inline-flex items-center gap-0.5 rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--accent)] hover:opacity-90 cursor-pointer"
-            >
-              Tickets <ArrowUpRight className="h-3 w-3" />
-            </button>
-          </div>
-        ),
-      },
     ],
-    [maxCount, pivotModal, resetAllFilters, setFilter, closePivotModal, router]
+    [maxCount]
   );
 
   if (!pivotModal) return null;

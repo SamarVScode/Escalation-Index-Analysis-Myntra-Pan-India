@@ -1,11 +1,16 @@
 "use client";
 
 import React, { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useIsFetching } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 
 export type TransitionKind = "nav" | "filter" | "refresh";
+
+export interface NavHistoryEntry {
+  href: string;
+  label: string;
+}
 
 interface PendingTransition {
   label: string;
@@ -19,20 +24,28 @@ interface PendingTransition {
 interface NavigationProgressCtxValue {
   pending: PendingTransition | null;
   activeMainFetching: number;
+  previousEntry: NavHistoryEntry | null;
   startTransition: (label: string, kind?: TransitionKind, sublabel?: string) => void;
   clearTransition: () => void;
+  goBack: (fallbackHref: string) => void;
 }
 
 const NavigationProgressCtx = createContext<NavigationProgressCtxValue>({
   pending: null,
   activeMainFetching: 0,
+  previousEntry: null,
   startTransition: () => {},
   clearTransition: () => {},
+  goBack: () => {},
 });
 
 export function useNavigationProgress() {
   return useContext(NavigationProgressCtx);
 }
+
+const NAV_STACK_STORAGE_KEY = "esc_nav_stack";
+const NAV_STACK_MAX = 25;
+const AGENT_SUBDIRS = new Set(["al", "cl", "dexter", "region", "source-dc"]);
 
 const ROUTE_LABEL_MAP: Array<[string, string]> = [
   ["/overview", "Overview"],
@@ -54,23 +67,110 @@ const ROUTE_LABEL_MAP: Array<[string, string]> = [
   ["/cat3/", "Category 3 profile"],
   ["/cat3", "Category 3"],
   ["/weekly", "Weekly Matrix"],
-  ["/tickets", "Tickets"],
-  ["/backlog", "Backlog"],
-  ["/hygiene", "Hygiene"],
   ["/diagnostics", "Diagnostics"],
 ];
+
+function decodeSafe(seg: string): string {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
+
+function getPathnameFromHref(href: string): string {
+  const idx = href.indexOf("?");
+  return idx >= 0 ? href.slice(0, idx) : href;
+}
+
+function readPersistedNavStack(): NavHistoryEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(NAV_STACK_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is NavHistoryEntry =>
+          Boolean(item && typeof item.href === "string" && typeof item.label === "string")
+      )
+      .slice(-NAV_STACK_MAX);
+  } catch {
+    return [];
+  }
+}
+
+function persistNavStack(stack: NavHistoryEntry[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(NAV_STACK_STORAGE_KEY, JSON.stringify(stack.slice(-NAV_STACK_MAX)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function deriveReadableLabel(pathname: string, search?: string): string {
+  const sp = search ? new URLSearchParams(search) : null;
+  if (pathname === "/" || pathname === "/overview" || pathname.startsWith("/overview/")) return "Overview";
+  if (pathname.startsWith("/regions/")) {
+    const seg = decodeSafe(pathname.slice("/regions/".length).split("/")[0] || "");
+    return seg ? `${seg} Region` : "Regions";
+  }
+  if (pathname === "/regions") return "Regions";
+  if (pathname.startsWith("/cl/")) {
+    const seg = decodeSafe(pathname.slice("/cl/".length).split("/")[0] || "");
+    return seg ? `CL: ${seg}` : "CL View";
+  }
+  if (pathname === "/cl") return "CL View";
+  if (pathname.startsWith("/al/")) {
+    const seg = decodeSafe(pathname.slice("/al/".length).split("/")[0] || "");
+    return seg ? `AL: ${seg}` : "AL View";
+  }
+  if (pathname === "/al") return "AL View";
+  if (pathname.startsWith("/source-dc/")) {
+    const seg = decodeSafe(pathname.slice("/source-dc/".length).split("/")[0] || "");
+    return seg ? `${seg} Source DC` : "Source DCs";
+  }
+  if (pathname === "/source-dc") return "Source DCs";
+  if (pathname.startsWith("/dexters/")) {
+    const seg = decodeSafe(pathname.slice("/dexters/".length).split("/")[0] || "");
+    return seg ? `${seg} Dexter` : "Dexters";
+  }
+  if (pathname === "/dexters") return "Dexters";
+  if (pathname.startsWith("/hubs/")) {
+    const seg = decodeSafe(pathname.slice("/hubs/".length).split("/")[0] || "");
+    return seg ? `${seg} Dexter` : "Dexters";
+  }
+  if (pathname === "/hubs") return "Dexters";
+  if (pathname.startsWith("/agents/profile/")) {
+    const seg = decodeSafe(pathname.slice("/agents/profile/".length).split("/")[0] || "");
+    const nameParam = sp?.get("name")?.trim();
+    return nameParam ? `Agent: ${nameParam}` : seg ? `Agent: ${seg}` : "Agents";
+  }
+  if (pathname.startsWith("/agents/")) {
+    const seg = decodeSafe(pathname.slice("/agents/".length).split("/")[0] || "");
+    if (!seg || AGENT_SUBDIRS.has(seg)) return "Agents";
+    const nameParam = sp?.get("name")?.trim();
+    return nameParam ? `Agent: ${nameParam}` : `Agent: ${seg}`;
+  }
+  if (pathname === "/agents") return "Agents";
+  if (pathname.startsWith("/cat3/")) {
+    const seg = decodeSafe(pathname.slice("/cat3/".length).split("/")[0] || "");
+    return seg ? `Cat 3: ${seg}` : "Category 3";
+  }
+  if (pathname === "/cat3") return "Category 3";
+  if (pathname === "/weekly" || pathname.startsWith("/weekly/")) return "Weekly Matrix";
+  if (pathname === "/diagnostics" || pathname.startsWith("/diagnostics/")) return "Diagnostics";
+  return "Overview";
+}
 
 function inferNavLabel(pathname: string): { label: string; sublabel: string } {
   for (const [prefix, name] of ROUTE_LABEL_MAP) {
     if (prefix.endsWith("/") && pathname.startsWith(prefix)) {
       const seg = pathname.slice(prefix.length).split("/")[0] || "";
-      let decoded = seg;
-      try {
-        decoded = decodeURIComponent(seg);
-      } catch {
-        // keep raw segment
-      }
-      if (decoded && prefix === "/agents/" && ["al", "cl", "dexter", "region", "source-dc"].includes(decoded)) {
+      const decoded = decodeSafe(seg);
+      if (decoded && prefix === "/agents/" && AGENT_SUBDIRS.has(decoded)) {
         return { label: "Loading Agents...", sublabel: "Fetching latest records from database..." };
       }
       if (decoded) {
@@ -94,14 +194,21 @@ function NavigationObserver({
   pending,
   setPending,
   onFetchingChange,
+  navStackRef,
+  isGoingBackRef,
+  onPreviousEntryChange,
 }: {
   pending: PendingTransition | null;
   setPending: React.Dispatch<React.SetStateAction<PendingTransition | null>>;
   onFetchingChange: (count: number) => void;
+  navStackRef: React.MutableRefObject<NavHistoryEntry[]>;
+  isGoingBackRef: React.MutableRefObject<boolean>;
+  onPreviousEntryChange: (entry: NavHistoryEntry | null) => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const currentKey = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
+  const searchStr = searchParams.toString();
+  const currentKey = `${pathname}${searchStr ? `?${searchStr}` : ""}`;
 
   // Track all foreground ["esc"] queries (exclude periodic health pings & silent inline widgets like omni-search typing / PeriodEiStrip)
   const activeMainFetching = useIsFetching({
@@ -116,10 +223,51 @@ function NavigationObserver({
   const settleTimerRef = useRef<number | null>(null);
   const safetyTimerRef = useRef<number | null>(null);
   const lastNavClickRef = useRef<{ url: string; at: number } | null>(null);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
     onFetchingChange(activeMainFetching);
   }, [activeMainFetching, onFetchingChange]);
+
+  // Maintain persistent in-app navigation history stack
+  useEffect(() => {
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      navStackRef.current = readPersistedNavStack();
+    }
+
+    const label = deriveReadableLabel(pathname, searchStr);
+    const stack = navStackRef.current;
+
+    if (isGoingBackRef.current) {
+      isGoingBackRef.current = false;
+      if (stack.length > 0 && getPathnameFromHref(stack[stack.length - 1].href) === pathname) {
+        stack[stack.length - 1] = { href: currentKey, label };
+      } else if (stack.length === 0) {
+        stack.push({ href: currentKey, label });
+      }
+      persistNavStack(stack);
+      onPreviousEntryChange(stack.length >= 2 ? stack[stack.length - 2] : null);
+      return;
+    }
+
+    const top = stack[stack.length - 1];
+    if (top && getPathnameFromHref(top.href) === pathname) {
+      // Same pathname (e.g. ?tab= or filter update): update top entry in place without pushing duplicate
+      if (top.href !== currentKey || top.label !== label) {
+        stack[stack.length - 1] = { href: currentKey, label };
+        persistNavStack(stack);
+      }
+    } else {
+      stack.push({ href: currentKey, label });
+      if (stack.length > NAV_STACK_MAX) {
+        stack.splice(0, stack.length - NAV_STACK_MAX);
+      }
+      persistNavStack(stack);
+    }
+
+    onPreviousEntryChange(stack.length >= 2 ? stack[stack.length - 2] : null);
+  }, [pathname, searchStr, currentKey, navStackRef, isGoingBackRef, onPreviousEntryChange]);
 
   // Mark transition as committed as soon as route/query changes
   useEffect(() => {
@@ -244,8 +392,12 @@ function NavigationObserver({
 }
 
 export function NavigationProgressProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [pending, setPending] = useState<PendingTransition | null>(null);
   const [activeMainFetching, setActiveMainFetching] = useState(0);
+  const [previousEntry, setPreviousEntry] = useState<NavHistoryEntry | null>(null);
+  const navStackRef = useRef<NavHistoryEntry[]>([]);
+  const isGoingBackRef = useRef(false);
 
   const startTransition = useCallback((label: string, kind: TransitionKind = "nav", sublabel?: string) => {
     const originKey =
@@ -268,13 +420,38 @@ export function NavigationProgressProvider({ children }: { children: React.React
     setPending(null);
   }, []);
 
+  const goBack = useCallback(
+    (fallbackHref: string) => {
+      setPending(null);
+      const curPathname = typeof window !== "undefined" ? window.location.pathname : "";
+      const stack = navStackRef.current;
+
+      // Pop the page we are leaving (and any consecutive duplicates with the same pathname)
+      while (stack.length > 0 && getPathnameFromHref(stack[stack.length - 1].href) === curPathname) {
+        stack.pop();
+      }
+
+      const target = stack.length > 0 ? stack[stack.length - 1] : null;
+      persistNavStack(stack);
+      setPreviousEntry(stack.length >= 2 ? stack[stack.length - 2] : null);
+      isGoingBackRef.current = true;
+      router.push(target ? target.href : fallbackHref);
+    },
+    [router]
+  );
+
   return (
-    <NavigationProgressCtx.Provider value={{ pending, activeMainFetching, startTransition, clearTransition }}>
+    <NavigationProgressCtx.Provider
+      value={{ pending, activeMainFetching, previousEntry, startTransition, clearTransition, goBack }}
+    >
       <Suspense fallback={null}>
         <NavigationObserver
           pending={pending}
           setPending={setPending}
           onFetchingChange={setActiveMainFetching}
+          navStackRef={navStackRef}
+          isGoingBackRef={isGoingBackRef}
+          onPreviousEntryChange={setPreviousEntry}
         />
       </Suspense>
       {children}

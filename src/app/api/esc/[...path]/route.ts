@@ -17,14 +17,13 @@ const ALLOWED_PREFIXES = [
   "e2e-task/top-agents",
   "e2e-task/escalation-trend",
   "e2e-task/escalation-hub-weekly",
-  "e2e-task/escalation-backlog",
   "e2e-task/category-3-detail",
   "e2e-task/agent-analytics",
   "e2e-task/agent-detail",
   "e2e-task/agent-tasks",
+  "e2e-task/agent-actions",
   "e2e-task/raw-search",
   "e2e-task/export-xlsx",
-  "l4d/mapping",
 ];
 
 function isAllowedPath(joined: string): boolean {
@@ -50,7 +49,9 @@ async function handleProxy(
       { status: 403, headers: { "X-Request-Id": requestId } }
     );
   }
-  if (method === "POST" && joined !== "e2e-task/export-xlsx/enqueue") {
+  const isPostAllowed =
+    joined === "e2e-task/export-xlsx/enqueue" || joined === "e2e-task/agent-actions";
+  if (method === "POST" && !isPostAllowed) {
     return NextResponse.json(
       { success: false, error: `POST not allowed on: ${joined}`, requestId },
       { status: 405, headers: { "X-Request-Id": requestId } }
@@ -61,17 +62,46 @@ async function handleProxy(
   const t0 = Date.now();
 
   try {
+    const reqHeaders: Record<string, string> = {
+      ...(API_KEY ? { "X-API-KEY": API_KEY } : {}),
+      "ngrok-skip-browser-warning": "69420",
+    };
+
+    let reqBody: string | undefined;
+    if (method === "POST") {
+      const rawBody = await req.text();
+      if (rawBody) {
+        reqHeaders["Content-Type"] = req.headers.get("content-type") || "application/json";
+        reqBody = rawBody;
+      }
+    } else {
+      const ifNoneMatch = req.headers.get("if-none-match");
+      if (ifNoneMatch) {
+        reqHeaders["If-None-Match"] = ifNoneMatch;
+      }
+    }
+
     const upstreamResp = await fetch(targetUrl, {
       method,
-      headers: {
-        ...(API_KEY ? { "X-API-KEY": API_KEY } : {}),
-        "ngrok-skip-browser-warning": "69420",
-      },
+      headers: reqHeaders,
+      body: reqBody,
       cache: "no-store",
       signal: AbortSignal.timeout(55_000),
     });
 
     const upstreamMs = Date.now() - t0;
+    const etag = upstreamResp.headers.get("etag");
+    const cacheControl = upstreamResp.headers.get("cache-control");
+
+    if (method === "GET" && upstreamResp.status === 304) {
+      const headers = new Headers();
+      headers.set("X-Request-Id", requestId);
+      headers.set("X-Upstream-Ms", String(upstreamMs));
+      if (etag) headers.set("ETag", etag);
+      if (cacheControl) headers.set("Cache-Control", cacheControl);
+      return new NextResponse(null, { status: 304, headers });
+    }
+
     const contentType = upstreamResp.headers.get("content-type") || "application/json";
     const disp = upstreamResp.headers.get("content-disposition");
 
@@ -136,13 +166,18 @@ async function handleProxy(
       );
     }
 
+    const respHeaders: Record<string, string> = {
+      "X-Request-Id": requestId,
+      "X-Upstream-Ms": String(upstreamMs),
+      "Cache-Control": upstreamResp.ok ? cacheControl || "no-store" : "no-store",
+    };
+    if (upstreamResp.ok && etag) {
+      respHeaders["ETag"] = etag;
+    }
+
     return NextResponse.json(parsed, {
       status: upstreamResp.status,
-      headers: {
-        "X-Request-Id": requestId,
-        "X-Upstream-Ms": String(upstreamMs),
-        "Cache-Control": "no-store",
-      },
+      headers: respHeaders,
     });
   } catch (err) {
     const upstreamMs = Date.now() - t0;

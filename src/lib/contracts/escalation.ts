@@ -431,20 +431,6 @@ export const SourceDCDetailResponseSchema = z.object({
   raw_count: z.number().optional().default(0),
 });
 
-// ── Backlog ────────────────────────────────────────────────────────────────
-export const BacklogResponseSchema = z.object({
-  success: z.boolean().optional().default(true),
-  total_rows: z.number().default(0),
-  total_open: z.number().default(0),
-  total_reopened: z.number().default(0),
-  total_closed: z.number().default(0),
-  open_pct: z.number().default(0),
-  by_status: z.array(z.object({ status_status: z.string(), count: z.number(), pct: z.number() })).default([]),
-  by_al_backlog: z.array(z.object({ al: z.string(), cl: z.string().optional(), total: z.number(), open_count: z.number(), reopened_count: z.number().optional().default(0), closed_count: z.number(), open_pct: z.number() })).default([]),
-  by_source_dc_backlog: z.array(z.object({ source_dc: z.string(), region: z.string().optional(), al: z.string().optional(), cl: z.string().optional(), total: z.number(), open_count: z.number(), open_pct: z.number() })).default([]),
-  by_category_3_backlog: z.array(z.object({ category_3: z.string(), leg: z.string().optional(), total: z.number(), open_count: z.number(), closed_count: z.number().optional(), open_pct: z.number() })).default([]),
-});
-
 // ── Agents (60d Rollup) ────────────────────────────────────────────────────
 export const AgentPeriodStatSchema = z.object({
   forward_task: z.number().default(0),
@@ -659,28 +645,30 @@ export const Category3DetailResponseSchema = z.object({
   raw_count: z.number().optional().default(0),
 });
 
-// ── Period EI Matrix (Today / Yesterday / This Week / Prev Week) ───────────
+// ── Period EI Matrix (Today / Yesterday / This Week) ───────────────────────
 export const PeriodEiCellSchema = z.object({
-  ofd: z.number().default(0),
+  ofd: z.number().optional().default(0),
   fwd: z.number().default(0),
-  ofp: z.number().default(0),
+  ofp: z.number().optional().default(0),
   rev: z.number().default(0),
+  total: z.number().optional(),
   imd_count: z.number().default(0),
   pndwh_count: z.number().default(0),
-  fwd_ei: z.number().nullable().default(null),
-  rev_ei: z.number().nullable().default(null),
+  delayed_3bd_count: z.number().optional().default(0),
+  fwd_ei: z.number().nullable().optional().default(null),
+  rev_ei: z.number().nullable().optional().default(null),
 });
 
 export const PeriodEiEntitySchema = z.object({
   today: PeriodEiCellSchema.optional(),
   yesterday: PeriodEiCellSchema.optional(),
   this_week: PeriodEiCellSchema.optional(),
-  prev_week: PeriodEiCellSchema.optional(),
 });
 
 export const PeriodEiMatrixResponseSchema = z.object({
   success: z.boolean().optional().default(true),
   anchor_date: z.string().nullable().optional(),
+  ingest_version: z.string().nullable().optional(),
   periods: z.record(z.string(), z.object({ start: z.string(), end: z.string() })).optional().default({}),
   network: PeriodEiEntitySchema.optional().default({}),
   by_region: z.record(z.string(), PeriodEiEntitySchema).optional().default({}),
@@ -691,12 +679,72 @@ export const PeriodEiMatrixResponseSchema = z.object({
   by_agent: z.record(z.string(), PeriodEiEntitySchema).optional().default({}),
 });
 
-// ── DC Mapping ─────────────────────────────────────────────────────────────
-export const MappingResponseSchema = z.object({
-  success: z.boolean().optional().default(true),
+// ── Agent Disciplinary Actions ─────────────────────────────────────────────
+export const AgentActionTypeSchema = z.enum([
+  "trained",
+  "verbal_warning",
+  "written_warning",
+  "termination",
+]);
+
+export const AGENT_ACTION_META: Record<
+  z.infer<typeof AgentActionTypeSchema>,
+  { label: string; shortLabel: string; maxCount: number }
+> = {
+  trained: { label: "Trained", shortLabel: "Trained", maxCount: 1 },
+  verbal_warning: { label: "Verbal Warning", shortLabel: "Verbal", maxCount: 3 },
+  written_warning: { label: "Written Warning", shortLabel: "Written", maxCount: 1 },
+  termination: { label: "Termination", shortLabel: "Terminated", maxCount: 1 },
+};
+
+export const AgentActionRecordSchema = z.object({
+  id: z.number().optional(),
+  casper_fhr_id: z.string().default("NA"),
+  agent_name: z.string(),
+  region: z.string().optional().default("Unassigned"),
+  cl: z.string().optional().default("Unassigned"),
+  al: z.string().optional().default("Unassigned"),
+  source_dc: z.string().optional().default("Unassigned"),
+  dc: z.string().optional().default(""),
+  action_type: AgentActionTypeSchema,
+  action_step: z.number().default(1),
+  remark: z.string().default(""),
+  action_date: z.string(),
+  week_key: z.string(),
+  week_label: z.string(),
+  week_fwd_tasks: z.number().optional().default(0),
+  week_rev_tasks: z.number().optional().default(0),
+  week_imd_count: z.number().optional().default(0),
+  week_pndwh_count: z.number().optional().default(0),
+  week_delayed_3bd_count: z.number().optional().default(0),
+  week_fwd_ei: z.number().nullable().optional().default(null),
+  week_rev_ei: z.number().nullable().optional().default(null),
+  taken_by: z.string().nullable().optional().default(null),
+  created_at: z.string().optional(),
+});
+
+export const AgentActionSummaryEntrySchema = z.object({
   count: z.number().default(0),
-  mapping: z.array(z.object({ miniDCs: z.array(z.string()).optional() }).passthrough()).default([]),
-  rows: z.array(z.object({ dc_code: z.string().optional() }).passthrough()).default([]),
+  counts_by_type: z.record(z.string(), z.number()).optional().default({}),
+  latest: AgentActionRecordSchema.nullable().optional().default(null),
+});
+
+export const AgentActionsSummaryResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  by_agent: z.record(z.string(), AgentActionSummaryEntrySchema).optional().default({}),
+});
+
+export const AgentActionTimelineResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  count: z.number().optional().default(0),
+  counts_by_type: z.record(z.string(), z.number()).optional().default({}),
+  actions: z.array(AgentActionRecordSchema).optional().default([]),
+});
+
+export const CreateAgentActionResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  action: AgentActionRecordSchema,
+  summary: AgentActionSummaryEntrySchema.optional(),
 });
 
 // ── Inferred Types ─────────────────────────────────────────────────────────
@@ -724,8 +772,6 @@ export type WeeklyEntityRow = z.infer<typeof WeeklyEntityRowSchema>;
 export type RawTicketRow = z.infer<typeof RawTicketRowSchema>;
 export type RawSearchResponse = z.infer<typeof RawSearchResponseSchema>;
 export type HubDetailResponse = z.infer<typeof HubDetailResponseSchema>;
-export type BacklogResponse = z.infer<typeof BacklogResponseSchema>;
-export type MappingResponse = z.infer<typeof MappingResponseSchema>;
 export type AgentPeriodMeta = z.infer<typeof AgentPeriodMetaSchema>;
 export type AgentHierarchyNode = z.infer<typeof AgentHierarchyNodeSchema>;
 export type AgentCat3Summary = z.infer<typeof AgentCat3SummarySchema>;
@@ -737,3 +783,9 @@ export type Category3DetailResponse = z.infer<typeof Category3DetailResponseSche
 export type PeriodEiCell = z.infer<typeof PeriodEiCellSchema>;
 export type PeriodEiEntity = z.infer<typeof PeriodEiEntitySchema>;
 export type PeriodEiMatrixResponse = z.infer<typeof PeriodEiMatrixResponseSchema>;
+export type AgentActionType = z.infer<typeof AgentActionTypeSchema>;
+export type AgentActionRecord = z.infer<typeof AgentActionRecordSchema>;
+export type AgentActionSummaryEntry = z.infer<typeof AgentActionSummaryEntrySchema>;
+export type AgentActionsSummaryResponse = z.infer<typeof AgentActionsSummaryResponseSchema>;
+export type AgentActionTimelineResponse = z.infer<typeof AgentActionTimelineResponseSchema>;
+export type CreateAgentActionResponse = z.infer<typeof CreateAgentActionResponseSchema>;

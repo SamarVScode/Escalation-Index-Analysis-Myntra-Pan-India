@@ -14,17 +14,15 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  FileSearch,
   FileSpreadsheet,
   Filter,
   Globe2,
+  Home,
   LayoutDashboard,
   Menu,
   Moon,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
   Sun,
   Tags,
   UserCheck,
@@ -40,7 +38,7 @@ import type { DatePresetKey } from "@/lib/aggregation/math";
 import { GlobalOmniSearch } from "./GlobalOmniSearch";
 import { ServerWarmupOverlay } from "./ServerWarmupOverlay";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { ContentLoaderOverlay, NavigationProgress } from "./NavigationProgress";
+import { ContentLoaderOverlay, NavigationProgress, useNavigationProgress } from "./NavigationProgress";
 
 const PivotModal = dynamic(
   () => import("@/components/overlays/PivotModal").then((m) => m.PivotModal),
@@ -88,14 +86,6 @@ const NAV_SECTIONS: NavSection[] = [
       { href: "/weekly", label: "Weekly Matrix", subtitle: "Sun–Sat weekly cohort grid", icon: CalendarRange },
     ],
   },
-  {
-    title: "Operations",
-    items: [
-      { href: "/tickets", label: "Tickets", subtitle: "Raw ticket explorer and leg audit", icon: FileSearch },
-      { href: "/backlog", label: "Backlog", subtitle: "Open tickets and aging cohorts", icon: Clock },
-      { href: "/hygiene", label: "Hygiene", subtitle: "OFD/OFP anomalies and DC mapping audit", icon: ShieldCheck },
-    ],
-  },
 ];
 
 const ALL_NAV_ITEMS: NavItem[] = NAV_SECTIONS.flatMap((s) => s.items);
@@ -124,6 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
+  const { previousEntry, goBack } = useNavigationProgress();
   const health = useHealthStatus();
   const activeFetchingCount = useIsFetching({ queryKey: ["esc"] });
   const anyEscFetching = activeFetchingCount > 0;
@@ -445,15 +436,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               )}
               {isFocusedProfile && profileMeta ? (
-                <div className="flex min-w-0 items-center gap-2">
-                  <Link
-                    href={buildProfileBackHref(profileMeta.backHref)}
-                    prefetch={false}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-2.5 py-1 text-[12px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => goBack(buildProfileBackHref(profileMeta.backHref))}
+                    className="inline-flex max-w-[240px] shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-2.5 py-1 text-[12px] font-bold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
                   >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">{profileMeta.backLabel}</span>
+                    <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                    <span className="hidden truncate sm:inline">
+                      {previousEntry && previousEntry.href.split("?")[0] !== pathname
+                        ? `Back to ${previousEntry.label}`
+                        : profileMeta.backLabel}
+                    </span>
                     <span className="sm:hidden">Back</span>
+                  </button>
+                  <Link
+                    href={buildProfileBackHref("/overview")}
+                    prefetch={false}
+                    title="Go to Overview"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[12px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                  >
+                    <Home className="h-3.5 w-3.5 shrink-0" />
+                    <span className="hidden md:inline">Overview</span>
                   </Link>
                   <span className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block" />
                   <span className="truncate text-[13px] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-[14px]">

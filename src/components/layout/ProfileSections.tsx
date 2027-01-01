@@ -269,7 +269,9 @@ export function Category3Card({
 export interface MiniTopItem {
   key: string;
   name: string;
-  sub: string;
+  sub?: string;
+  taskCount?: string | number;
+  meta?: string;
   primary: string;
   primaryLabel?: string;
   secondary?: string;
@@ -311,7 +313,7 @@ function Top3MetricPill({
       className={`inline-flex max-w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-full border py-0.5 font-mono-num text-[11px] font-bold leading-tight ${
         label ? "pl-1 pr-2" : "px-2"
       } ${pillClass}`}
-      title={label === "F" ? `Forward EI: ${value}` : label === "R" ? `Reverse EI: ${value}` : value}
+      title={label === "F" ? `Forward: ${value}` : label === "R" ? `Reverse: ${value}` : value}
     >
       {label ? (
         <span
@@ -338,7 +340,7 @@ export function Top3MiniCard({
   errorText?: string | null;
 }) {
   return (
-    <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card">
+    <div className="flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card">
       <div className="truncate border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[var(--ink-secondary)]" title={title}>
         {title}
       </div>
@@ -357,21 +359,40 @@ export function Top3MiniCard({
           {items.map((it, idx) => {
             const hasDual = it.secondary !== undefined;
             const inner = hasDual ? (
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <div className="flex min-w-0 items-start gap-2">
-                  <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
-                    {idx + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12px] font-bold text-[var(--ink-primary)]" title={it.name}>
+              <div className="flex min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden">
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1 truncate text-[12px] font-bold leading-snug text-[var(--ink-primary)]" title={it.name}>
                       {it.name}
                     </div>
-                    <div className="truncate font-mono-num text-[10.5px] text-[var(--ink-muted)]" title={it.sub}>
-                      {it.sub}
-                    </div>
+                  </div>
+                  <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0 pl-[22px]">
+                    {it.taskCount !== undefined ? (
+                      <span className="inline-flex shrink-0 items-baseline gap-1 font-mono-num">
+                        <span className="text-[13.5px] font-extrabold leading-tight tabular-nums text-[var(--ink-primary)]">
+                          {it.taskCount}
+                        </span>
+                        <span className="text-[10px] font-semibold leading-tight text-[var(--ink-muted)]">
+                          tasks
+                        </span>
+                      </span>
+                    ) : null}
+                    {it.meta ? (
+                      <span className="min-w-0 max-w-full truncate text-[10px] font-medium leading-tight text-[var(--ink-muted)]" title={it.meta}>
+                        {it.meta}
+                      </span>
+                    ) : null}
+                    {it.taskCount === undefined && !it.meta && it.sub ? (
+                      <span className="min-w-0 max-w-full truncate font-mono-num text-[10.5px] leading-tight text-[var(--ink-muted)]" title={it.sub}>
+                        {it.sub}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:pl-6">
+                <div className="flex shrink-0 flex-col items-end gap-1">
                   <Top3MetricPill
                     label={it.primaryLabel}
                     value={it.primary}
@@ -387,18 +408,37 @@ export function Top3MiniCard({
                 </div>
               </div>
             ) : (
-              <div className="flex min-w-0 items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
-                    {idx + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12px] font-bold text-[var(--ink-primary)]" title={it.name}>
+              <div className="flex min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden">
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1 truncate text-[12px] font-bold leading-snug text-[var(--ink-primary)]" title={it.name}>
                       {it.name}
                     </div>
-                    <div className="truncate font-mono-num text-[10.5px] text-[var(--ink-muted)]" title={it.sub}>
-                      {it.sub}
-                    </div>
+                  </div>
+                  <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0 pl-[22px]">
+                    {it.taskCount !== undefined ? (
+                      <span className="inline-flex shrink-0 items-baseline gap-1 font-mono-num">
+                        <span className="text-[13.5px] font-extrabold leading-tight tabular-nums text-[var(--ink-primary)]">
+                          {it.taskCount}
+                        </span>
+                        <span className="text-[10px] font-semibold leading-tight text-[var(--ink-muted)]">
+                          tasks
+                        </span>
+                      </span>
+                    ) : null}
+                    {it.meta ? (
+                      <span className="min-w-0 max-w-full truncate text-[10px] font-medium leading-tight text-[var(--ink-muted)]" title={it.meta}>
+                        {it.meta}
+                      </span>
+                    ) : null}
+                    {it.taskCount === undefined && !it.meta && it.sub ? (
+                      <span className="min-w-0 max-w-full truncate font-mono-num text-[10.5px] leading-tight text-[var(--ink-muted)]" title={it.sub}>
+                        {it.sub}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
                 <div className="shrink-0 max-w-[45%]">
@@ -416,14 +456,14 @@ export function Top3MiniCard({
                 <AppLink
                   key={it.key}
                   href={it.href}
-                  className="block px-3 py-2 transition-colors hover:bg-[var(--accent-soft)]"
+                  className="block min-w-0 max-w-full overflow-hidden px-3 py-2 transition-colors hover:bg-[var(--accent-soft)]"
                 >
                   {inner}
                 </AppLink>
               );
             }
             return (
-              <div key={it.key} className="px-3 py-2">
+              <div key={it.key} className="min-w-0 max-w-full overflow-hidden px-3 py-2">
                 {inner}
               </div>
             );

@@ -1,18 +1,24 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { DataTable } from "@/components/data-table/DataTable";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { usePeriodEiMatrix } from "@/lib/api/hooks";
+import { useAgentActionsSummary, usePeriodEiMatrix } from "@/lib/api/hooks";
 import {
+  buildAgentPeriodColumnGroups,
   buildAgentShortPeriodMap,
-  buildPeriodEiColumnGroups,
-  buildTrailingTaskColumns,
   lookupAgentPeriodEi,
 } from "@/components/tables/periodEiColumns";
-import type { PeriodEiEntity, TopAgentRow } from "@/lib/contracts/escalation";
+import {
+  AgentActionChipAndCount,
+  AgentActionTimelineModal,
+  TakeAgentActionModal,
+  actionKeyFor,
+  type AgentActionTarget,
+} from "@/components/overlays/AgentActionModals";
+import type { AgentActionSummaryEntry, PeriodEiEntity, TopAgentRow } from "@/lib/contracts/escalation";
 
 export function agentProfileHref(row: {
   casper_fhr_id?: string | null;
@@ -32,6 +38,20 @@ export function agentProfileHref(row: {
 }
 
 const numMeta = { numeric: true } as const;
+
+function lookupActionSummary(
+  byAgent: Record<string, AgentActionSummaryEntry> | undefined,
+  casper?: string | null,
+  name?: string | null,
+  dc?: string | null
+): AgentActionSummaryEntry | undefined {
+  if (!byAgent) return undefined;
+  const kUpper = actionKeyFor(casper, name, dc);
+  const rawCid = String(casper ?? "").trim() || "NA";
+  const rawName = String(name ?? "").trim();
+  const rawDc = String(dc ?? "").trim();
+  return byAgent[kUpper] || byAgent[`${rawCid}||${rawName}||${rawDc}`];
+}
 
 export function TopAgentsTable({
   agents,
@@ -57,6 +77,9 @@ export function TopAgentsTable({
   fetching?: boolean;
 }) {
   const { anchorYmd } = useWorkspace();
+  const [actionTarget, setActionTarget] = useState<AgentActionTarget | null>(null);
+  const [timelineTarget, setTimelineTarget] = useState<AgentActionTarget | null>(null);
+
   const periodQuery = usePeriodEiMatrix(
     anchorYmd,
     true,
@@ -65,9 +88,32 @@ export function TopAgentsTable({
       ? { source_dc: scopeSourceDc, dexter: scopeDexter }
       : undefined
   );
+  const actionsQuery = useAgentActionsSummary(
+    scopeSourceDc || scopeDexter
+      ? { source_dc: scopeSourceDc, dexter: scopeDexter }
+      : undefined,
+    true
+  );
+
   const resolvedByAgent = periodByAgent ?? periodQuery.data?.by_agent;
   const resolvedPeriods = periodsMeta ?? periodQuery.data?.periods;
   const shortMap = useMemo(() => buildAgentShortPeriodMap(resolvedByAgent), [resolvedByAgent]);
+  const actionMap = actionsQuery.data?.by_agent;
+
+  const toTarget = (r: TopAgentRow): AgentActionTarget => {
+    const p = lookupAgentPeriodEi(resolvedByAgent, r, shortMap)?.this_week;
+    return {
+      casper_fhr_id: r.casper_fhr_id || "NA",
+      agent_name: r.agent_name,
+      source_dc: r.source_dc || scopeSourceDc || "Unassigned",
+      dc: r.dexter || scopeDexter || "",
+      week_fwd_tasks: p?.fwd ?? Number(r.forward_task || 0),
+      week_rev_tasks: p?.rev ?? Number(r.reverse_task || 0),
+      week_imd_count: p?.imd_count ?? Number(r.imd_count || 0),
+      week_pndwh_count: p?.pndwh_count ?? Number(r.pndwh_count || 0),
+      week_delayed_3bd_count: p?.delayed_3bd_count ?? 0,
+    };
+  };
 
   const columns = useMemo<ColumnDef<TopAgentRow, unknown>[]>(() => {
     const cols: ColumnDef<TopAgentRow, unknown>[] = [
@@ -83,17 +129,26 @@ export function TopAgentsTable({
           </AppLink>
         ),
       },
-      ...buildPeriodEiColumnGroups<TopAgentRow>(
+      {
+        id: "agent_action",
+        header: "Action",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const r = row.original;
+          const entry = lookupActionSummary(actionMap, r.casper_fhr_id, r.agent_name, r.dexter || r.source_dc);
+          return (
+            <AgentActionChipAndCount
+              entry={entry}
+              onTakeAction={() => setActionTarget(toTarget(r))}
+              onOpenTimeline={() => setTimelineTarget(toTarget(r))}
+            />
+          );
+        },
+      },
+      ...buildAgentPeriodColumnGroups<TopAgentRow>(
         (r) => lookupAgentPeriodEi(resolvedByAgent, r, shortMap),
         resolvedPeriods
       ),
-      buildTrailingTaskColumns<TopAgentRow>((r) => ({
-        fwd: Number(r.forward_task) || 0,
-        rev: Number(r.reverse_task) || 0,
-        total: Number(r.total_task) || 0,
-        ofd: Number(r.ofd) || 0,
-        ofp: Number(r.ofp) || 0,
-      })),
       {
         id: "rank",
         header: "#",
@@ -181,13 +236,14 @@ export function TopAgentsTable({
     );
 
     return cols;
-  }, [showDexter, showSourceDc, resolvedByAgent, resolvedPeriods, shortMap]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showDexter, showSourceDc, resolvedByAgent, resolvedPeriods, shortMap, actionMap, scopeSourceDc, scopeDexter]);
 
   return (
     <div className="w-full min-w-0">
       {!periodByAgent && periodQuery.isError && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
-          <span>Unable to load Today / Yesterday / This Week / Prev Week agent EI data.</span>
+          <span>Unable to load Today / Yesterday / This Week agent counts.</span>
           <button
             type="button"
             onClick={() => void periodQuery.refetch()}
@@ -199,13 +255,13 @@ export function TopAgentsTable({
       )}
       {!periodByAgent && periodQuery.isLoading && !resolvedByAgent && (
         <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)]">
-          Loading Today / Yesterday / This Week / Prev Week agent EI &amp; IMD / PNDWH counts...
+          Loading Today / Yesterday / This Week agent task, IMD, D&gt;3BD &amp; PNDWH counts...
         </div>
       )}
       <DataTable
         data={agents}
         columns={columns}
-        initialSorting={[{ id: "total_tasks", desc: true }]}
+        initialSorting={[{ id: "this_week_total", desc: true }]}
         defaultPageSize={defaultPageSize}
         stickyFirstCol
         searchable
@@ -215,6 +271,24 @@ export function TopAgentsTable({
         fetching={fetching || periodQuery.isFetching}
         emptyText="No attributed agent tasks in this range. Agent attribution is mapped directly from the Raw sheet's FWD/REV agent columns."
       />
+      {actionTarget && (
+        <TakeAgentActionModal
+          target={actionTarget}
+          summary={lookupActionSummary(actionMap, actionTarget.casper_fhr_id, actionTarget.agent_name, actionTarget.dc || actionTarget.source_dc)}
+          onClose={() => setActionTarget(null)}
+        />
+      )}
+      {timelineTarget && (
+        <AgentActionTimelineModal
+          target={timelineTarget}
+          onClose={() => setTimelineTarget(null)}
+          onAddAction={() => {
+            const next = timelineTarget;
+            setTimelineTarget(null);
+            setActionTarget(next);
+          }}
+        />
+      )}
     </div>
   );
 }

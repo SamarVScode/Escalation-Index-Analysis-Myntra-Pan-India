@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Building2, MapPin, User, Users, Warehouse } from "lucide-react";
@@ -22,7 +23,26 @@ import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { TopAgentsTable, agentProfileHref } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
-import { buildPeriodEiColumnGroups, buildTrailingTaskColumns } from "@/components/tables/periodEiColumns";
+import { buildPeriodEiColumnGroups } from "@/components/tables/periodEiColumns";
+
+function useUrlTab<T extends string>(allowed: readonly T[], fallback: T): [T, (next: T) => void] {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const raw = searchParams.get("tab");
+  const active = allowed.includes(raw as T) ? (raw as T) : fallback;
+  const setActive = (next: T) => {
+    const sp = new URLSearchParams(searchParams.toString());
+    if (next === fallback) sp.delete("tab");
+    else sp.set("tab", next);
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  return [active, setActive];
+}
+
+const SOURCE_DC_TABS = ["overview", "dexters", "agents", "cat3", "tickets"] as const;
+const DEXTER_TABS = ["overview", "agents", "cat3", "tickets"] as const;
 
 const numMeta = { numeric: true } as const;
 
@@ -95,13 +115,6 @@ function sourceDcColumns(periodEiMatrix?: PeriodEiMatrixResponse): ColumnDef<Sou
       (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
       periodEiMatrix?.periods
     ),
-    buildTrailingTaskColumns<SourceDCRow>((r) => ({
-      fwd: Number(r.forward_task) || 0,
-      rev: Number(r.reverse_task) || 0,
-      total: Number(r.total_tasks) || 0,
-      ofd: Number(r.ofd) || 0,
-      ofp: Number(r.ofp) || 0,
-    })),
   ];
 }
 
@@ -143,13 +156,6 @@ function dexterDirectoryColumns(periodEiMatrix?: PeriodEiMatrixResponse): Column
       (r) => periodEiMatrix?.by_dexter?.[r.dexter],
       periodEiMatrix?.periods
     ),
-    buildTrailingTaskColumns<DexterRow>((r) => ({
-      fwd: Number(r.forward_task) || 0,
-      rev: Number(r.reverse_task) || 0,
-      total: Number(r.total_tasks) || 0,
-      ofd: Number(r.ofd) || 0,
-      ofp: Number(r.ofp) || 0,
-    })),
     { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue() || "OK")} /> },
   ];
 }
@@ -211,7 +217,7 @@ export function SourceDCListView() {
         <DataTable
           data={rows}
           columns={columns}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
+          initialSorting={[{ id: "this_week_total", desc: true }]}
           stickyFirstCol
           searchable
           searchPlaceholder="Search Source DC, region, AL, CL..."
@@ -227,7 +233,7 @@ export function SourceDCListView() {
 
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const { startDate, endDate, anchorYmd } = useWorkspace();
-  const [tab, setTab] = useState<"overview" | "dexters" | "agents" | "cat3" | "tickets">("overview");
+  const [tab, setTab] = useUrlTab(SOURCE_DC_TABS, "overview");
   const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate, 0);
   const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, Boolean(anchorYmd));
   const periodEiMatrix = periodEiQuery.data;
@@ -271,13 +277,6 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
         (r) => periodEiMatrix?.by_dexter?.[r.dexter],
         periodEiMatrix?.periods
       ),
-      buildTrailingTaskColumns<SourceDCDetailResponse["dexters"][number]>((r) => ({
-        fwd: Number(r.forward_task) || 0,
-        rev: Number(r.reverse_task) || 0,
-        total: Number(r.total_tasks) || 0,
-        ofd: Number(r.ofd) || 0,
-        ofp: Number(r.ofp) || 0,
-      })),
       { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue() || "OK")} /> },
     ],
     [sourceDc, periodEiMatrix]
@@ -358,7 +357,8 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
               items={[...dexterRows].filter((r) => !(isDirectParentDc({ ...r, source_dc: r.source_dc || sourceDc }) && (Number(r.ofd) || 0) === 0)).sort((a, b) => b.total_tasks - a.total_tasks).slice(0, 3).map((r) => ({
                 key: r.dexter,
                 name: r.dexter,
-                sub: `F ${fmtInt(r.forward_task)}/${fmtInt(r.ofd)} · R ${fmtInt(r.reverse_task)}/${fmtInt(r.ofp)}`,
+                taskCount: fmtInt(r.total_tasks),
+                meta: `F ${fmtInt(r.forward_task)} / R ${fmtInt(r.reverse_task)}`,
                 primaryLabel: "F",
                 primary: r.fwd_task_per_1k !== null ? r.fwd_task_per_1k.toFixed(2) : "—",
                 breach: r.fwd_task_per_1k !== null && r.fwd_task_per_1k > FWD_EI_THRESHOLD,
@@ -369,18 +369,17 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
               }))}
             />
             <Top3MiniCard
-              title="Top 3 Agents (Fwd / Rev EI)"
+              title="Top 3 Agents (Fwd / Rev Tasks)"
               loading={isLoading}
               items={(data?.top_agents || []).slice(0, 3).map((a) => ({
                 key: `${a.casper_fhr_id}-${a.agent_name}`,
                 name: a.agent_name,
-                sub: `${a.dexter} · ${fmtInt(a.total_task)} tasks (${fmtInt(a.forward_task)}/${fmtInt(a.reverse_task)})`,
+                taskCount: fmtInt(a.total_task),
+                meta: a.dexter,
                 primaryLabel: "F",
-                primary: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined ? Number(a.fwd_task_per_1k).toFixed(1) : "—",
-                breach: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined && a.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                primary: fmtInt(a.forward_task),
                 secondaryLabel: "R",
-                secondary: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined ? Number(a.rev_task_per_1k).toFixed(1) : "—",
-                secondaryBreach: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined && a.rev_task_per_1k > REV_EI_THRESHOLD,
+                secondary: fmtInt(a.reverse_task),
                 href: agentProfileHref(a),
               }))}
             />
@@ -427,7 +426,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
           <DataTable
             data={dexterRows}
             columns={childColumns}
-            initialSorting={[{ id: "total_tasks", desc: true }]}
+            initialSorting={[{ id: "this_week_total", desc: true }]}
             stickyFirstCol
             searchable
             searchPlaceholder="Search child Dexter hub, city..."
@@ -541,7 +540,7 @@ export function DextersListView() {
         <DataTable
           data={rows}
           columns={columns}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
+          initialSorting={[{ id: "this_week_total", desc: true }]}
           stickyFirstCol
           searchable
           searchPlaceholder="Search Dexter, Source DC, AL, CL..."
@@ -572,7 +571,7 @@ export function DextersListView() {
 
 export function DexterProfileView({ dexter }: { dexter: string }) {
   const { startDate, endDate } = useWorkspace();
-  const [tab, setTab] = useState<"overview" | "agents" | "cat3" | "tickets">("overview");
+  const [tab, setTab] = useUrlTab(DEXTER_TABS, "overview");
   const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate, 0);
   const ticketsQuery = useRawTicketSearch(
     { start_date: startDate, end_date: endDate, dexter, exclude_delayed: false, limit: 500 },
@@ -652,18 +651,16 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
           <PeriodEiStrip scope={{ dexter }} />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Top3MiniCard
-              title="Top 3 Agents (Fwd / Rev EI)"
+              title="Top 3 Agents (Fwd / Rev Tasks)"
               loading={isLoading}
               items={(data?.top_agents || []).slice(0, 3).map((a) => ({
                 key: `${a.casper_fhr_id}-${a.agent_name}`,
                 name: a.agent_name,
-                sub: `${fmtInt(a.total_task)} tasks (${fmtInt(a.forward_task)}/${fmtInt(a.reverse_task)})`,
+                taskCount: fmtInt(a.total_task),
                 primaryLabel: "F",
-                primary: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined ? Number(a.fwd_task_per_1k).toFixed(1) : "—",
-                breach: a.fwd_task_per_1k !== null && a.fwd_task_per_1k !== undefined && a.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                primary: fmtInt(a.forward_task),
                 secondaryLabel: "R",
-                secondary: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined ? Number(a.rev_task_per_1k).toFixed(1) : "—",
-                secondaryBreach: a.rev_task_per_1k !== null && a.rev_task_per_1k !== undefined && a.rev_task_per_1k > REV_EI_THRESHOLD,
+                secondary: fmtInt(a.reverse_task),
                 href: agentProfileHref(a),
               }))}
             />

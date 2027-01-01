@@ -2,47 +2,71 @@
 
 import React, { useMemo, useState } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Building2, IdCard, User, Users, Warehouse } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { useAgentAnalytics, useAgentDetail, usePeriodEiMatrix } from "@/lib/api/hooks";
 import {
-  FWD_EI_THRESHOLD,
-  REV_EI_THRESHOLD,
-  type AgentEntityRow,
-} from "@/lib/contracts/escalation";
-import { fmtEI, fmtInt } from "@/lib/aggregation/math";
+  useAgentActionsSummary,
+  useAgentAnalytics,
+  useAgentDetail,
+  usePeriodEiMatrix,
+} from "@/lib/api/hooks";
+import type { AgentActionSummaryEntry, AgentEntityRow } from "@/lib/contracts/escalation";
+import { fmtInt } from "@/lib/aggregation/math";
 import { DataTable } from "@/components/data-table/DataTable";
-import { CopyButton, EiBadge } from "@/components/ui/Badges";
+import { CopyButton } from "@/components/ui/Badges";
 import { PageHeader, ProfileTabs, SectionCard } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
 import {
+  buildAgentPeriodColumnGroups,
   buildAgentShortPeriodMap,
-  buildPeriodEiColumnGroups,
-  buildTrailingTaskColumns,
   lookupAgentPeriodEi,
 } from "@/components/tables/periodEiColumns";
+import {
+  AgentActionChipAndCount,
+  AgentActionTimelineModal,
+  TakeAgentActionModal,
+  actionKeyFor,
+  type AgentActionTarget,
+} from "@/components/overlays/AgentActionModals";
 
 const numMeta = { numeric: true } as const;
 
+function lookupActionSummary(
+  byAgent: Record<string, AgentActionSummaryEntry> | undefined,
+  casper?: string | null,
+  name?: string | null,
+  dc?: string | null
+): AgentActionSummaryEntry | undefined {
+  if (!byAgent) return undefined;
+  const kUpper = actionKeyFor(casper, name, dc);
+  const rawCid = String(casper ?? "").trim() || "NA";
+  const rawName = String(name ?? "").trim();
+  const rawDc = String(dc ?? "").trim();
+  return byAgent[kUpper] || byAgent[`${rawCid}||${rawName}||${rawDc}`];
+}
+
 export function AgentsListView() {
   const { startDate, endDate, filters, anchorYmd } = useWorkspace();
-  const periodQuery = usePeriodEiMatrix(
-    anchorYmd,
-    true,
-    Boolean(anchorYmd),
+  const [actionTarget, setActionTarget] = useState<AgentActionTarget | null>(null);
+  const [timelineTarget, setTimelineTarget] = useState<AgentActionTarget | null>(null);
+
+  const scopeArg =
     filters.source_dc || filters.dexter
       ? { source_dc: filters.source_dc || undefined, dexter: filters.dexter || undefined }
-      : undefined
-  );
+      : undefined;
+
+  const periodQuery = usePeriodEiMatrix(anchorYmd, true, Boolean(anchorYmd), scopeArg);
+  const actionsQuery = useAgentActionsSummary(scopeArg, true);
   const shortMap = useMemo(
     () => buildAgentShortPeriodMap(periodQuery.data?.by_agent),
     [periodQuery.data?.by_agent]
   );
+  const actionMap = actionsQuery.data?.by_agent;
 
   const params = useMemo(
     () => ({
@@ -67,28 +91,55 @@ export function AgentsListView() {
     [data?.agents]
   );
 
+  const toTarget = (r: AgentEntityRow): AgentActionTarget => {
+    const p = lookupAgentPeriodEi(periodQuery.data?.by_agent, r, shortMap)?.this_week;
+    return {
+      casper_fhr_id: r.casper_fhr_id || "NA",
+      agent_name: r.agent_name,
+      region: r.region || "Unassigned",
+      cl: r.cl || "Unassigned",
+      al: r.al || "Unassigned",
+      source_dc: r.source_dc || "Unassigned",
+      dc: r.dc || "",
+      week_fwd_tasks: p?.fwd ?? Number(r.forward_task || 0),
+      week_rev_tasks: p?.rev ?? Number(r.reverse_task || 0),
+      week_imd_count: p?.imd_count ?? Number(r.imd_count || 0),
+      week_pndwh_count: p?.pndwh_count ?? Number(r.pndwh_count || 0),
+      week_delayed_3bd_count: p?.delayed_3bd_count ?? 0,
+    };
+  };
+
   const columns = useMemo<ColumnDef<AgentEntityRow, unknown>[]>(
     () => [
       {
         accessorKey: "agent_name",
         header: "Agent",
         cell: ({ row }) => (
-          <AppLink href={agentProfileHref(row.original)} className="font-semibold text-[var(--accent)] hover:underline">
+          <AppLink href={agentProfileHref({ ...row.original, dexter: row.original.dc })} className="font-semibold text-[var(--accent)] hover:underline">
             {row.original.agent_name}
           </AppLink>
         ),
       },
-      ...buildPeriodEiColumnGroups<AgentEntityRow>(
+      {
+        id: "agent_action",
+        header: "Action",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const r = row.original;
+          const entry = lookupActionSummary(actionMap, r.casper_fhr_id, r.agent_name, r.dc || r.source_dc);
+          return (
+            <AgentActionChipAndCount
+              entry={entry}
+              onTakeAction={() => setActionTarget(toTarget(r))}
+              onOpenTimeline={() => setTimelineTarget(toTarget(r))}
+            />
+          );
+        },
+      },
+      ...buildAgentPeriodColumnGroups<AgentEntityRow>(
         (r) => lookupAgentPeriodEi(periodQuery.data?.by_agent, r, shortMap),
         periodQuery.data?.periods
       ),
-      buildTrailingTaskColumns<AgentEntityRow>((r) => ({
-        fwd: Number(r.forward_task) || 0,
-        rev: Number(r.reverse_task) || 0,
-        total: Number(r.total_task) || 0,
-        ofd: Number(r.ofd) || 0,
-        ofp: Number(r.ofp) || 0,
-      })),
       { accessorKey: "region", header: "Region" },
       {
         accessorKey: "source_dc",
@@ -122,19 +173,24 @@ export function AgentsListView() {
       { accessorKey: "active_days", header: () => <span className="block text-right">Days</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
     ],
-    [periodQuery.data, shortMap]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [periodQuery.data, shortMap, actionMap]
   );
 
   const summary = data?.summary;
+  const actionCountTotal = useMemo(
+    () => Object.values(actionMap || {}).reduce((acc, v) => acc + (Number(v.count) || 0), 0),
+    [actionMap]
+  );
   return (
     <div className="space-y-3">
-      <PageHeader title="Agents" subtitle="Attributed tasks only (tickets with NA agent in source sheet are excluded). Click any agent to open their focused profile." />
+      <PageHeader title="Agents" subtitle="Attributed task counts only (no individual agent EI). Click any agent to open their focused profile or take a disciplinary action." />
       <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {[
           { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents), cls: "", sub: `Avg ${Number(summary?.avg_tasks_per_agent || 0).toFixed(1)} tasks / agent` },
-          { label: "Forward Tasks", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `OFD: ${fmtInt(summary?.total_ofd)} · IMD: ${fmtInt(summary?.imd_count)}` },
-          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `OFP: ${fmtInt(summary?.total_ofp)} · PNDWH: ${fmtInt(summary?.pndwh_count)}` },
-          { label: "Matched Agent OFD / OFP", value: `${fmtInt(summary?.agent_matched_ofd)} / ${fmtInt(summary?.agent_matched_ofp)}`, cls: "", sub: "From d1_agent_view" },
+          { label: "Forward Tasks", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `IMD: ${fmtInt(summary?.imd_count)}` },
+          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `PNDWH: ${fmtInt(summary?.pndwh_count)}` },
+          { label: "Actions Logged", value: fmtInt(actionCountTotal), cls: "", sub: "Trained · Verbal · Written · Term" },
         ].map((k, idx) => (
           <div key={k.label} className={`px-3 py-2 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
             <div className="text-[11px] font-bold text-[var(--ink-secondary)]">{k.label}</div>
@@ -152,7 +208,7 @@ export function AgentsListView() {
       <SectionCard title={`All Agents (${isLoading && !agents.length ? "…" : fmtInt(agents.length)})`} bodyClassName="p-0">
         {periodQuery.isError && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
-            <span>Unable to load Today / Yesterday / This Week / Prev Week agent EI data.</span>
+            <span>Unable to load Today / Yesterday / This Week agent counts.</span>
             <button
               type="button"
               onClick={() => void periodQuery.refetch()}
@@ -164,13 +220,13 @@ export function AgentsListView() {
         )}
         {periodQuery.isLoading && !periodQuery.data && (
           <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)]">
-            Loading Today / Yesterday / This Week / Prev Week agent EI &amp; IMD / PNDWH counts...
+            Loading Today / Yesterday / This Week agent task, IMD, D&gt;3BD &amp; PNDWH counts...
           </div>
         )}
         <DataTable
           data={agents}
           columns={columns}
-          initialSorting={[{ id: "total_tasks", desc: true }]}
+          initialSorting={[{ id: "this_week_total", desc: true }]}
           stickyFirstCol
           searchable
           searchPlaceholder="Search agent, Casper ID, DC, region, Cat 3..."
@@ -181,14 +237,44 @@ export function AgentsListView() {
           emptyText="No agents match current filters."
         />
       </SectionCard>
+      {actionTarget && (
+        <TakeAgentActionModal
+          target={actionTarget}
+          summary={lookupActionSummary(actionMap, actionTarget.casper_fhr_id, actionTarget.agent_name, actionTarget.dc || actionTarget.source_dc)}
+          onClose={() => setActionTarget(null)}
+        />
+      )}
+      {timelineTarget && (
+        <AgentActionTimelineModal
+          target={timelineTarget}
+          onClose={() => setTimelineTarget(null)}
+          onAddAction={() => {
+            const next = timelineTarget;
+            setTimelineTarget(null);
+            setActionTarget(next);
+          }}
+        />
+      )}
     </div>
   );
 }
 
+const AGENT_PROFILE_TABS = new Set(["overview", "cat3", "tickets"]);
+
 export function AgentProfileView({ agentId }: { agentId: string }) {
   const sp = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const { startDate, endDate } = useWorkspace();
-  const [tab, setTab] = useState<"overview" | "cat3" | "tickets">("overview");
+  const urlTab = sp.get("tab") || "";
+  const tab = (AGENT_PROFILE_TABS.has(urlTab) ? urlTab : "overview") as "overview" | "cat3" | "tickets";
+  const setTab = (next: "overview" | "cat3" | "tickets") => {
+    const q = new URLSearchParams(sp.toString());
+    if (next === "overview") q.delete("tab");
+    else q.set("tab", next);
+    const qs = q.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const name = sp.get("name") || "";
   const dc = sp.get("dc") || undefined;
   const looksLikeCasper = Boolean(agentId && (name || /^\d+$/.test(agentId)));
@@ -269,38 +355,28 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
         }
       />
 
-      {/* Agent-Specific 4-Card KPI Strip */}
+      {/* Agent-Specific 4-Card KPI Strip (Counts Only — No Individual EI) */}
       <section
         aria-label={`${displayName} KPIs`}
         className="grid grid-cols-1 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"
       >
         <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Forward Tasks</span>
-            {s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined && (s?.total_ofd || 0) > 0 && (
-              <EiBadge value={s.fwd_task_per_1k} threshold={FWD_EI_THRESHOLD} />
-            )}
-          </div>
+          <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Forward Tasks</span>
           <div className="font-mono-num text-[26px] font-extrabold leading-tight text-[#4F46E5] dark:text-[#818CF8]">
             {isLoading ? placeholder : fmtInt(fwdTasks)}
           </div>
           <div className="truncate text-[12px] font-medium text-[var(--ink-muted)]">
-            {s && s.total_ofd > 0 ? `EI ${fmtEI(s.fwd_task_per_1k)} · OFD ${fmtInt(s.total_ofd)}` : `${fwdPct}% of agent tasks`}
+            {`${fwdPct}% of agent tasks · IMD ${fmtInt(s?.imd_count)}`}
           </div>
         </div>
 
         <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Reverse Tasks</span>
-            {s?.rev_task_per_1k !== null && s?.rev_task_per_1k !== undefined && (s?.total_ofp || 0) > 0 && (
-              <EiBadge value={s.rev_task_per_1k} threshold={REV_EI_THRESHOLD} />
-            )}
-          </div>
+          <span className="truncate text-[12px] font-bold text-[var(--ink-secondary)]">Reverse Tasks</span>
           <div className="font-mono-num text-[26px] font-extrabold leading-tight text-[#0F766E] dark:text-[#2DD4BF]">
             {isLoading ? placeholder : fmtInt(revTasks)}
           </div>
           <div className="truncate text-[12px] font-medium text-[var(--ink-muted)]">
-            {s && s.total_ofp > 0 ? `EI ${fmtEI(s.rev_task_per_1k)} · OFP ${fmtInt(s.total_ofp)}` : `${revPct}% of agent tasks`}
+            {`${revPct}% of agent tasks · PNDWH ${fmtInt(s?.pndwh_count)}`}
           </div>
         </div>
 
@@ -350,22 +426,20 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
               }))}
             />
             <Top3MiniCard
-              title="Agent Volume Snapshot"
+              title="Agent Task Snapshot"
               loading={isLoading}
               items={[
                 {
                   key: "fwd",
-                  name: "Forward",
-                  sub: `OFD: ${fmtInt(s?.total_ofd)}`,
-                  primary: s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined ? `${fmtEI(s.fwd_task_per_1k)} EI` : fmtInt(fwdTasks),
-                  breach: s?.fwd_task_per_1k !== null && s?.fwd_task_per_1k !== undefined && s.fwd_task_per_1k > FWD_EI_THRESHOLD,
+                  name: "Forward Tasks",
+                  sub: `${fwdPct}% of agent tasks · IMD ${fmtInt(s?.imd_count)}`,
+                  primary: fmtInt(fwdTasks),
                 },
                 {
                   key: "rev",
-                  name: "Reverse",
-                  sub: `OFP: ${fmtInt(s?.total_ofp)}`,
-                  primary: s?.rev_task_per_1k !== null && s?.rev_task_per_1k !== undefined ? `${fmtEI(s.rev_task_per_1k)} EI` : fmtInt(revTasks),
-                  breach: s?.rev_task_per_1k !== null && s?.rev_task_per_1k !== undefined && s.rev_task_per_1k > REV_EI_THRESHOLD,
+                  name: "Reverse Tasks",
+                  sub: `${revPct}% of agent tasks · PNDWH ${fmtInt(s?.pndwh_count)}`,
+                  primary: fmtInt(revTasks),
                 },
                 {
                   key: "days",

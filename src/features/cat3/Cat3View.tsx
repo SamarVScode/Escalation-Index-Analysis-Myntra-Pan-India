@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useDeferredValue, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowUpRight,
@@ -147,8 +147,9 @@ export function Cat3View() {
                 e.stopPropagation();
                 startTransition(`Loading tickets for ${row.original.category_3}`, "nav");
                 const sp = new URLSearchParams(searchParams.toString());
-                sp.set("category_3", row.original.category_3);
-                router.push(`/tickets?${sp.toString()}`);
+                sp.delete("category_3");
+                sp.set("tab", "tickets");
+                router.push(`/cat3/${encodeURIComponent(row.original.category_3)}?${sp.toString()}`);
               }}
               className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10.5px] font-semibold hover:bg-[var(--bg-subtle)]"
             >
@@ -496,10 +497,25 @@ export function Cat3View() {
 }
 
 const catNumMeta = { numeric: true } as const;
+const CAT3_DETAIL_TABS = ["overview", "regions", "cls", "als", "dcs", "dexters", "agents", "tickets"] as const;
+type Cat3DetailTab = (typeof CAT3_DETAIL_TABS)[number];
 
 export function Cat3DetailView({ category3 }: { category3: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { startDate, endDate } = useWorkspace();
-  const [tab, setTab] = useState<"overview" | "regions" | "cls" | "als" | "dcs" | "dexters" | "agents" | "tickets">("overview");
+  const rawTab = searchParams.get("tab");
+  const tab: Cat3DetailTab = CAT3_DETAIL_TABS.includes(rawTab as Cat3DetailTab)
+    ? (rawTab as Cat3DetailTab)
+    : "overview";
+  const setTab = (next: Cat3DetailTab) => {
+    const sp = new URLSearchParams(searchParams.toString());
+    if (next === "overview") sp.delete("tab");
+    else sp.set("tab", next);
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const { data, isLoading, isFetching, isError, error, refetch } = useCategory3Detail(category3, {
     start_date: startDate,
     end_date: endDate,
@@ -813,7 +829,7 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
         </SectionCard>
       )}
       {tab === "agents" && (
-        <SectionCard title={`Agent-wise Breakdown (${fmtInt(data?.top_agents?.length)})`} subtitle="Attributed agents with OFD/OFP from d1_agent_view" bodyClassName="p-0">
+        <SectionCard title={`Agent-wise Breakdown (${fmtInt(data?.top_agents?.length)})`} subtitle="Attributed agent task counts (no individual agent EI)" bodyClassName="p-0">
           <TopAgentsTable agents={data?.top_agents || []} showSourceDc showDexter defaultPageSize={25} loading={isLoading} fetching={isFetching} />
         </SectionCard>
       )}

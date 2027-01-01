@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -131,6 +131,22 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const anchorYmd = useMemo(() => {
     return datesList.length ? datesList[datesList.length - 1] : getDefaultD1IstYmd();
   }, [datesList]);
+
+  // Auto-invalidate cached daily data when a newer daily ingest date arrives (never on initial mount)
+  const latestIngestedDate = datesList.length ? datesList[datesList.length - 1] : "";
+  const lastSeenIngestDateRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!latestIngestedDate) return;
+    if (lastSeenIngestDateRef.current === null) {
+      lastSeenIngestDateRef.current = latestIngestedDate;
+      return;
+    }
+    if (latestIngestedDate > lastSeenIngestDateRef.current) {
+      lastSeenIngestDateRef.current = latestIngestedDate;
+      void queryClient.invalidateQueries({ queryKey: ["esc"] });
+      showToast(`New daily data detected (${latestIngestedDate}) — refreshing`, "cobalt");
+    }
+  }, [latestIngestedDate, queryClient, showToast]);
 
   const default1W = useMemo(() => computeDatePresetRange("1W", anchorYmd), [anchorYmd]);
 
@@ -493,7 +509,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
           inferredView = "hub_detail";
           isProfileExport = true;
           scopedExtra = { dexter: seg("/dexters/") };
-        } else if (pathname.startsWith("/dexters") || pathname.startsWith("/hygiene")) {
+        } else if (pathname.startsWith("/dexters")) {
           inferredView = "hubs";
         } else if (pathname.startsWith("/weekly")) {
           inferredView = "weekly";
@@ -521,8 +537,6 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
           scopedExtra = { category_3: seg("/cat3/") };
         } else if (pathname.startsWith("/cat3")) {
           inferredView = "cat3";
-        } else if (pathname.startsWith("/tickets") || pathname.startsWith("/backlog")) {
-          inferredView = "audit";
         }
       }
 

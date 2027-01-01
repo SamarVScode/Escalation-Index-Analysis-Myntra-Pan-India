@@ -13,7 +13,7 @@ import { fmtEI, fmtInt, fmtShortYmd } from "@/lib/aggregation/math";
 
 const numMeta = { numeric: true } as const;
 
-export type PeriodKey = "today" | "yesterday" | "this_week" | "prev_week";
+export type PeriodKey = "today" | "yesterday" | "this_week";
 
 export const PERIOD_DEFS: Array<{
   key: PeriodKey;
@@ -38,12 +38,6 @@ export const PERIOD_DEFS: Array<{
     label: "This Week",
     headerBg: "bg-blue-50/90 dark:bg-blue-950/50",
     accentText: "text-blue-700 dark:text-blue-300",
-  },
-  {
-    key: "prev_week",
-    label: "Prev Week",
-    headerBg: "bg-teal-50/90 dark:bg-teal-950/50",
-    accentText: "text-teal-700 dark:text-teal-300",
   },
 ];
 
@@ -73,7 +67,7 @@ export function buildAgentShortPeriodMap(
       continue;
     }
     const merged: PeriodEiEntity = { ...existing };
-    for (const pk of ["today", "yesterday", "this_week", "prev_week"] as const) {
+    for (const pk of ["today", "yesterday", "this_week"] as const) {
       const a = existing[pk];
       const b = entity[pk];
       if (!b) continue;
@@ -85,13 +79,18 @@ export function buildAgentShortPeriodMap(
       const fwd = (a.fwd || 0) + (b.fwd || 0);
       const ofp = (a.ofp || 0) + (b.ofp || 0);
       const rev = (a.rev || 0) + (b.rev || 0);
+      const total =
+        (a.total ?? ((a.fwd || 0) + (a.rev || 0))) +
+        (b.total ?? ((b.fwd || 0) + (b.rev || 0)));
       merged[pk] = {
         ofd,
         fwd,
         ofp,
         rev,
+        total,
         imd_count: (a.imd_count || 0) + (b.imd_count || 0),
         pndwh_count: (a.pndwh_count || 0) + (b.pndwh_count || 0),
+        delayed_3bd_count: (a.delayed_3bd_count || 0) + (b.delayed_3bd_count || 0),
         fwd_ei: ofd > 0 ? Number(((fwd / ofd) * 1000).toFixed(2)) : null,
         rev_ei: ofp > 0 ? Number(((rev / ofp) * 1000).toFixed(2)) : null,
       };
@@ -152,14 +151,16 @@ function PeriodEiBadgeCell({
   );
 }
 
-function CaseCountCell({ value, tone }: { value: number; tone: "imd" | "pndwh" }) {
+function CaseCountCell({ value, tone }: { value: number; tone: "imd" | "pndwh" | "delayed" }) {
   if (!value) {
     return <span className="font-mono-num text-[11px] font-medium text-[var(--ink-faint)]">0</span>;
   }
   const cls =
     tone === "imd"
       ? "border-amber-300/80 bg-amber-50 text-amber-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300"
-      : "border-teal-300/80 bg-teal-50 text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300";
+      : tone === "delayed"
+        ? "border-orange-300/80 bg-orange-50 text-orange-800 dark:border-orange-500/45 dark:bg-orange-500/15 dark:text-orange-300"
+        : "border-teal-300/80 bg-teal-50 text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300";
   return (
     <span className={`inline-flex min-w-[26px] items-center justify-center rounded-full border px-2 py-0.5 font-mono-num text-[11px] font-bold leading-none ${cls}`}>
       {fmtInt(value)}
@@ -174,8 +175,10 @@ function formatPeriodSpan(meta?: { start: string; end: string }): string {
 }
 
 /**
- * Builds 4 spacious, horizontally scrollable grouped period blocks in exact order:
- * TODAY [Fwd EI | Rev EI | IMD | PNDWH] · YESTERDAY [...] · THIS WEEK [...] · PREV WEEK [...]
+ * Builds 3 grouped period blocks in exact order:
+ * TODAY · YESTERDAY · THIS WEEK
+ * Each period has 8 columns:
+ * [Fwd EI | Fwd Tasks | IMD | Rev EI | Rev Tasks | PNDWH | D>3BD | Total]
  */
 export function buildPeriodEiColumnGroups<T>(
   getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
@@ -206,7 +209,7 @@ export function buildPeriodEiColumnGroups<T>(
           ),
           accessorFn: (row) => {
             const c = getEntityPeriod(row)?.[key];
-            return c && c.ofd > 0 ? (c.fwd_ei ?? 0) : -1;
+            return c && (c.ofd ?? 0) > 0 ? (c.fwd_ei ?? 0) : -1;
           },
           meta: { ...numMeta, groupStart: true },
           cell: ({ row }) => {
@@ -223,6 +226,39 @@ export function buildPeriodEiColumnGroups<T>(
           },
         },
         {
+          id: `${key}_fwd`,
+          header: () => (
+            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]">
+              Fwd Tasks
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.fwd ?? 0,
+          meta: numMeta,
+          cell: ({ row }) => {
+            const c = getEntityPeriod(row.original)?.[key];
+            const val = c?.fwd ?? 0;
+            return (
+              <span
+                className={`font-mono-num text-[12px] font-bold ${val > 0 ? "text-[#4F46E5] dark:text-[#818CF8]" : "text-[var(--ink-faint)]"}`}
+                title={c?.ofd !== undefined ? `OFD: ${fmtInt(c.ofd)}` : undefined}
+              >
+                {fmtInt(val)}
+              </span>
+            );
+          },
+        },
+        {
+          id: `${key}_imd`,
+          header: () => (
+            <span className="block text-right text-amber-700 dark:text-amber-400" title="Incorrectly Marked Delivered">
+              IMD
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.imd_count ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="imd" />,
+        },
+        {
           id: `${key}_rev_ei`,
           header: () => (
             <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">
@@ -231,7 +267,7 @@ export function buildPeriodEiColumnGroups<T>(
           ),
           accessorFn: (row) => {
             const c = getEntityPeriod(row)?.[key];
-            return c && c.ofp > 0 ? (c.rev_ei ?? 0) : -1;
+            return c && (c.ofp ?? 0) > 0 ? (c.rev_ei ?? 0) : -1;
           },
           meta: numMeta,
           cell: ({ row }) => {
@@ -248,15 +284,26 @@ export function buildPeriodEiColumnGroups<T>(
           },
         },
         {
-          id: `${key}_imd`,
+          id: `${key}_rev`,
           header: () => (
-            <span className="block text-right text-amber-700 dark:text-amber-400" title="Incorrectly Marked Delivered">
-              IMD
+            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">
+              Rev Tasks
             </span>
           ),
-          accessorFn: (row) => getEntityPeriod(row)?.[key]?.imd_count ?? 0,
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.rev ?? 0,
           meta: numMeta,
-          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="imd" />,
+          cell: ({ row }) => {
+            const c = getEntityPeriod(row.original)?.[key];
+            const val = c?.rev ?? 0;
+            return (
+              <span
+                className={`font-mono-num text-[12px] font-bold ${val > 0 ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[var(--ink-faint)]"}`}
+                title={c?.ofp !== undefined ? `OFP: ${fmtInt(c.ofp)}` : undefined}
+              >
+                {fmtInt(val)}
+              </span>
+            );
+          },
         },
         {
           id: `${key}_pndwh`,
@@ -268,6 +315,149 @@ export function buildPeriodEiColumnGroups<T>(
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.pndwh_count ?? 0,
           meta: numMeta,
           cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="pndwh" />,
+        },
+        {
+          id: `${key}_delayed_3bd`,
+          header: () => (
+            <span className="block text-right text-orange-700 dark:text-orange-400" title="Delayed more than 3 Business days">
+              D&gt;3BD
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.delayed_3bd_count ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="delayed" />,
+        },
+        {
+          id: `${key}_total`,
+          header: () => <span className="block text-right">Total</span>,
+          accessorFn: (row) => {
+            const c = getEntityPeriod(row)?.[key];
+            return c ? (c.total ?? ((c.fwd ?? 0) + (c.rev ?? 0))) : 0;
+          },
+          meta: numMeta,
+          cell: ({ getValue }) => (
+            <span className="font-mono-num text-[12.5px] font-extrabold text-[var(--ink-primary)]">
+              {fmtInt(getValue() as number)}
+            </span>
+          ),
+        },
+      ],
+    };
+  });
+}
+
+/**
+ * Builds 3 grouped period blocks for Agent tables (NO individual EI):
+ * TODAY · YESTERDAY · THIS WEEK
+ * Each period has 6 columns:
+ * [Fwd Tasks | IMD | Rev Tasks | D>3BD | PNDWH | Total]
+ */
+export function buildAgentPeriodColumnGroups<T>(
+  getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
+  periodsMeta?: Record<string, { start: string; end: string }>
+): ColumnDef<T, unknown>[] {
+  return PERIOD_DEFS.map(({ key, label, headerBg, accentText }) => {
+    const span = formatPeriodSpan(periodsMeta?.[key]);
+    return {
+      id: `grp_${key}`,
+      header: () => (
+        <span className={`inline-flex items-center gap-1.5 ${accentText}`}>
+          <span>{label}</span>
+          {span && (
+            <span className="font-mono-num text-[10px] font-semibold opacity-75 normal-case">
+              {span}
+            </span>
+          )}
+        </span>
+      ),
+      meta: { groupHeader: true, groupBg: headerBg },
+      columns: [
+        {
+          id: `${key}_fwd`,
+          header: () => (
+            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]">
+              Fwd Tasks
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.fwd ?? 0,
+          meta: { ...numMeta, groupStart: true },
+          cell: ({ getValue }) => {
+            const val = Number(getValue() || 0);
+            return (
+              <span
+                className={`font-mono-num text-[12px] font-bold ${val > 0 ? "text-[#4F46E5] dark:text-[#818CF8]" : "text-[var(--ink-faint)]"}`}
+              >
+                {fmtInt(val)}
+              </span>
+            );
+          },
+        },
+        {
+          id: `${key}_imd`,
+          header: () => (
+            <span className="block text-right text-amber-700 dark:text-amber-400" title="Incorrectly Marked Delivered">
+              IMD
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.imd_count ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="imd" />,
+        },
+        {
+          id: `${key}_rev`,
+          header: () => (
+            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">
+              Rev Tasks
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.rev ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => {
+            const val = Number(getValue() || 0);
+            return (
+              <span
+                className={`font-mono-num text-[12px] font-bold ${val > 0 ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[var(--ink-faint)]"}`}
+              >
+                {fmtInt(val)}
+              </span>
+            );
+          },
+        },
+        {
+          id: `${key}_delayed_3bd`,
+          header: () => (
+            <span className="block text-right text-orange-700 dark:text-orange-400" title="Delayed more than 3 Business days">
+              D&gt;3BD
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.delayed_3bd_count ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="delayed" />,
+        },
+        {
+          id: `${key}_pndwh`,
+          header: () => (
+            <span className="block text-right text-teal-700 dark:text-teal-400" title="Picked Up Not Delivered To WH">
+              PNDWH
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.pndwh_count ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="pndwh" />,
+        },
+        {
+          id: `${key}_total`,
+          header: () => <span className="block text-right">Total</span>,
+          accessorFn: (row) => {
+            const c = getEntityPeriod(row)?.[key];
+            return c ? (c.total ?? ((c.fwd ?? 0) + (c.rev ?? 0))) : 0;
+          },
+          meta: numMeta,
+          cell: ({ getValue }) => (
+            <span className="font-mono-num text-[12.5px] font-extrabold text-[var(--ink-primary)]">
+              {fmtInt(getValue() as number)}
+            </span>
+          ),
         },
       ],
     };

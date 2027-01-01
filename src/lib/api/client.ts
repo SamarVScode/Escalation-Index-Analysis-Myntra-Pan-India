@@ -72,7 +72,7 @@ export async function fetchEscJson<T>(
     const t0 = performance.now();
     jsonPromise = (async () => {
       try {
-        const res = await fetch(url, { method: "GET", cache: "no-store" });
+        const res = await fetch(url, { method: "GET", cache: isFresh ? "no-store" : "default" });
         const durationMs = Math.round(performance.now() - t0);
         const requestId = res.headers.get("X-Request-Id") || undefined;
         const upMsHdr = res.headers.get("X-Upstream-Ms");
@@ -137,6 +137,74 @@ export async function fetchEscJson<T>(
 
   const json = await raceWithAbort(jsonPromise, signal);
   return parseWithDiagnostics(cleanEp, schema, json);
+}
+
+export async function postEscJson<T>(
+  endpoint: string,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  body: unknown,
+  signal?: AbortSignal
+): Promise<T> {
+  const cleanEp = endpoint.replace(/^\/+/, "");
+  const url = `/api/esc/${cleanEp}`;
+  const t0 = performance.now();
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+      cache: "no-store",
+      signal,
+    });
+    const durationMs = Math.round(performance.now() - t0);
+    const requestId = res.headers.get("X-Request-Id") || undefined;
+    const upMsHdr = res.headers.get("X-Upstream-Ms");
+    const upstreamMs = upMsHdr ? Number(upMsHdr) : undefined;
+
+    const json = await res.json().catch(() => null);
+    if (!res.ok || (json && json.success === false)) {
+      const msg = (json && (json.detail || json.error)) || `HTTP ${res.status} from ${cleanEp}`;
+      diagnosticsStore.recordTrace({
+        endpoint: cleanEp,
+        query: "POST",
+        status: res.status,
+        ok: false,
+        durationMs,
+        upstreamMs,
+        requestId,
+        error: msg,
+      });
+      throw new EscApiError(msg, res.status, cleanEp, requestId);
+    }
+
+    diagnosticsStore.recordTrace({
+      endpoint: cleanEp,
+      query: "POST",
+      status: res.status,
+      ok: true,
+      durationMs,
+      upstreamMs,
+      requestId,
+    });
+
+    return parseWithDiagnostics(cleanEp, schema, json);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    if (!(err instanceof EscApiError)) {
+      const msg = err instanceof Error ? err.message : String(err);
+      diagnosticsStore.recordTrace({
+        endpoint: cleanEp,
+        query: "POST",
+        status: 0,
+        ok: false,
+        durationMs: Math.round(performance.now() - t0),
+        error: msg,
+      });
+    }
+    throw err;
+  }
 }
 
 export interface ExportQueueProgress {
