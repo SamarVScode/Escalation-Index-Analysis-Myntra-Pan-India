@@ -236,7 +236,6 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
           );
         },
       },
-      { accessorKey: "city", header: "City", cell: ({ getValue }) => <span className="text-[var(--ink-secondary)]">{String(getValue() || "—")}</span> },
       ...buildPeriodEiColumnGroups<SourceDCDetailResponse["dexters"][number]>(
         (r) => periodEiMatrix?.by_dexter?.[r.dexter],
         periodEiMatrix?.periods,
@@ -398,7 +397,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
             initialSorting={[{ id: "this_week_total", desc: true }]}
             stickyFirstCol
             searchable
-            searchPlaceholder="Search child Dexter hub, city..."
+            searchPlaceholder="Search child Dexter hub..."
             defaultPageSize={20}
             maxHeightClass="max-h-[540px]"
             loading={isLoading}

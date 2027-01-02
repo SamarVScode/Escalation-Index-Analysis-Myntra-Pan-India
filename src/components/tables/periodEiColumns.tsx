@@ -38,19 +38,19 @@ export const PERIOD_DEFS: Array<{
   {
     key: "today",
     label: "Today",
-    headerBg: "bg-indigo-50/90 dark:bg-indigo-950/50",
+    headerBg: "bg-indigo-50 dark:bg-indigo-950",
     accentText: "text-indigo-700 dark:text-indigo-300",
   },
   {
     key: "yesterday",
     label: "Yesterday",
-    headerBg: "bg-slate-100/90 dark:bg-slate-800/60",
+    headerBg: "bg-slate-100 dark:bg-slate-800",
     accentText: "text-slate-700 dark:text-slate-200",
   },
   {
     key: "this_week",
     label: "This Week",
-    headerBg: "bg-blue-50/90 dark:bg-blue-950/50",
+    headerBg: "bg-blue-50 dark:bg-blue-950",
     accentText: "text-blue-700 dark:text-blue-300",
   },
 ];
@@ -648,7 +648,7 @@ export function buildTrailingTaskColumns<T>(
   return {
     id: "grp_tasks",
     header: () => <span className="text-[var(--ink-primary)]">Tasks (Range)</span>,
-    meta: { groupHeader: true, groupBg: "bg-emerald-50/80 dark:bg-emerald-950/40" },
+    meta: { groupHeader: true, groupBg: "bg-emerald-50 dark:bg-emerald-950" },
     columns: [
       {
         id: "forward_task",

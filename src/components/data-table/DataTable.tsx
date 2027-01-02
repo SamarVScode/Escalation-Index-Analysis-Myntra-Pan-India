@@ -225,7 +225,7 @@ export function DataTable<T>({
             </div>
           </div>
         )}
-        <div className={`w-full max-w-full overflow-auto scroll-smooth ${maxHeightClass}`}>
+        <div className={`w-full max-w-full overflow-auto overscroll-x-contain ${maxHeightClass}`}>
         <table className="w-full border-collapse text-[12px]">
           <thead>
             {table.getHeaderGroups().map((hg, hgIdx, hgArr) => {
@@ -238,15 +238,15 @@ export function DataTable<T>({
                     if (header.isPlaceholder) {
                       const stickyCls =
                         stickyFirstCol && idx === 0
-                          ? "sticky left-0 z-20 border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
+                          ? "sticky left-0 z-30 border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                           : stickyLastCol && isLastCol && header.colSpan === 1
-                            ? "sticky right-0 z-20 border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]"
+                            ? "sticky right-0 z-30 border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                             : "border-r border-r-[var(--border-hairline)]/70 last:border-r-0";
                       return (
                         <th
                           key={header.id}
                           colSpan={header.colSpan}
-                          className={`sticky top-0 ${stickyCls.includes("z-20") ? "" : "z-10"} h-7 border-b border-b-[var(--border-hairline)] bg-[var(--bg-subtle)] ${stickyCls.includes("sticky ") ? "px-2.5" : "px-1.5"} ${stickyCls}`}
+                          className={`sticky top-0 ${stickyCls.includes("z-30") ? "" : "z-10"} h-7 border-b border-b-[var(--border-hairline)] bg-[var(--bg-subtle)] ${stickyCls.includes("sticky ") ? "px-2.5" : "px-1.5"} ${stickyCls}`}
                         />
                       );
                     }
@@ -261,9 +261,9 @@ export function DataTable<T>({
                     const isStickyFirst = stickyFirstCol && idx === 0 && !isGroupRow;
                     const isStickyLast = stickyLastCol && isLastCol && !isGroupRow;
                     const stickyCls = isStickyFirst
-                      ? "sticky left-0 z-20 border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
+                      ? "sticky left-0 z-30 border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                       : isStickyLast
-                        ? "sticky right-0 z-20 border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]"
+                        ? "sticky right-0 z-30 border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                         : "";
                     const colDividerCls =
                       !isGroupRow && !isStickyFirst
@@ -277,7 +277,7 @@ export function DataTable<T>({
                       : "";
                     const topCls = isGrouped && !isGroupRow ? "top-[28px]" : "top-0";
                     const bgCls = isGroupRow
-                      ? (meta?.groupBg || "bg-[var(--bg-canvas)]/95")
+                      ? (meta?.groupBg || "bg-[var(--bg-canvas)]")
                       : "bg-[var(--bg-subtle)]";
                     const padCls = stickyCls ? "px-2.5" : "px-1.5";
                     return (
@@ -310,7 +310,7 @@ export function DataTable<T>({
                         {canSort && !sorted && (
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none absolute right-0.5 top-0.5 inline-flex rounded-sm bg-[var(--bg-subtle)]/90 p-px text-[var(--accent)] opacity-0 transition-opacity group-hover/th:opacity-75"
+                            className="pointer-events-none absolute right-0.5 top-0.5 inline-flex rounded-sm bg-[var(--bg-subtle)] p-px text-[var(--accent)] opacity-0 transition-opacity group-hover/th:opacity-75"
                           >
                             <ArrowUpDown className="h-2.5 w-2.5" />
                           </span>
