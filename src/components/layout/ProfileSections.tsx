@@ -513,7 +513,7 @@ function ProfileCat3BreakdownModal({
   contextLabel: string;
   onClose: () => void;
 }) {
-  const { startDate, endDate } = useWorkspace();
+  const { startDate, endDate, anchorYmd } = useWorkspace();
   const allowedTabs = MODAL_TABS_BY_LEVEL[profileLevel];
   const [activeTab, setActiveTab] = useState<Cat3ModalTab>(allowedTabs[0].id);
 
@@ -539,6 +539,7 @@ function ProfileCat3BreakdownModal({
       al: scope?.al || undefined,
       source_dc: scope?.source_dc || undefined,
       dexter: scope?.dexter || undefined,
+      anchor_date: anchorYmd || undefined,
       raw_limit: 0,
     },
     Boolean(category3 && startDate && endDate)

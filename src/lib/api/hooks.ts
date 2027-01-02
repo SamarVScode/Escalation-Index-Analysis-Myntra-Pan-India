@@ -66,8 +66,23 @@ export function useHealthStatus() {
     queryKey: ["esc", "health"],
     queryFn: async () => {
       try {
-        const res = await fetch("/api/health", { cache: "no-store" });
-        return (await res.json()) as HealthStatusPayload;
+        const res = await fetch("/api/health", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(15_000),
+        });
+        const data = (await res.json().catch(() => null)) as HealthStatusPayload | null;
+        if (!data || typeof data !== "object" || typeof data.ok !== "boolean") {
+          return {
+            ok: false,
+            sleeping: true,
+            status: res.status,
+            upstreamUrl: "",
+            apiKeyConfigured: false,
+            latencyMs: 0,
+            error: `Invalid health response (HTTP ${res.status})`,
+          };
+        }
+        return data;
       } catch (err) {
         return {
           ok: false,
@@ -80,8 +95,8 @@ export function useHealthStatus() {
         };
       }
     },
-    staleTime: 10_000,
-    refetchInterval: (query) => (query.state.data?.ok ? 60_000 : 3_000),
+    staleTime: 30_000,
+    refetchInterval: (query) => (query.state.data?.ok ? 180_000 : 3_000),
     retry: false,
   });
 }

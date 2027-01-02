@@ -48,6 +48,7 @@ function toTopAgentRows(agents: AgentEntityRow[] = []): TopAgentRow[] {
     share_pct: grandTotal > 0 ? Number((((Number(a.total_task) || 0) / grandTotal) * 100).toFixed(2)) : 0,
     top_category_3: a.top_category_3 || null,
     top_category_count: Number(a.top_category_count) || 0,
+    period_ei: a.period_ei,
   }));
 }
 
@@ -225,7 +226,7 @@ export function RegionsListView() {
 }
 
 export function RegionProfileView({ region }: { region: string }) {
-  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, periodEiMatrix } = useWorkspace();
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, anchorYmd, datesReady, periodEiMatrix } = useWorkspace();
   const [tab, setTab] = useUrlTab(REGION_TABS, "overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.region === region), [allDexters, region]);
   const clGroups = useMemo(() => {
@@ -251,8 +252,19 @@ export function RegionProfileView({ region }: { region: string }) {
   const trend = useScopedTrend({ start_date: startDate, end_date: endDate, region, include_cat3: true });
   const trendCat3Count = trend.data?.by_category_3?.length ?? 0;
   const agentQuery = useAgentAnalytics(
-    { start_date: startDate, end_date: endDate, granularity: "daily", region, limit: 500 },
-    Boolean(startDate && endDate && region)
+    {
+      start_date: startDate,
+      end_date: endDate,
+      granularity: "daily",
+      region,
+      limit: 500,
+      lean: true,
+      include_period_ei: true,
+      anchor_date: anchorYmd,
+      sort_by: "this_week_total",
+      sort_dir: "desc",
+    },
+    Boolean(datesReady && anchorYmd && startDate && endDate && region)
   );
   const topAgents = useMemo(() => toTopAgentRows(agentQuery.data?.agents), [agentQuery.data?.agents]);
   const summary = useMemo(() => {
@@ -493,8 +505,21 @@ export function RegionProfileView({ region }: { region: string }) {
           subtitle={`Attributed agents in ${region}. Click an agent to open their focused profile.`}
           bodyClassName="p-0"
         >
+          {agentQuery.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
+              <span>Unable to load agents for {region}.</span>
+              <button
+                type="button"
+                onClick={() => void agentQuery.refetch()}
+                className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold hover:opacity-90"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           <TopAgentsTable
             agents={topAgents}
+            periodsMeta={agentQuery.data?.period_meta}
             showSourceDc
             showDexter
             defaultPageSize={20}
@@ -578,7 +603,7 @@ export function CLListView() {
 }
 
 export function CLProfileView({ cl }: { cl: string }) {
-  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, periodEiMatrix } = useWorkspace();
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, anchorYmd, datesReady, periodEiMatrix } = useWorkspace();
   const [tab, setTab] = useUrlTab(CL_TABS, "overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.cl === cl), [allDexters, cl]);
   const alGroups = useMemo(() => {
@@ -598,8 +623,19 @@ export function CLProfileView({ cl }: { cl: string }) {
   const trend = useScopedTrend({ start_date: startDate, end_date: endDate, cl, include_cat3: true });
   const trendCat3Count = trend.data?.by_category_3?.length ?? 0;
   const agentQuery = useAgentAnalytics(
-    { start_date: startDate, end_date: endDate, granularity: "daily", cl, limit: 500 },
-    Boolean(startDate && endDate && cl)
+    {
+      start_date: startDate,
+      end_date: endDate,
+      granularity: "daily",
+      cl,
+      limit: 500,
+      lean: true,
+      include_period_ei: true,
+      anchor_date: anchorYmd,
+      sort_by: "this_week_total",
+      sort_dir: "desc",
+    },
+    Boolean(datesReady && anchorYmd && startDate && endDate && cl)
   );
   const topAgents = useMemo(() => toTopAgentRows(agentQuery.data?.agents), [agentQuery.data?.agents]);
   const summary = useMemo(() => {
@@ -794,8 +830,21 @@ export function CLProfileView({ cl }: { cl: string }) {
           subtitle={`Attributed agents under CL ${cl}. Click an agent to open their focused profile.`}
           bodyClassName="p-0"
         >
+          {agentQuery.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
+              <span>Unable to load agents for {cl}.</span>
+              <button
+                type="button"
+                onClick={() => void agentQuery.refetch()}
+                className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold hover:opacity-90"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           <TopAgentsTable
             agents={topAgents}
+            periodsMeta={agentQuery.data?.period_meta}
             showSourceDc
             showDexter
             defaultPageSize={20}
@@ -878,7 +927,7 @@ export function ALListView() {
 }
 
 export function ALProfileView({ al }: { al: string }) {
-  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, periodEiMatrix } = useWorkspace();
+  const { allDexters, summaryLoading, summaryFetching, startDate, endDate, anchorYmd, datesReady, periodEiMatrix } = useWorkspace();
   const [tab, setTab] = useUrlTab(AL_TABS, "overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.al === al), [allDexters, al]);
   const dcGroups = useMemo(() => {
@@ -892,8 +941,19 @@ export function ALProfileView({ al }: { al: string }) {
   const trend = useScopedTrend({ start_date: startDate, end_date: endDate, al, include_cat3: true });
   const trendCat3Count = trend.data?.by_category_3?.length ?? 0;
   const agentQuery = useAgentAnalytics(
-    { start_date: startDate, end_date: endDate, granularity: "daily", al, limit: 500 },
-    Boolean(startDate && endDate && al)
+    {
+      start_date: startDate,
+      end_date: endDate,
+      granularity: "daily",
+      al,
+      limit: 500,
+      lean: true,
+      include_period_ei: true,
+      anchor_date: anchorYmd,
+      sort_by: "this_week_total",
+      sort_dir: "desc",
+    },
+    Boolean(datesReady && anchorYmd && startDate && endDate && al)
   );
   const topAgents = useMemo(() => toTopAgentRows(agentQuery.data?.agents), [agentQuery.data?.agents]);
   const summary = useMemo(() => {
@@ -1043,8 +1103,21 @@ export function ALProfileView({ al }: { al: string }) {
           subtitle={`Attributed agents under AL ${al}. Click an agent to open their focused profile.`}
           bodyClassName="p-0"
         >
+          {agentQuery.isError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
+              <span>Unable to load agents for {al}.</span>
+              <button
+                type="button"
+                onClick={() => void agentQuery.refetch()}
+                className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold hover:opacity-90"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           <TopAgentsTable
             agents={topAgents}
+            periodsMeta={agentQuery.data?.period_meta}
             showSourceDc
             showDexter
             defaultPageSize={20}

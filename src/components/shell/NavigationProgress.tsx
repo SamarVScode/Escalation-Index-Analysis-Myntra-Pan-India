@@ -360,14 +360,15 @@ function NavigationObserver({
     };
   }, [pending, setPending]);
 
-  // Global bubble listener: trigger loader instantly when clicking ANY internal link
+  // Global capture listener: trigger loader instantly when clicking ANY internal link
+  // (runs before Next.js <Link> calls e.preventDefault() during React delegation)
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const anchor = (e.target as HTMLElement | null)?.closest("a[href]") as HTMLAnchorElement | null;
       if (!anchor) return;
-      if (anchor.hasAttribute("download")) return;
+      if (anchor.hasAttribute("download") || anchor.hasAttribute("data-no-nav-loader")) return;
       if (anchor.target && anchor.target !== "_self") return;
       const rawHref = anchor.getAttribute("href");
       if (
@@ -423,8 +424,8 @@ function NavigationObserver({
         // ignore invalid href
       }
     };
-    document.addEventListener("click", onClick, false);
-    return () => document.removeEventListener("click", onClick, false);
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
   }, [setPending]);
 
   return null;
@@ -465,7 +466,6 @@ export function NavigationProgressProvider({ children }: { children: React.React
 
   const goBack = useCallback(
     (fallbackHref: string) => {
-      setPending(null);
       const curPathname = typeof window !== "undefined" ? window.location.pathname : "";
       const stack = navStackRef.current;
 
@@ -475,12 +475,16 @@ export function NavigationProgressProvider({ children }: { children: React.React
       }
 
       const target = stack.length > 0 ? stack[stack.length - 1] : null;
+      const targetHref = target ? target.href : fallbackHref;
+      const targetPathSearch = targetHref.split("#")[0];
       persistNavStack(stack);
       setPreviousEntry(stack.length >= 2 ? stack[stack.length - 2] : null);
       isGoingBackRef.current = true;
-      router.push(target ? target.href : fallbackHref);
+      const { label, sublabel } = inferNavLabel(getPathnameFromHref(targetPathSearch));
+      startTransition(label, "nav", sublabel, targetPathSearch);
+      router.push(targetHref);
     },
-    [router]
+    [router, startTransition]
   );
 
   const actionsValue = useMemo<NavigationActionsCtxValue>(
