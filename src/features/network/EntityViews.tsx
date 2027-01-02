@@ -68,7 +68,12 @@ function sourceDcColumns(periodEiMatrix?: PeriodEiMatrixResponse): ColumnDef<Sou
     },
     ...buildPeriodEiColumnGroups<SourceDCRow>(
       (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
-      periodEiMatrix?.periods
+      periodEiMatrix?.periods,
+      (r) => ({
+        profileLevel: "source_dc",
+        scope: { source_dc: r.source_dc },
+        contextLabel: r.source_dc,
+      })
     ),
   ];
 }
@@ -107,7 +112,12 @@ function dexterDirectoryColumns(periodEiMatrix?: PeriodEiMatrixResponse): Column
     },
     ...buildPeriodEiColumnGroups<DexterRow>(
       (r) => periodEiMatrix?.by_dexter?.[r.dexter],
-      periodEiMatrix?.periods
+      periodEiMatrix?.periods,
+      (r) => ({
+        profileLevel: "dexter",
+        scope: { dexter: r.dexter },
+        contextLabel: r.dexter,
+      })
     ),
     { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue() || "OK")} /> },
   ];
@@ -229,7 +239,12 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
       { accessorKey: "city", header: "City", cell: ({ getValue }) => <span className="text-[var(--ink-secondary)]">{String(getValue() || "—")}</span> },
       ...buildPeriodEiColumnGroups<SourceDCDetailResponse["dexters"][number]>(
         (r) => periodEiMatrix?.by_dexter?.[r.dexter],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "dexter",
+          scope: { source_dc: sourceDc, dexter: r.dexter },
+          contextLabel: r.dexter,
+        })
       ),
       { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue() || "OK")} /> },
     ],

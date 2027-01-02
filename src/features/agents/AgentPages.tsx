@@ -165,7 +165,17 @@ export function AgentsListView() {
       },
       ...buildAgentPeriodColumnGroups<AgentEntityRow>(
         (r) => r.period_ei,
-        periodMeta
+        periodMeta,
+        (r) => ({
+          profileLevel: "agent",
+          scope: {
+            casper_fhr_id: r.casper_fhr_id,
+            agent_name: r.agent_name,
+            dexter: r.dc || undefined,
+            source_dc: r.source_dc || undefined,
+          },
+          contextLabel: r.agent_name,
+        })
       ),
       { accessorKey: "region", header: "Region" },
       {
@@ -367,8 +377,11 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
   const { startDate, endDate } = useWorkspace();
   const [tab, setTab] = useProfileTab(AGENT_PROFILE_TABS, "overview");
   const [cat3ModalCat, setCat3ModalCat] = useState<string | null>(null);
+  const [actionModalOpen, setActionModalOpen] = useState(false);
+  const [timelineModalOpen, setTimelineModalOpen] = useState(false);
   const name = sp.get("name") || "";
   const dc = sp.get("dc") || undefined;
+  const sourceDcParam = sp.get("source_dc") || undefined;
   const looksLikeCasper = Boolean(agentId && (name || /^\d+$/.test(agentId)));
   const casper = looksLikeCasper ? agentId : "";
   const agentName = name || (looksLikeCasper ? "" : agentId);
@@ -386,6 +399,40 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 
   const displayName = agent?.agent_name && agent.agent_name !== "Unknown" ? agent.agent_name : agentName || agentId;
   const displayCasper = agent?.casper_fhr_id && agent.casper_fhr_id.toUpperCase() !== "NA" ? agent.casper_fhr_id : casper || "";
+  const resolvedDexter = agent?.dexter || dc || undefined;
+  const resolvedSourceDc = agent?.source_dc || sourceDcParam || undefined;
+  const actionScope = useMemo(
+    () =>
+      resolvedDexter || resolvedSourceDc
+        ? { dexter: resolvedDexter, source_dc: resolvedSourceDc }
+        : undefined,
+    [resolvedDexter, resolvedSourceDc]
+  );
+  const actionsQuery = useAgentActionsSummary(actionScope, Boolean(actionScope || !isLoading));
+  const actionEntry = lookupActionSummary(actionsQuery.data?.by_agent, displayCasper, displayName);
+
+  const delayed3bdTotal = useMemo(
+    () => (data?.daily_trend || []).reduce((acc, d) => acc + (Number(d.delayed_3bd_count) || 0), 0),
+    [data?.daily_trend]
+  );
+
+  const actionTarget: AgentActionTarget = useMemo(
+    () => ({
+      casper_fhr_id: displayCasper || "NA",
+      agent_name: displayName,
+      region: agent?.region || "Unassigned",
+      cl: agent?.cl || "Unassigned",
+      al: agent?.al || "Unassigned",
+      source_dc: resolvedSourceDc || "Unassigned",
+      dc: resolvedDexter || "",
+      week_fwd_tasks: Number(s?.total_forward_task) || 0,
+      week_rev_tasks: Number(s?.total_reverse_task) || 0,
+      week_imd_count: Number(s?.imd_count) || 0,
+      week_pndwh_count: Number(s?.pndwh_count) || 0,
+      week_delayed_3bd_count: delayed3bdTotal,
+    }),
+    [displayCasper, displayName, agent?.region, agent?.cl, agent?.al, resolvedSourceDc, resolvedDexter, s, delayed3bdTotal]
+  );
   const fwdTasks = Number(s?.total_forward_task) || 0;
   const revTasks = Number(s?.total_reverse_task) || 0;
   const totalTasks = Number(s?.total_tasks) || 0;
@@ -518,15 +565,22 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
         </div>
       </section>
 
-      <ProfileTabs
-        active={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "overview", label: "Overview" },
-          { id: "cat3", label: "Cat 3", count: isLoading && cat3Count === 0 ? "…" : cat3Count },
-          { id: "tickets", label: "Tickets", count: isLoading && totalRawCount === 0 ? "…" : totalRawCount },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ProfileTabs
+          active={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "overview", label: "Overview" },
+            { id: "cat3", label: "Cat 3", count: isLoading && cat3Count === 0 ? "…" : cat3Count },
+            { id: "tickets", label: "Tickets", count: isLoading && totalRawCount === 0 ? "…" : totalRawCount },
+          ]}
+        />
+        <AgentActionChipAndCount
+          entry={actionEntry}
+          onTakeAction={() => setActionModalOpen(true)}
+          onOpenTimeline={() => setTimelineModalOpen(true)}
+        />
+      </div>
 
       {tab === "overview" && (
         <div className="space-y-3">
@@ -611,6 +665,23 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
           contextLabel={displayName}
           initialTab="tickets"
           onClose={() => setCat3ModalCat(null)}
+        />
+      )}
+      {actionModalOpen && (
+        <TakeAgentActionModal
+          target={actionTarget}
+          summary={actionEntry}
+          onClose={() => setActionModalOpen(false)}
+        />
+      )}
+      {timelineModalOpen && (
+        <AgentActionTimelineModal
+          target={actionTarget}
+          onClose={() => setTimelineModalOpen(false)}
+          onAddAction={() => {
+            setTimelineModalOpen(false);
+            setActionModalOpen(true);
+          }}
         />
       )}
     </div>

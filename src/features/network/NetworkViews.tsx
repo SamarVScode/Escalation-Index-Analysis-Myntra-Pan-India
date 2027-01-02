@@ -122,7 +122,12 @@ function dexterColumns(periodEiMatrix?: PeriodEiMatrixResponse): ColumnDef<Dexte
     },
     ...buildPeriodEiColumnGroups<DexterRow>(
       (r) => periodEiMatrix?.by_dexter?.[r.dexter],
-      periodEiMatrix?.periods
+      periodEiMatrix?.periods,
+      (r) => ({
+        profileLevel: "dexter",
+        scope: { dexter: r.dexter },
+        contextLabel: r.dexter,
+      })
     ),
     { accessorKey: "data_status", header: "Status", cell: ({ getValue }) => <DataStatusBadge status={String(getValue() || "OK")} /> },
   ];
@@ -148,7 +153,12 @@ export function RegionsListView() {
       },
       ...buildPeriodEiColumnGroups<RegionRow>(
         (r) => periodEiMatrix?.by_region?.[r.region],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "region",
+          scope: { region: r.region },
+          contextLabel: r.region,
+        })
       ),
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "dexter_count", header: () => <span className="block text-right">Dexters</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
@@ -260,10 +270,15 @@ export function RegionProfileView({ region }: { region: string }) {
       { accessorKey: "cl", header: "CL", cell: ({ row }) => <AppLink href={`/cl/${encodeURIComponent(row.original.cl)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.cl}</AppLink> },
       ...buildPeriodEiColumnGroups<(typeof clGroups)[number]>(
         (r) => periodEiMatrix?.by_cl?.[r.cl],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "cl",
+          scope: { region, cl: r.cl },
+          contextLabel: r.cl,
+        })
       ),
     ],
-    [periodEiMatrix]
+    [periodEiMatrix, region]
   );
   const alCols = useMemo<ColumnDef<(typeof alGroups)[number], unknown>[]>(
     () => [
@@ -271,10 +286,15 @@ export function RegionProfileView({ region }: { region: string }) {
       { accessorKey: "cl", header: "CL" },
       ...buildPeriodEiColumnGroups<(typeof alGroups)[number]>(
         (r) => periodEiMatrix?.by_al?.[r.al],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "al",
+          scope: { region, al: r.al },
+          contextLabel: r.al,
+        })
       ),
     ],
-    [periodEiMatrix]
+    [periodEiMatrix, region]
   );
   const dcCols = useMemo<ColumnDef<(typeof dcGroups)[number], unknown>[]>(
     () => [
@@ -283,10 +303,15 @@ export function RegionProfileView({ region }: { region: string }) {
       { accessorKey: "cl", header: "CL" },
       ...buildPeriodEiColumnGroups<(typeof dcGroups)[number]>(
         (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "source_dc",
+          scope: { region, source_dc: r.source_dc },
+          contextLabel: r.source_dc,
+        })
       ),
     ],
-    [periodEiMatrix]
+    [periodEiMatrix, region]
   );
   const dexCols = useMemo(() => dexterColumns(periodEiMatrix), [periodEiMatrix]);
   return (
@@ -526,7 +551,12 @@ export function CLListView() {
       { accessorKey: "regions", header: "Regions", cell: ({ getValue }) => <span className="text-[12px] text-[var(--ink-secondary)]">{(getValue() as string[])?.join(", ") || "—"}</span> },
       ...buildPeriodEiColumnGroups<CLRow>(
         (r) => periodEiMatrix?.by_cl?.[r.cl],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "cl",
+          scope: { cl: r.cl },
+          contextLabel: r.cl,
+        })
       ),
       { accessorKey: "al_count", header: () => <span className="block text-right">ALs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
@@ -632,10 +662,15 @@ export function CLProfileView({ cl }: { cl: string }) {
       { accessorKey: "al", header: "AL", cell: ({ row }) => <AppLink href={`/al/${encodeURIComponent(row.original.al)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.al}</AppLink> },
       ...buildPeriodEiColumnGroups<(typeof alGroups)[number]>(
         (r) => periodEiMatrix?.by_al?.[r.al],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "al",
+          scope: { cl, al: r.al },
+          contextLabel: r.al,
+        })
       ),
     ],
-    [periodEiMatrix]
+    [periodEiMatrix, cl]
   );
   const dcCols = useMemo<ColumnDef<(typeof dcGroups)[number], unknown>[]>(
     () => [
@@ -643,10 +678,15 @@ export function CLProfileView({ cl }: { cl: string }) {
       { accessorKey: "al", header: "AL" },
       ...buildPeriodEiColumnGroups<(typeof dcGroups)[number]>(
         (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "source_dc",
+          scope: { cl, source_dc: r.source_dc },
+          contextLabel: r.source_dc,
+        })
       ),
     ],
-    [periodEiMatrix]
+    [periodEiMatrix, cl]
   );
   const dexCols = useMemo(() => dexterColumns(periodEiMatrix), [periodEiMatrix]);
   return (
@@ -852,7 +892,12 @@ export function ALListView() {
       { accessorKey: "cl", header: "CL" },
       ...buildPeriodEiColumnGroups<ALRow>(
         (r) => periodEiMatrix?.by_al?.[r.al],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "al",
+          scope: { al: r.al },
+          contextLabel: r.al,
+        })
       ),
       { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
     ],
@@ -951,10 +996,15 @@ export function ALProfileView({ al }: { al: string }) {
       { accessorKey: "source_dc", header: "Source DC", cell: ({ row }) => <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.source_dc}</AppLink> },
       ...buildPeriodEiColumnGroups<(typeof dcGroups)[number]>(
         (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "source_dc",
+          scope: { al, source_dc: r.source_dc },
+          contextLabel: r.source_dc,
+        })
       ),
     ],
-    [periodEiMatrix]
+    [periodEiMatrix, al]
   );
   const dexCols = useMemo(() => dexterColumns(periodEiMatrix), [periodEiMatrix]);
   return (

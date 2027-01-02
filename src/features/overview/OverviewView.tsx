@@ -180,7 +180,12 @@ export function OverviewView() {
       },
       ...buildPeriodEiColumnGroups<SourceDCRow>(
         (r) => periodEiMatrix?.by_source_dc?.[r.source_dc],
-        periodEiMatrix?.periods
+        periodEiMatrix?.periods,
+        (r) => ({
+          profileLevel: "source_dc",
+          scope: { source_dc: r.source_dc },
+          contextLabel: r.source_dc,
+        })
       ),
     ],
     [periodEiMatrix]

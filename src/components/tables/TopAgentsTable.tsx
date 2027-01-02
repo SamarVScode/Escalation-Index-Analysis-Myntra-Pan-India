@@ -139,7 +139,17 @@ export function TopAgentsTable({
       },
       ...buildAgentPeriodColumnGroups<TopAgentRow>(
         (r) => getRowPeriod(r),
-        resolvedPeriods
+        resolvedPeriods,
+        (r) => ({
+          profileLevel: "agent",
+          scope: {
+            casper_fhr_id: r.casper_fhr_id,
+            agent_name: r.agent_name,
+            dexter: r.dexter || scopeDexter || undefined,
+            source_dc: r.source_dc || scopeSourceDc || undefined,
+          },
+          contextLabel: r.agent_name,
+        })
       ),
       {
         id: "rank",

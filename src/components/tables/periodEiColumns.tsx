@@ -10,8 +10,22 @@ import {
 } from "@/lib/contracts/escalation";
 import { EiBadge } from "@/components/ui/Badges";
 import { fmtEI, fmtInt, fmtShortYmd } from "@/lib/aggregation/math";
+import { useCaseTicketsModal } from "@/components/overlays/CaseTicketsModalProvider";
+import type { Cat3ModalLevel, Cat3ModalScope } from "@/components/layout/ProfileSections";
 
 const numMeta = { numeric: true } as const;
+
+export const CASE_TONE_CATEGORY: Record<"imd" | "pndwh" | "delayed", string> = {
+  imd: "Incorrectly Marked Delivered",
+  pndwh: "Picked Up Not Delivered To WH",
+  delayed: "Delayed more than 3 Business days",
+};
+
+export interface RowTicketScope {
+  profileLevel: Cat3ModalLevel;
+  scope: Cat3ModalScope;
+  contextLabel: string;
+}
 
 export type PeriodKey = "today" | "yesterday" | "this_week";
 
@@ -204,7 +218,20 @@ function TaskCountCell({ value, colorClass }: { value: number; colorClass: strin
   );
 }
 
-function CaseCountCell({ value, tone }: { value: number; tone: "imd" | "pndwh" | "delayed" }) {
+function CaseCountCell({
+  value,
+  tone,
+  rowScope,
+  periodLabel,
+  periodMeta,
+}: {
+  value: number;
+  tone: "imd" | "pndwh" | "delayed";
+  rowScope?: RowTicketScope;
+  periodLabel?: string;
+  periodMeta?: { start: string; end: string };
+}) {
+  const { openCaseTickets } = useCaseTicketsModal();
   if (!value) {
     return <span className="font-mono-num text-[10.5px] font-medium text-[var(--ink-faint)]">0</span>;
   }
@@ -214,10 +241,31 @@ function CaseCountCell({ value, tone }: { value: number; tone: "imd" | "pndwh" |
       : tone === "delayed"
         ? "border-orange-300/80 bg-orange-50 text-orange-800 dark:border-orange-500/45 dark:bg-orange-500/15 dark:text-orange-300"
         : "border-teal-300/80 bg-teal-50 text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300";
+  const pillClasses = `inline-flex min-w-[20px] items-center justify-center rounded-full border px-1.5 py-0.5 font-mono-num text-[10.5px] font-bold leading-none ${cls}`;
+  if (!rowScope) {
+    return <span className={pillClasses}>{fmtInt(value)}</span>;
+  }
+  const category3 = CASE_TONE_CATEGORY[tone];
   return (
-    <span className={`inline-flex min-w-[20px] items-center justify-center rounded-full border px-1.5 py-0.5 font-mono-num text-[10.5px] font-bold leading-none ${cls}`}>
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        openCaseTickets({
+          category3,
+          startDate: periodMeta?.start,
+          endDate: periodMeta?.end,
+          periodLabel,
+          profileLevel: rowScope.profileLevel,
+          scope: rowScope.scope,
+          contextLabel: rowScope.contextLabel,
+        });
+      }}
+      title={`View ${fmtInt(value)} ${category3} tracking IDs (${periodLabel || "range"})`}
+      className={`${pillClasses} cursor-pointer transition hover:brightness-95 dark:hover:brightness-110 hover:ring-1 hover:ring-current/40`}
+    >
       {fmtInt(value)}
-    </span>
+    </button>
   );
 }
 
@@ -235,10 +283,12 @@ function formatPeriodSpan(meta?: { start: string; end: string }): string {
  */
 export function buildPeriodEiColumnGroups<T>(
   getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
-  periodsMeta?: Record<string, { start: string; end: string }>
+  periodsMeta?: Record<string, { start: string; end: string }>,
+  getRowScope?: (row: T) => RowTicketScope | undefined
 ): ColumnDef<T, unknown>[] {
   return PERIOD_DEFS.map(({ key, label, headerBg, accentText }) => {
-    const span = formatPeriodSpan(periodsMeta?.[key]);
+    const pMeta = periodsMeta?.[key];
+    const span = formatPeriodSpan(pMeta);
     return {
       id: `grp_${key}`,
       header: () => (
@@ -314,7 +364,15 @@ export function buildPeriodEiColumnGroups<T>(
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.imd_count ?? 0,
           meta: numMeta,
-          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="imd" />,
+          cell: ({ row, getValue }) => (
+            <CaseCountCell
+              value={Number(getValue() || 0)}
+              tone="imd"
+              rowScope={getRowScope?.(row.original)}
+              periodLabel={label}
+              periodMeta={pMeta}
+            />
+          ),
         },
         {
           id: `${key}_rev_ei`,
@@ -377,7 +435,15 @@ export function buildPeriodEiColumnGroups<T>(
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.pndwh_count ?? 0,
           meta: numMeta,
-          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="pndwh" />,
+          cell: ({ row, getValue }) => (
+            <CaseCountCell
+              value={Number(getValue() || 0)}
+              tone="pndwh"
+              rowScope={getRowScope?.(row.original)}
+              periodLabel={label}
+              periodMeta={pMeta}
+            />
+          ),
         },
         {
           id: `${key}_delayed_3bd`,
@@ -388,7 +454,15 @@ export function buildPeriodEiColumnGroups<T>(
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.delayed_3bd_count ?? 0,
           meta: numMeta,
-          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="delayed" />,
+          cell: ({ row, getValue }) => (
+            <CaseCountCell
+              value={Number(getValue() || 0)}
+              tone="delayed"
+              rowScope={getRowScope?.(row.original)}
+              periodLabel={label}
+              periodMeta={pMeta}
+            />
+          ),
         },
         {
           id: `${key}_total`,
@@ -417,10 +491,12 @@ export function buildPeriodEiColumnGroups<T>(
  */
 export function buildAgentPeriodColumnGroups<T>(
   getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
-  periodsMeta?: Record<string, { start: string; end: string }>
+  periodsMeta?: Record<string, { start: string; end: string }>,
+  getRowScope?: (row: T) => RowTicketScope | undefined
 ): ColumnDef<T, unknown>[] {
   return PERIOD_DEFS.map(({ key, label, headerBg, accentText }) => {
-    const span = formatPeriodSpan(periodsMeta?.[key]);
+    const pMeta = periodsMeta?.[key];
+    const span = formatPeriodSpan(pMeta);
     return {
       id: `grp_${key}`,
       header: () => (
@@ -471,7 +547,15 @@ export function buildAgentPeriodColumnGroups<T>(
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.imd_count ?? 0,
           meta: numMeta,
-          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="imd" />,
+          cell: ({ row, getValue }) => (
+            <CaseCountCell
+              value={Number(getValue() || 0)}
+              tone="imd"
+              rowScope={getRowScope?.(row.original)}
+              periodLabel={label}
+              periodMeta={pMeta}
+            />
+          ),
         },
         {
           id: `${key}_ofp`,
@@ -509,7 +593,15 @@ export function buildAgentPeriodColumnGroups<T>(
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.delayed_3bd_count ?? 0,
           meta: numMeta,
-          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="delayed" />,
+          cell: ({ row, getValue }) => (
+            <CaseCountCell
+              value={Number(getValue() || 0)}
+              tone="delayed"
+              rowScope={getRowScope?.(row.original)}
+              periodLabel={label}
+              periodMeta={pMeta}
+            />
+          ),
         },
         {
           id: `${key}_pndwh`,
@@ -520,7 +612,15 @@ export function buildAgentPeriodColumnGroups<T>(
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.pndwh_count ?? 0,
           meta: numMeta,
-          cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="pndwh" />,
+          cell: ({ row, getValue }) => (
+            <CaseCountCell
+              value={Number(getValue() || 0)}
+              tone="pndwh"
+              rowScope={getRowScope?.(row.original)}
+              periodLabel={label}
+              periodMeta={pMeta}
+            />
+          ),
         },
         {
           id: `${key}_total`,

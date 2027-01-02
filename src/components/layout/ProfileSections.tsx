@@ -543,6 +543,9 @@ export function ProfileCat3BreakdownModal({
   scope,
   contextLabel,
   initialTab,
+  overrideStartDate,
+  overrideEndDate,
+  subtitleNote,
   onClose,
 }: {
   category3: string;
@@ -550,9 +553,15 @@ export function ProfileCat3BreakdownModal({
   scope?: Cat3ModalScope;
   contextLabel: string;
   initialTab?: Cat3ModalTab;
+  overrideStartDate?: string;
+  overrideEndDate?: string;
+  subtitleNote?: string;
   onClose: () => void;
 }) {
   const { startDate, endDate, anchorYmd } = useWorkspace();
+  const effStart = overrideStartDate || startDate;
+  const effEnd = overrideEndDate || endDate;
+  const dateRangeLabel = effStart === effEnd ? effStart : `${effStart} to ${effEnd}`;
   const allowedTabs = MODAL_TABS_BY_LEVEL[profileLevel];
   const resolvedInitialTab: Cat3ModalTab =
     initialTab && allowedTabs.some((t) => t.id === initialTab) ? initialTab : allowedTabs[0].id;
@@ -578,8 +587,8 @@ export function ProfileCat3BreakdownModal({
 
   const ticketsQuery = useRawTicketSearch(
     {
-      start_date: startDate,
-      end_date: endDate,
+      start_date: effStart,
+      end_date: effEnd,
       category_3: category3,
       region: scope?.region || undefined,
       cl: scope?.cl || undefined,
@@ -592,14 +601,14 @@ export function ProfileCat3BreakdownModal({
       exclude_delayed: false,
       limit: 200,
     },
-    Boolean(needsTickets && category3 && startDate && endDate)
+    Boolean(needsTickets && category3 && effStart && effEnd)
   );
 
   const query = useCategory3Detail(
     category3,
     {
-      start_date: startDate,
-      end_date: endDate,
+      start_date: effStart,
+      end_date: effEnd,
       region: scope?.region || undefined,
       cl: scope?.cl || undefined,
       al: scope?.al || undefined,
@@ -608,7 +617,7 @@ export function ProfileCat3BreakdownModal({
       anchor_date: anchorYmd || undefined,
       raw_limit: 0,
     },
-    Boolean(needsDetail && category3 && startDate && endDate)
+    Boolean(needsDetail && category3 && effStart && effEnd)
   );
 
   const data = query.data;
@@ -728,7 +737,8 @@ export function ProfileCat3BreakdownModal({
               <h3 className="truncate text-[14.5px] font-extrabold text-[var(--ink-primary)]">{category3}</h3>
             </div>
             <p className="mt-0.5 text-[11.5px] text-[var(--ink-muted)]">
-              {startDate} to {endDate} ·{" "}
+              {subtitleNote ? `${subtitleNote} · ` : ""}
+              {dateRangeLabel} ·{" "}
               {isTicketsTab
                 ? ticketsQuery.isLoading && !ticketsQuery.data
                   ? "Loading…"

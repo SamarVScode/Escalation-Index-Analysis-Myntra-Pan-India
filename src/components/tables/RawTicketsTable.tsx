@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { Check, Copy } from "lucide-react";
 import type { RawTicketRow } from "@/lib/contracts/escalation";
 import { DataTable } from "@/components/data-table/DataTable";
 import { CopyButton, LegBadge } from "@/components/ui/Badges";
@@ -35,6 +36,16 @@ export function RawTicketsTable({
 }) {
   const [legFilter, setLegFilter] = useState<LegFilter>("ALL");
   const [includeDelayed, setIncludeDelayed] = useState(false);
+  const [copiedAll, setCopiedAll] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const visibleBase = useMemo(
     () => (includeDelayed ? rows : rows.filter((r) => normalizeLeg(r.leg_flag) !== "DELAYED_DELIVERY")),
@@ -55,6 +66,59 @@ export function RawTicketsTable({
     if (legFilter === "ALL") return visibleBase;
     return visibleBase.filter((r) => normalizeLeg(r.leg_flag) === legFilter);
   }, [visibleBase, legFilter]);
+
+  const uniqueTrackingIds = useMemo(() => {
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const r of filteredRows) {
+      const id = String(r.final_tracking_no || r.fwd_tracking_no || r.rev_tracking_no || "").trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      ids.push(id);
+    }
+    return ids;
+  }, [filteredRows]);
+
+  const handleCopyAllIds = useCallback(async () => {
+    if (uniqueTrackingIds.length === 0) return;
+    const text = uniqueTrackingIds.join("\n");
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+        copied = false;
+      } finally {
+        document.body.removeChild(ta);
+      }
+    }
+    if (copied) {
+      setCopiedAll(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedAll(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    }
+  }, [uniqueTrackingIds]);
 
   const columns = useMemo<ColumnDef<RawTicketRow, unknown>[]>(
     () => [
@@ -221,6 +285,33 @@ export function RawTicketsTable({
             />
             <span>Delayed ({fmtInt(legCounts.DELAYED_DELIVERY)})</span>
           </label>
+          <button
+            type="button"
+            disabled={uniqueTrackingIds.length === 0}
+            onClick={() => void handleCopyAllIds()}
+            title={
+              uniqueTrackingIds.length > 0
+                ? `Copy ${fmtInt(uniqueTrackingIds.length)} unique tracking IDs (newline-separated)`
+                : "No tracking IDs to copy"
+            }
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              copiedAll
+                ? "border-[var(--emerald-border)] bg-[var(--emerald-soft)] text-[var(--emerald)]"
+                : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+            }`}
+          >
+            {copiedAll ? (
+              <>
+                <Check className="h-3.5 w-3.5 shrink-0" />
+                <span>Copied {fmtInt(uniqueTrackingIds.length)} IDs!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5 shrink-0" />
+                <span>Copy all IDs ({fmtInt(uniqueTrackingIds.length)})</span>
+              </>
+            )}
+          </button>
         </div>
       }
     />

@@ -38,6 +38,7 @@ import type { DatePresetKey } from "@/lib/aggregation/math";
 import { GlobalOmniSearch } from "./GlobalOmniSearch";
 import { ServerWarmupOverlay } from "./ServerWarmupOverlay";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { CaseTicketsModalProvider } from "@/components/overlays/CaseTicketsModalProvider";
 import {
   ContentLoaderOverlay,
   NavigationProgress,
@@ -419,6 +420,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
+    <CaseTicketsModalProvider>
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <NavigationProgress />
       {!isFocusedProfile && (
@@ -762,5 +764,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
     </div>
+    </CaseTicketsModalProvider>
   );
 }
