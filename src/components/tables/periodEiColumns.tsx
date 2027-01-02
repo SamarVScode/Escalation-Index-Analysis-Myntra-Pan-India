@@ -180,27 +180,27 @@ function PeriodEiBadgeCell({
   );
 }
 
-function TaskWithVolCell({
-  tasks,
-  vol,
-  volLabel,
-  colorClass,
-}: {
-  tasks: number;
-  vol: number;
-  volLabel: "OFD" | "OFP";
-  colorClass: string;
-}) {
-  const tip = `${volLabel === "OFD" ? "Fwd" : "Rev"} Tasks: ${fmtInt(tasks)} · ${volLabel}: ${fmtInt(vol)}`;
+function VolCountCell({ value }: { value: number }) {
   return (
-    <div className="flex flex-col items-end leading-[1.15]" title={tip}>
-      <span className={`font-mono-num text-[11px] font-bold ${tasks > 0 ? colorClass : "text-[var(--ink-faint)]"}`}>
-        {fmtInt(tasks)}
-      </span>
-      <span className={`font-mono-num text-[9px] font-medium ${vol > 0 ? "text-[var(--ink-muted)]" : "text-[var(--ink-faint)]/70"}`}>
-        {vol > 0 ? fmtInt(vol) : "0"}
-      </span>
-    </div>
+    <span
+      className={`font-mono-num text-[11px] font-medium ${
+        value > 0 ? "text-[var(--ink-secondary)]" : "text-[var(--ink-faint)]"
+      }`}
+    >
+      {fmtInt(value)}
+    </span>
+  );
+}
+
+function TaskCountCell({ value, colorClass }: { value: number; colorClass: string }) {
+  return (
+    <span
+      className={`font-mono-num text-[11px] font-bold ${
+        value > 0 ? colorClass : "text-[var(--ink-faint)]"
+      }`}
+    >
+      {fmtInt(value)}
+    </span>
   );
 }
 
@@ -230,8 +230,8 @@ function formatPeriodSpan(meta?: { start: string; end: string }): string {
 /**
  * Builds 3 grouped period blocks in exact order:
  * TODAY · YESTERDAY · THIS WEEK
- * Each period has 8 columns:
- * [F EI | Fwd | IMD | R EI | Rev | PNDWH | D>3BD | Total]
+ * Each period has 10 columns:
+ * [F EI | OFD | Fwd | IMD | R EI | OFP | Rev | PNDWH | D>3BD | Total]
  */
 export function buildPeriodEiColumnGroups<T>(
   getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
@@ -279,26 +279,31 @@ export function buildPeriodEiColumnGroups<T>(
           },
         },
         {
+          id: `${key}_ofd`,
+          header: () => (
+            <span className="block text-right text-[var(--ink-muted)]" title="Out For Delivery">
+              OFD
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.ofd ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => <VolCountCell value={Number(getValue() || 0)} />,
+        },
+        {
           id: `${key}_fwd`,
           header: () => (
-            <span className="flex flex-col items-end leading-[1.1]" title="Forward Tasks / Out For Delivery (OFD)">
-              <span className="text-[#4F46E5] dark:text-[#818CF8]">Fwd</span>
-              <span className="text-[8.5px] font-medium text-[var(--ink-muted)]">OFD</span>
+            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
+              Fwd
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.fwd ?? 0,
           meta: numMeta,
-          cell: ({ row }) => {
-            const c = getEntityPeriod(row.original)?.[key];
-            return (
-              <TaskWithVolCell
-                tasks={c?.fwd ?? 0}
-                vol={c?.ofd ?? 0}
-                volLabel="OFD"
-                colorClass="text-[#4F46E5] dark:text-[#818CF8]"
-              />
-            );
-          },
+          cell: ({ getValue }) => (
+            <TaskCountCell
+              value={Number(getValue() || 0)}
+              colorClass="text-[#4F46E5] dark:text-[#818CF8]"
+            />
+          ),
         },
         {
           id: `${key}_imd`,
@@ -337,26 +342,31 @@ export function buildPeriodEiColumnGroups<T>(
           },
         },
         {
+          id: `${key}_ofp`,
+          header: () => (
+            <span className="block text-right text-[var(--ink-muted)]" title="Out For Pickup">
+              OFP
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.ofp ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => <VolCountCell value={Number(getValue() || 0)} />,
+        },
+        {
           id: `${key}_rev`,
           header: () => (
-            <span className="flex flex-col items-end leading-[1.1]" title="Reverse Tasks / Out For Pickup (OFP)">
-              <span className="text-[#0F766E] dark:text-[#2DD4BF]">Rev</span>
-              <span className="text-[8.5px] font-medium text-[var(--ink-muted)]">OFP</span>
+            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
+              Rev
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.rev ?? 0,
           meta: numMeta,
-          cell: ({ row }) => {
-            const c = getEntityPeriod(row.original)?.[key];
-            return (
-              <TaskWithVolCell
-                tasks={c?.rev ?? 0}
-                vol={c?.ofp ?? 0}
-                volLabel="OFP"
-                colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
-              />
-            );
-          },
+          cell: ({ getValue }) => (
+            <TaskCountCell
+              value={Number(getValue() || 0)}
+              colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
+            />
+          ),
         },
         {
           id: `${key}_pndwh`,
@@ -402,8 +412,8 @@ export function buildPeriodEiColumnGroups<T>(
 /**
  * Builds 3 grouped period blocks for Agent tables (NO individual EI):
  * TODAY · YESTERDAY · THIS WEEK
- * Each period has 6 columns:
- * [Fwd | IMD | Rev | D>3BD | PNDWH | Total]
+ * Each period has 8 columns:
+ * [OFD | Fwd | IMD | OFP | Rev | D>3BD | PNDWH | Total]
  */
 export function buildAgentPeriodColumnGroups<T>(
   getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
@@ -426,26 +436,31 @@ export function buildAgentPeriodColumnGroups<T>(
       meta: { groupHeader: true, groupBg: headerBg },
       columns: [
         {
+          id: `${key}_ofd`,
+          header: () => (
+            <span className="block text-right text-[var(--ink-muted)]" title="Out For Delivery">
+              OFD
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.ofd ?? 0,
+          meta: { ...numMeta, groupStart: true },
+          cell: ({ getValue }) => <VolCountCell value={Number(getValue() || 0)} />,
+        },
+        {
           id: `${key}_fwd`,
           header: () => (
-            <span className="flex flex-col items-end leading-[1.1]" title="Forward Tasks / Out For Delivery (OFD)">
-              <span className="text-[#4F46E5] dark:text-[#818CF8]">Fwd</span>
-              <span className="text-[8.5px] font-medium text-[var(--ink-muted)]">OFD</span>
+            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
+              Fwd
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.fwd ?? 0,
-          meta: { ...numMeta, groupStart: true },
-          cell: ({ row }) => {
-            const c = getEntityPeriod(row.original)?.[key];
-            return (
-              <TaskWithVolCell
-                tasks={c?.fwd ?? 0}
-                vol={c?.ofd ?? 0}
-                volLabel="OFD"
-                colorClass="text-[#4F46E5] dark:text-[#818CF8]"
-              />
-            );
-          },
+          meta: numMeta,
+          cell: ({ getValue }) => (
+            <TaskCountCell
+              value={Number(getValue() || 0)}
+              colorClass="text-[#4F46E5] dark:text-[#818CF8]"
+            />
+          ),
         },
         {
           id: `${key}_imd`,
@@ -459,26 +474,31 @@ export function buildAgentPeriodColumnGroups<T>(
           cell: ({ getValue }) => <CaseCountCell value={Number(getValue() || 0)} tone="imd" />,
         },
         {
+          id: `${key}_ofp`,
+          header: () => (
+            <span className="block text-right text-[var(--ink-muted)]" title="Out For Pickup">
+              OFP
+            </span>
+          ),
+          accessorFn: (row) => getEntityPeriod(row)?.[key]?.ofp ?? 0,
+          meta: numMeta,
+          cell: ({ getValue }) => <VolCountCell value={Number(getValue() || 0)} />,
+        },
+        {
           id: `${key}_rev`,
           header: () => (
-            <span className="flex flex-col items-end leading-[1.1]" title="Reverse Tasks / Out For Pickup (OFP)">
-              <span className="text-[#0F766E] dark:text-[#2DD4BF]">Rev</span>
-              <span className="text-[8.5px] font-medium text-[var(--ink-muted)]">OFP</span>
+            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
+              Rev
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.rev ?? 0,
           meta: numMeta,
-          cell: ({ row }) => {
-            const c = getEntityPeriod(row.original)?.[key];
-            return (
-              <TaskWithVolCell
-                tasks={c?.rev ?? 0}
-                vol={c?.ofp ?? 0}
-                volLabel="OFP"
-                colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
-              />
-            );
-          },
+          cell: ({ getValue }) => (
+            <TaskCountCell
+              value={Number(getValue() || 0)}
+              colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
+            />
+          ),
         },
         {
           id: `${key}_delayed_3bd`,
@@ -535,48 +555,24 @@ export function buildTrailingTaskColumns<T>(
         header: () => <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">Fwd</span>,
         accessorFn: (row) => getCounts(row).fwd,
         meta: { ...numMeta, groupStart: true },
-        cell: ({ row }) => {
-          const c = getCounts(row.original);
-          if (c.ofd !== undefined) {
-            return (
-              <TaskWithVolCell
-                tasks={c.fwd}
-                vol={c.ofd}
-                volLabel="OFD"
-                colorClass="text-[#4F46E5] dark:text-[#818CF8]"
-              />
-            );
-          }
-          return (
-            <span className="font-mono-num text-[11px] font-bold text-[#4F46E5] dark:text-[#818CF8]">
-              {fmtInt(c.fwd)}
-            </span>
-          );
-        },
+        cell: ({ getValue }) => (
+          <TaskCountCell
+            value={Number(getValue() || 0)}
+            colorClass="text-[#4F46E5] dark:text-[#818CF8]"
+          />
+        ),
       },
       {
         id: "reverse_task",
         header: () => <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">Rev</span>,
         accessorFn: (row) => getCounts(row).rev,
         meta: numMeta,
-        cell: ({ row }) => {
-          const c = getCounts(row.original);
-          if (c.ofp !== undefined) {
-            return (
-              <TaskWithVolCell
-                tasks={c.rev}
-                vol={c.ofp}
-                volLabel="OFP"
-                colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
-              />
-            );
-          }
-          return (
-            <span className="font-mono-num text-[11px] font-bold text-[#0F766E] dark:text-[#2DD4BF]">
-              {fmtInt(c.rev)}
-            </span>
-          );
-        },
+        cell: ({ getValue }) => (
+          <TaskCountCell
+            value={Number(getValue() || 0)}
+            colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
+          />
+        ),
       },
       {
         id: "total_tasks",
