@@ -21,10 +21,31 @@ import {
   TopAgentsResponseSchema,
   type AgentActionType,
 } from "@/lib/contracts/escalation";
+import type { z } from "zod";
 import { fetchEscJson, postEscJson, type QueryParams } from "./client";
+import { makeSessionCacheKey, readSessionCache, writeSessionCache } from "./sessionCache";
 
 const DAILY_STALE_TIME = Infinity;
 const DAILY_GC_TIME = 24 * 60 * 60_000;
+
+async function fetchEscJsonCached<T>(
+  endpoint: string,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  params: QueryParams,
+  signal?: AbortSignal
+): Promise<T> {
+  const cacheKey = makeSessionCacheKey(endpoint, params);
+  const cached = readSessionCache<unknown>(cacheKey);
+  if (cached !== undefined) {
+    const parsed = schema.safeParse(cached);
+    if (parsed.success) {
+      return parsed.data;
+    }
+  }
+  const fresh = await fetchEscJson(endpoint, schema, params, signal);
+  writeSessionCache(cacheKey, fresh);
+  return fresh;
+}
 
 export interface HealthStatusPayload {
   ok: boolean;
@@ -74,7 +95,7 @@ export function useFiltersMeta(startDate: string, endDate: string, enabled = tru
   return useQuery({
     queryKey: ["esc", "filters", startDate, endDate],
     queryFn: ({ signal }) =>
-      fetchEscJson("e2e-task/filters", FiltersResponseSchema, { start_date: startDate, end_date: endDate }, signal),
+      fetchEscJsonCached("e2e-task/filters", FiltersResponseSchema, { start_date: startDate, end_date: endDate }, signal),
     enabled: Boolean(enabled && startDate && endDate),
     staleTime: DAILY_STALE_TIME,
     gcTime: DAILY_GC_TIME,
@@ -92,7 +113,7 @@ export function usePeriodEiMatrix(
   return useQuery({
     queryKey: ["esc", "period-ei-matrix", anchorDate, includeAgents, srcDc, dex],
     queryFn: ({ signal }) =>
-      fetchEscJson(
+      fetchEscJsonCached(
         "e2e-task/period-ei-matrix",
         PeriodEiMatrixResponseSchema,
         {
@@ -113,7 +134,7 @@ export function useEscalationSummary(startDate: string, endDate: string, enabled
   return useQuery({
     queryKey: ["esc", "summary", startDate, endDate],
     queryFn: ({ signal }) =>
-      fetchEscJson(
+      fetchEscJsonCached(
         "e2e-task/escalation-summary",
         EscalationSummarySchema,
         { start_date: startDate, end_date: endDate },
@@ -134,7 +155,7 @@ export function useEscalationMatrix(
   return useQuery({
     queryKey: ["esc", "matrix", dimension, startDate, endDate],
     queryFn: ({ signal }) =>
-      fetchEscJson(
+      fetchEscJsonCached(
         "e2e-task/escalation-matrix",
         MatrixResponseSchema,
         { dimension, start_date: startDate, end_date: endDate },
@@ -230,7 +251,7 @@ export function useAgentAnalytics(params: QueryParams, enabled = true, options?:
   return useQuery({
     queryKey: ["esc", "agent-analytics", params],
     queryFn: ({ signal }) =>
-      fetchEscJson("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
+      fetchEscJsonCached("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
     staleTime: DAILY_STALE_TIME,

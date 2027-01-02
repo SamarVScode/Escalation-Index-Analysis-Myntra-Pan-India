@@ -72,7 +72,7 @@ export async function fetchEscJson<T>(
     const t0 = performance.now();
     jsonPromise = (async () => {
       try {
-        const res = await fetch(url, { method: "GET", cache: isFresh ? "no-store" : "default" });
+        const res = await fetch(url, { method: "GET", cache: "no-store" });
         const durationMs = Math.round(performance.now() - t0);
         const requestId = res.headers.get("X-Request-Id") || undefined;
         const upMsHdr = res.headers.get("X-Upstream-Ms");

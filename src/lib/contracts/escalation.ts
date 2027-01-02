@@ -197,6 +197,7 @@ export const DailyTrendRowSchema = z.object({
   cat3_tasks: z.number().optional().default(0),
   imd_count: z.number().optional(),
   pndwh_count: z.number().optional(),
+  delayed_3bd_count: z.number().optional(),
   fwd_task_per_1k: z.number().nullable().default(null),
   rev_task_per_1k: z.number().nullable().default(null),
   total_tasks: z.number().default(0),
@@ -700,7 +701,7 @@ export const AGENT_ACTION_META: Record<
 export const AgentActionRecordSchema = z.object({
   id: z.number().optional(),
   casper_fhr_id: z.string().default("NA"),
-  agent_name: z.string(),
+  agent_name: z.string().optional().default(""),
   region: z.string().optional().default("Unassigned"),
   cl: z.string().optional().default("Unassigned"),
   al: z.string().optional().default("Unassigned"),
@@ -727,6 +728,7 @@ export const AgentActionSummaryEntrySchema = z.object({
   count: z.number().default(0),
   counts_by_type: z.record(z.string(), z.number()).optional().default({}),
   latest: AgentActionRecordSchema.nullable().optional().default(null),
+  previous: AgentActionRecordSchema.nullable().optional().default(null),
 });
 
 export const AgentActionsSummaryResponseSchema = z.object({

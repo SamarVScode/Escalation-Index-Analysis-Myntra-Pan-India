@@ -232,10 +232,10 @@ export function SourceDCListView() {
 }
 
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
-  const { startDate, endDate, anchorYmd } = useWorkspace();
+  const { startDate, endDate, anchorYmd, datesReady } = useWorkspace();
   const [tab, setTab] = useUrlTab(SOURCE_DC_TABS, "overview");
   const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate, 0);
-  const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, Boolean(anchorYmd));
+  const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, Boolean(datesReady && anchorYmd));
   const periodEiMatrix = periodEiQuery.data;
   const ticketsQuery = useRawTicketSearch(
     { start_date: startDate, end_date: endDate, source_dc: sourceDc, exclude_delayed: false, limit: 500 },

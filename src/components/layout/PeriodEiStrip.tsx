@@ -20,6 +20,7 @@ interface PeriodBucket {
   rev: number;
   imd: number;
   pndwh: number;
+  delayed3bd: number;
   days: number;
   hasData: boolean;
 }
@@ -65,6 +66,7 @@ function aggregateWindow(rows: DailyTrendRow[], start: string, end: string) {
   let rev = 0;
   let imd = 0;
   let pndwh = 0;
+  let delayed3bd = 0;
   let days = 0;
   for (const r of rows) {
     const dt = String(r.report_date || "").slice(0, 10);
@@ -76,8 +78,9 @@ function aggregateWindow(rows: DailyTrendRow[], start: string, end: string) {
     rev += Number(r.reverse_task) || 0;
     imd += Number(r.imd_count) || 0;
     pndwh += Number(r.pndwh_count) || 0;
+    delayed3bd += Number(r.delayed_3bd_count) || 0;
   }
-  return { ofd, fwd, ofp, rev, imd, pndwh, days, hasData: days > 0 };
+  return { ofd, fwd, ofp, rev, imd, pndwh, delayed3bd, days, hasData: days > 0 };
 }
 
 /**
@@ -216,20 +219,27 @@ export function PeriodEiStrip({
                     </div>
                   </div>
                 </div>
-                <div className="flex min-w-0 flex-wrap gap-1.5 font-mono-num text-[10.5px]">
+                <div className="flex min-w-0 flex-wrap gap-1 font-mono-num text-[10px]">
                   <span
-                    className="inline-flex min-w-0 flex-1 basis-[104px] items-center justify-between gap-1.5 overflow-hidden rounded-md border border-amber-300/80 bg-amber-50 px-2 py-1 font-bold text-amber-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300"
+                    className="inline-flex min-w-0 flex-1 basis-[72px] items-center justify-between gap-1 overflow-hidden rounded-md border border-amber-300/80 bg-amber-50 px-1.5 py-1 font-bold text-amber-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300"
                     title="Incorrectly Marked Delivered"
                   >
                     <span className="shrink-0 whitespace-nowrap">IMD</span>
-                    <span className="truncate text-[11.5px] font-extrabold tabular-nums">{fmtInt(b.imd)}</span>
+                    <span className="truncate text-[11px] font-extrabold tabular-nums">{fmtInt(b.imd)}</span>
                   </span>
                   <span
-                    className="inline-flex min-w-0 flex-1 basis-[104px] items-center justify-between gap-1.5 overflow-hidden rounded-md border border-teal-300/80 bg-teal-50 px-2 py-1 font-bold text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300"
+                    className="inline-flex min-w-0 flex-1 basis-[82px] items-center justify-between gap-1 overflow-hidden rounded-md border border-teal-300/80 bg-teal-50 px-1.5 py-1 font-bold text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300"
                     title="Picked Up Not Delivered To WH"
                   >
                     <span className="shrink-0 whitespace-nowrap">PNDWH</span>
-                    <span className="truncate text-[11.5px] font-extrabold tabular-nums">{fmtInt(b.pndwh)}</span>
+                    <span className="truncate text-[11px] font-extrabold tabular-nums">{fmtInt(b.pndwh)}</span>
+                  </span>
+                  <span
+                    className="inline-flex min-w-0 flex-1 basis-[82px] items-center justify-between gap-1 overflow-hidden rounded-md border border-orange-300/80 bg-orange-50 px-1.5 py-1 font-bold text-orange-800 dark:border-orange-500/45 dark:bg-orange-500/15 dark:text-orange-300"
+                    title="Delayed more than 3 Business days"
+                  >
+                    <span className="shrink-0 whitespace-nowrap">D&gt;3BD</span>
+                    <span className="truncate text-[11px] font-extrabold tabular-nums">{fmtInt(b.delayed3bd)}</span>
                   </span>
                 </div>
               </div>

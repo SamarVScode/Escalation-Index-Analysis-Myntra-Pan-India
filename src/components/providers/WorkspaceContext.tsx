@@ -13,6 +13,11 @@ import {
 } from "@/lib/api/hooks";
 import { downloadEscXlsx, type ExportQueueProgress } from "@/lib/api/client";
 import {
+  clearSessionCache,
+  readSessionCacheVersion,
+  syncSessionCacheVersion,
+} from "@/lib/api/sessionCache";
+import {
   applyFiltersToSummary,
   EMPTY_FILTERS,
   runSummaryInvariants,
@@ -49,6 +54,7 @@ interface WorkspaceContextValue {
   applyPreset: (preset: DatePresetKey) => void;
   datesList: string[];
   dateRows: DateRow[];
+  datesReady: boolean;
   anchorYmd: string;
   periodEiMatrix: PeriodEiMatrixResponse | undefined;
   periodEiLoading: boolean;
@@ -132,18 +138,36 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     return datesList.length ? datesList[datesList.length - 1] : getDefaultD1IstYmd();
   }, [datesList]);
 
-  // Auto-invalidate cached daily data when a newer daily ingest date arrives (never on initial mount)
+  // Auto-invalidate cached daily data when a newer daily ingest date arrives (and sync session cache version)
   const latestIngestedDate = datesList.length ? datesList[datesList.length - 1] : "";
   const lastSeenIngestDateRef = useRef<string | null>(null);
   useEffect(() => {
     if (!latestIngestedDate) return;
-    if (lastSeenIngestDateRef.current === null) {
-      lastSeenIngestDateRef.current = latestIngestedDate;
+    const prevSeen = lastSeenIngestDateRef.current;
+    const storedVersion = readSessionCacheVersion();
+    const hadStaleStoredVersion = Boolean(storedVersion && storedVersion !== latestIngestedDate);
+    const cleared = syncSessionCacheVersion(latestIngestedDate);
+    lastSeenIngestDateRef.current = latestIngestedDate;
+
+    if (prevSeen === null) {
+      if (cleared) {
+        void queryClient.invalidateQueries({
+          predicate: (q) => q.queryKey[0] === "esc" && q.queryKey[1] !== "dates" && q.queryKey[1] !== "health",
+        });
+        if (hadStaleStoredVersion) {
+          showToast(`New daily data detected (${latestIngestedDate}) — refreshing`, "cobalt");
+        }
+      }
       return;
     }
-    if (latestIngestedDate > lastSeenIngestDateRef.current) {
-      lastSeenIngestDateRef.current = latestIngestedDate;
-      void queryClient.invalidateQueries({ queryKey: ["esc"] });
+    if (latestIngestedDate > prevSeen || cleared) {
+      if (!cleared) {
+        clearSessionCache();
+        syncSessionCacheVersion(latestIngestedDate);
+      }
+      void queryClient.invalidateQueries({
+        predicate: (q) => q.queryKey[0] === "esc" && q.queryKey[1] !== "dates" && q.queryKey[1] !== "health",
+      });
       showToast(`New daily data detected (${latestIngestedDate}) — refreshing`, "cobalt");
     }
   }, [latestIngestedDate, queryClient, showToast]);
@@ -458,9 +482,13 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const refreshAll = useCallback(async () => {
     startTransition("Refreshing latest data...", "refresh", "Syncing fresh records from database...");
     showToast("Refreshing data from server...", "cobalt");
+    clearSessionCache();
+    if (latestIngestedDate) {
+      syncSessionCacheVersion(latestIngestedDate);
+    }
     await queryClient.invalidateQueries({ queryKey: ["esc"] });
     showToast("Fresh data synced", "emerald");
-  }, [queryClient, showToast, startTransition]);
+  }, [latestIngestedDate, queryClient, showToast, startTransition]);
 
   const exportActiveXlsx = useCallback(
     async (overrideView?: string, extra?: Record<string, string | number | undefined>) => {
@@ -591,6 +619,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     applyPreset,
     datesList,
     dateRows,
+    datesReady,
     anchorYmd,
     periodEiMatrix: periodEiQuery.data,
     periodEiLoading: periodEiQuery.isLoading,

@@ -51,7 +51,48 @@ export function SharePill({ value }: { value: number | null | undefined }) {
   );
 }
 
-/** Build a client-side `casper||agent` fallback index from canonical `casper||agent||dc` keys. */
+function normalizeAgentPart(value: string | null | undefined): string {
+  return String(value ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+}
+
+function mergePeriodEiEntity(
+  existing: PeriodEiEntity | undefined,
+  incoming: PeriodEiEntity
+): PeriodEiEntity {
+  if (!existing) return incoming;
+  const merged: PeriodEiEntity = { ...existing };
+  for (const pk of ["today", "yesterday", "this_week"] as const) {
+    const a = existing[pk];
+    const b = incoming[pk];
+    if (!b) continue;
+    if (!a) {
+      merged[pk] = b;
+      continue;
+    }
+    const ofd = (a.ofd || 0) + (b.ofd || 0);
+    const fwd = (a.fwd || 0) + (b.fwd || 0);
+    const ofp = (a.ofp || 0) + (b.ofp || 0);
+    const rev = (a.rev || 0) + (b.rev || 0);
+    const total =
+      (a.total ?? ((a.fwd || 0) + (a.rev || 0))) +
+      (b.total ?? ((b.fwd || 0) + (b.rev || 0)));
+    merged[pk] = {
+      ofd,
+      fwd,
+      ofp,
+      rev,
+      total,
+      imd_count: (a.imd_count || 0) + (b.imd_count || 0),
+      pndwh_count: (a.pndwh_count || 0) + (b.pndwh_count || 0),
+      delayed_3bd_count: (a.delayed_3bd_count || 0) + (b.delayed_3bd_count || 0),
+      fwd_ei: ofd > 0 ? Number(((fwd / ofd) * 1000).toFixed(2)) : null,
+      rev_ei: ofp > 0 ? Number(((rev / ofp) * 1000).toFixed(2)) : null,
+    };
+  }
+  return merged;
+}
+
+/** Build a client-side `casper||agent` fallback index (plus normalized case/whitespace keys) from canonical `casper||agent||dc` keys. */
 export function buildAgentShortPeriodMap(
   byAgent: Record<string, PeriodEiEntity> | undefined
 ): Record<string, PeriodEiEntity> | undefined {
@@ -60,47 +101,27 @@ export function buildAgentShortPeriodMap(
   for (const [k, entity] of Object.entries(byAgent)) {
     const parts = k.split("||");
     if (parts.length < 2) continue;
-    const shortKey = `${parts[0]}||${parts[1]}`;
-    const existing = out[shortKey];
-    if (!existing) {
-      out[shortKey] = entity;
-      continue;
-    }
-    const merged: PeriodEiEntity = { ...existing };
-    for (const pk of ["today", "yesterday", "this_week"] as const) {
-      const a = existing[pk];
-      const b = entity[pk];
-      if (!b) continue;
-      if (!a) {
-        merged[pk] = b;
-        continue;
+    const rawCid = parts[0].trim();
+    const rawName = parts[1].trim();
+    const rawDc = parts.slice(2).join("||").trim();
+    const shortKey = `${rawCid}||${rawName}`;
+    out[shortKey] = mergePeriodEiEntity(out[shortKey], entity);
+
+    const normCid = rawCid && rawCid.toUpperCase() !== "NA" ? rawCid.toUpperCase() : "NA";
+    const normName = normalizeAgentPart(rawName);
+    if (normName) {
+      const normShortKey = `__ci__||${normCid}||${normName}`;
+      out[normShortKey] = mergePeriodEiEntity(out[normShortKey], entity);
+      if (rawDc) {
+        const normFullKey = `__ci__||${normCid}||${normName}||${normalizeAgentPart(rawDc)}`;
+        out[normFullKey] = mergePeriodEiEntity(out[normFullKey], entity);
       }
-      const ofd = (a.ofd || 0) + (b.ofd || 0);
-      const fwd = (a.fwd || 0) + (b.fwd || 0);
-      const ofp = (a.ofp || 0) + (b.ofp || 0);
-      const rev = (a.rev || 0) + (b.rev || 0);
-      const total =
-        (a.total ?? ((a.fwd || 0) + (a.rev || 0))) +
-        (b.total ?? ((b.fwd || 0) + (b.rev || 0)));
-      merged[pk] = {
-        ofd,
-        fwd,
-        ofp,
-        rev,
-        total,
-        imd_count: (a.imd_count || 0) + (b.imd_count || 0),
-        pndwh_count: (a.pndwh_count || 0) + (b.pndwh_count || 0),
-        delayed_3bd_count: (a.delayed_3bd_count || 0) + (b.delayed_3bd_count || 0),
-        fwd_ei: ofd > 0 ? Number(((fwd / ofd) * 1000).toFixed(2)) : null,
-        rev_ei: ofp > 0 ? Number(((rev / ofp) * 1000).toFixed(2)) : null,
-      };
     }
-    out[shortKey] = merged;
   }
   return out;
 }
 
-/** O(1) lookup for an agent's period EI/IMD/PNDWH cell matching backend `by_agent` keys. */
+/** O(1) lookup for an agent's period EI/IMD/PNDWH cell matching backend `by_agent` keys, with case/whitespace-insensitive fallback. */
 export function lookupAgentPeriodEi(
   byAgent: Record<string, PeriodEiEntity> | undefined,
   row: {
@@ -118,12 +139,20 @@ export function lookupAgentPeriodEi(
   const name = String(row.agent_name ?? "").trim();
   const dc = String(row.dc ?? row.dexter ?? row.source_dc ?? "").trim();
   if (!name) return undefined;
-  return (
+  const exact =
     (dc ? byAgent[`${cid}||${name}||${dc}`] : undefined) ||
     byAgent[`${cid}||${name}`] ||
     shortMap?.[`${cid}||${name}`] ||
     (rawCid && rawCid !== cid && dc ? byAgent[`${rawCid}||${name}||${dc}`] : undefined) ||
-    (rawCid && rawCid !== cid ? shortMap?.[`${rawCid}||${name}`] : undefined)
+    (rawCid && rawCid !== cid ? shortMap?.[`${rawCid}||${name}`] : undefined);
+  if (exact) return exact;
+  if (!shortMap) return undefined;
+  const normCid = cid.toUpperCase();
+  const normName = normalizeAgentPart(name);
+  const normDc = normalizeAgentPart(dc);
+  return (
+    (normDc ? shortMap[`__ci__||${normCid}||${normName}||${normDc}`] : undefined) ||
+    shortMap[`__ci__||${normCid}||${normName}`]
   );
 }
 

@@ -39,19 +39,17 @@ const numMeta = { numeric: true } as const;
 function lookupActionSummary(
   byAgent: Record<string, AgentActionSummaryEntry> | undefined,
   casper?: string | null,
-  name?: string | null,
-  dc?: string | null
+  name?: string | null
 ): AgentActionSummaryEntry | undefined {
   if (!byAgent) return undefined;
-  const kUpper = actionKeyFor(casper, name, dc);
-  const rawCid = String(casper ?? "").trim() || "NA";
-  const rawName = String(name ?? "").trim();
-  const rawDc = String(dc ?? "").trim();
-  return byAgent[kUpper] || byAgent[`${rawCid}||${rawName}||${rawDc}`];
+  const key = actionKeyFor(casper, name);
+  if (byAgent[key]) return byAgent[key];
+  const fallback = `NA||${String(name ?? "").trim().toUpperCase()}`;
+  return fallback !== "NA||" ? byAgent[fallback] : undefined;
 }
 
 export function AgentsListView() {
-  const { startDate, endDate, filters, anchorYmd } = useWorkspace();
+  const { startDate, endDate, filters, anchorYmd, datesReady } = useWorkspace();
   const [actionTarget, setActionTarget] = useState<AgentActionTarget | null>(null);
   const [timelineTarget, setTimelineTarget] = useState<AgentActionTarget | null>(null);
 
@@ -60,7 +58,7 @@ export function AgentsListView() {
       ? { source_dc: filters.source_dc || undefined, dexter: filters.dexter || undefined }
       : undefined;
 
-  const periodQuery = usePeriodEiMatrix(anchorYmd, true, Boolean(anchorYmd), scopeArg);
+  const periodQuery = usePeriodEiMatrix(anchorYmd, true, Boolean(datesReady && anchorYmd), scopeArg);
   const actionsQuery = useAgentActionsSummary(scopeArg, true);
   const shortMap = useMemo(
     () => buildAgentShortPeriodMap(periodQuery.data?.by_agent),
@@ -120,22 +118,6 @@ export function AgentsListView() {
           </AppLink>
         ),
       },
-      {
-        id: "agent_action",
-        header: "Action",
-        enableSorting: false,
-        cell: ({ row }) => {
-          const r = row.original;
-          const entry = lookupActionSummary(actionMap, r.casper_fhr_id, r.agent_name, r.dc || r.source_dc);
-          return (
-            <AgentActionChipAndCount
-              entry={entry}
-              onTakeAction={() => setActionTarget(toTarget(r))}
-              onOpenTimeline={() => setTimelineTarget(toTarget(r))}
-            />
-          );
-        },
-      },
       ...buildAgentPeriodColumnGroups<AgentEntityRow>(
         (r) => lookupAgentPeriodEi(periodQuery.data?.by_agent, r, shortMap),
         periodQuery.data?.periods
@@ -172,6 +154,22 @@ export function AgentsListView() {
       },
       { accessorKey: "active_days", header: () => <span className="block text-right">Days</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
+      {
+        id: "agent_action",
+        header: "Action",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const r = row.original;
+          const entry = lookupActionSummary(actionMap, r.casper_fhr_id, r.agent_name);
+          return (
+            <AgentActionChipAndCount
+              entry={entry}
+              onTakeAction={() => setActionTarget(toTarget(r))}
+              onOpenTimeline={() => setTimelineTarget(toTarget(r))}
+            />
+          );
+        },
+      },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [periodQuery.data, shortMap, actionMap]
@@ -228,6 +226,7 @@ export function AgentsListView() {
           columns={columns}
           initialSorting={[{ id: "this_week_total", desc: true }]}
           stickyFirstCol
+          stickyLastCol
           searchable
           searchPlaceholder="Search agent, Casper ID, DC, region, Cat 3..."
           defaultPageSize={25}
@@ -240,7 +239,7 @@ export function AgentsListView() {
       {actionTarget && (
         <TakeAgentActionModal
           target={actionTarget}
-          summary={lookupActionSummary(actionMap, actionTarget.casper_fhr_id, actionTarget.agent_name, actionTarget.dc || actionTarget.source_dc)}
+          summary={lookupActionSummary(actionMap, actionTarget.casper_fhr_id, actionTarget.agent_name)}
           onClose={() => setActionTarget(null)}
         />
       )}

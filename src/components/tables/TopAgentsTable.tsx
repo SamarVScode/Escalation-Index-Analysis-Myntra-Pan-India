@@ -42,15 +42,13 @@ const numMeta = { numeric: true } as const;
 function lookupActionSummary(
   byAgent: Record<string, AgentActionSummaryEntry> | undefined,
   casper?: string | null,
-  name?: string | null,
-  dc?: string | null
+  name?: string | null
 ): AgentActionSummaryEntry | undefined {
   if (!byAgent) return undefined;
-  const kUpper = actionKeyFor(casper, name, dc);
-  const rawCid = String(casper ?? "").trim() || "NA";
-  const rawName = String(name ?? "").trim();
-  const rawDc = String(dc ?? "").trim();
-  return byAgent[kUpper] || byAgent[`${rawCid}||${rawName}||${rawDc}`];
+  const key = actionKeyFor(casper, name);
+  if (byAgent[key]) return byAgent[key];
+  const fallback = `NA||${String(name ?? "").trim().toUpperCase()}`;
+  return fallback !== "NA||" ? byAgent[fallback] : undefined;
 }
 
 export function TopAgentsTable({
@@ -76,14 +74,14 @@ export function TopAgentsTable({
   loading?: boolean;
   fetching?: boolean;
 }) {
-  const { anchorYmd } = useWorkspace();
+  const { anchorYmd, datesReady } = useWorkspace();
   const [actionTarget, setActionTarget] = useState<AgentActionTarget | null>(null);
   const [timelineTarget, setTimelineTarget] = useState<AgentActionTarget | null>(null);
 
   const periodQuery = usePeriodEiMatrix(
     anchorYmd,
     true,
-    Boolean(anchorYmd && !periodByAgent),
+    Boolean(datesReady && anchorYmd && !periodByAgent),
     scopeSourceDc || scopeDexter
       ? { source_dc: scopeSourceDc, dexter: scopeDexter }
       : undefined
@@ -128,22 +126,6 @@ export function TopAgentsTable({
             {row.original.agent_name}
           </AppLink>
         ),
-      },
-      {
-        id: "agent_action",
-        header: "Action",
-        enableSorting: false,
-        cell: ({ row }) => {
-          const r = row.original;
-          const entry = lookupActionSummary(actionMap, r.casper_fhr_id, r.agent_name, r.dexter || r.source_dc);
-          return (
-            <AgentActionChipAndCount
-              entry={entry}
-              onTakeAction={() => setActionTarget(toTarget(r))}
-              onOpenTimeline={() => setTimelineTarget(toTarget(r))}
-            />
-          );
-        },
       },
       ...buildAgentPeriodColumnGroups<TopAgentRow>(
         (r) => lookupAgentPeriodEi(resolvedByAgent, r, shortMap),
@@ -232,6 +214,22 @@ export function TopAgentsTable({
             </span>
           );
         },
+      },
+      {
+        id: "agent_action",
+        header: "Action",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const r = row.original;
+          const entry = lookupActionSummary(actionMap, r.casper_fhr_id, r.agent_name);
+          return (
+            <AgentActionChipAndCount
+              entry={entry}
+              onTakeAction={() => setActionTarget(toTarget(r))}
+              onOpenTimeline={() => setTimelineTarget(toTarget(r))}
+            />
+          );
+        },
       }
     );
 
@@ -264,6 +262,7 @@ export function TopAgentsTable({
         initialSorting={[{ id: "this_week_total", desc: true }]}
         defaultPageSize={defaultPageSize}
         stickyFirstCol
+        stickyLastCol
         searchable
         searchPlaceholder="Search agent, Casper ID, hub, Cat 3..."
         maxHeightClass="max-h-[480px]"
@@ -274,7 +273,7 @@ export function TopAgentsTable({
       {actionTarget && (
         <TakeAgentActionModal
           target={actionTarget}
-          summary={lookupActionSummary(actionMap, actionTarget.casper_fhr_id, actionTarget.agent_name, actionTarget.dc || actionTarget.source_dc)}
+          summary={lookupActionSummary(actionMap, actionTarget.casper_fhr_id, actionTarget.agent_name)}
           onClose={() => setActionTarget(null)}
         />
       )}

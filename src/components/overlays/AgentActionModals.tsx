@@ -81,13 +81,13 @@ export interface AgentActionTarget {
 
 export function actionKeyFor(
   casper?: string | null,
-  name?: string | null,
-  dc?: string | null
+  name?: string | null
 ): string {
-  const cid = String(casper ?? "").trim().toUpperCase() || "NA";
-  const nm = String(name ?? "").trim().toUpperCase();
-  const dcVal = String(dc ?? "").trim().toUpperCase();
-  return `${cid}||${nm}||${dcVal}`;
+  const cid = String(casper ?? "").trim();
+  if (!cid || cid.toUpperCase() === "NA") {
+    return `NA||${String(name ?? "").trim().toUpperCase()}`;
+  }
+  return cid;
 }
 
 function formatActionShortLabel(actionType: AgentActionType, step?: number | null): string {
@@ -285,53 +285,71 @@ export function AgentActionChipAndCount({
   const latest = entry?.latest ?? null;
   const style = latest ? ACTION_STYLES[latest.action_type] : null;
 
+  if (!hasActions || !latest || !style) {
+    return (
+      <div
+        className="inline-flex items-center whitespace-nowrap"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onTakeAction();
+          }}
+          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+          title="Take action on this agent"
+        >
+          <ShieldAlert className="h-3 w-3 shrink-0 text-[var(--amber)]" />
+          Action
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="inline-flex items-center gap-1.5 whitespace-nowrap"
+      className="inline-flex items-center gap-1 whitespace-nowrap"
       onClick={(e) => e.stopPropagation()}
     >
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          onTakeAction();
+          onOpenTimeline();
         }}
-        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
-        title="Take action on this agent"
+        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold transition-opacity hover:opacity-85 cursor-pointer ${style.badge}`}
+        title="View action history timeline"
       >
-        <ShieldAlert className="h-3 w-3 shrink-0 text-[var(--amber)]" />
-        Action
+        <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${style.dot}`} />
+        {formatActionShortLabel(latest.action_type, latest.action_step)}
       </button>
 
-      {hasActions && latest && style && (
-        <>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenTimeline();
-            }}
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold transition-opacity hover:opacity-85 cursor-pointer ${style.badge}`}
-            title="View action history timeline"
-          >
-            <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${style.dot}`} />
-            {formatActionShortLabel(latest.action_type, latest.action_step)}
-          </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenTimeline();
+        }}
+        className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full border px-1 font-mono-num text-[10px] font-bold transition-opacity hover:opacity-85 cursor-pointer ${style.circle}`}
+        title={`${entry?.count ?? 0} action${entry?.count === 1 ? "" : "s"} recorded — click to view timeline`}
+        aria-label={`View ${entry?.count ?? 0} recorded actions`}
+      >
+        {entry?.count ?? 0}
+      </button>
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenTimeline();
-            }}
-            className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full border px-1 font-mono-num text-[10px] font-bold transition-opacity hover:opacity-85 cursor-pointer ${style.circle}`}
-            title={`${entry?.count ?? 0} action${entry?.count === 1 ? "" : "s"} recorded — click to view timeline`}
-            aria-label={`View ${entry?.count ?? 0} recorded actions`}
-          >
-            {entry?.count ?? 0}
-          </button>
-        </>
-      )}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onTakeAction();
+        }}
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+        title="Take new action"
+        aria-label="Take new action"
+      >
+        <Plus className="h-3 w-3 shrink-0" />
+      </button>
     </div>
   );
 }
@@ -386,18 +404,8 @@ export function TakeAgentActionModal({
       await createMutation.mutateAsync({
         casper_fhr_id: target.casper_fhr_id || "NA",
         agent_name: target.agent_name,
-        region: target.region ?? "Unassigned",
-        cl: target.cl ?? "Unassigned",
-        al: target.al ?? "Unassigned",
-        source_dc: target.source_dc ?? "Unassigned",
-        dc: target.dc ?? "",
         action_type: actionType,
         remark: trimmedRemark,
-        week_fwd_tasks: Number(target.week_fwd_tasks ?? 0),
-        week_rev_tasks: Number(target.week_rev_tasks ?? 0),
-        week_imd_count: Number(target.week_imd_count ?? 0),
-        week_pndwh_count: Number(target.week_pndwh_count ?? 0),
-        week_delayed_3bd_count: Number(target.week_delayed_3bd_count ?? 0),
       });
 
       const recordedLabel = formatActionFullLabel(actionType, nextStep);
@@ -650,7 +658,6 @@ export function AgentActionTimelineModal({
     {
       casper_fhr_id: target.casper_fhr_id,
       agent_name: target.agent_name,
-      dc: target.dc,
     },
     true
   );
