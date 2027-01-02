@@ -102,6 +102,26 @@ function getPathnameFromHref(href: string): string {
   return idx >= 0 ? href.slice(0, idx) : href;
 }
 
+function normalizeRouteKey(rawUrl: string): string {
+  if (!rawUrl) return "";
+  try {
+    const u = new URL(rawUrl, "http://local");
+    let pathname = u.pathname;
+    try {
+      pathname = decodeURIComponent(pathname);
+    } catch {
+      // keep raw pathname if malformed percent encoding
+    }
+    const sortedEntries = Array.from(u.searchParams.entries()).sort((a, b) =>
+      a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])
+    );
+    const sortedSearch = new URLSearchParams(sortedEntries).toString();
+    return `${pathname}${sortedSearch ? `?${sortedSearch}` : ""}`;
+  } catch {
+    return rawUrl.split("#")[0];
+  }
+}
+
 function readPersistedNavStack(): NavHistoryEntry[] {
   if (typeof window === "undefined") return [];
   try {
@@ -228,6 +248,7 @@ function NavigationObserver({
   const searchParams = useSearchParams();
   const searchStr = searchParams.toString();
   const currentKey = `${pathname}${searchStr ? `?${searchStr}` : ""}`;
+  const normalizedCurrentKey = normalizeRouteKey(currentKey);
 
   // Track all foreground ["esc"] queries (exclude periodic health pings & silent inline widgets like omni-search typing / PeriodEiStrip)
   const activeMainFetching = useIsFetching({
@@ -288,21 +309,22 @@ function NavigationObserver({
     onPreviousEntryChange(stack.length >= 2 ? stack[stack.length - 2] : null);
   }, [pathname, searchStr, currentKey, navStackRef, isGoingBackRef, onPreviousEntryChange]);
 
-  // Mark transition as committed as soon as route/query changes
+  // Mark transition as committed as soon as route/query changes (handles redirects & encoding differences)
   useEffect(() => {
     // Allow navigating back to a previous URL once route has settled at a new URL
-    if (lastNavClickRef.current && lastNavClickRef.current.url !== currentKey) {
+    if (lastNavClickRef.current && lastNavClickRef.current.url !== normalizedCurrentKey) {
       lastNavClickRef.current = null;
     }
     if (!pending || pending.committed) return;
-    if (pending.targetUrl) {
-      if (currentKey === pending.targetUrl) {
-        setPending((prev) => (prev && prev.targetUrl === pending.targetUrl ? { ...prev, committed: true } : prev));
-      }
-    } else if (currentKey !== pending.originKey) {
-      setPending((prev) => (prev && prev.originKey === pending.originKey ? { ...prev, committed: true } : prev));
+    if (
+      normalizedCurrentKey !== pending.originKey ||
+      (pending.targetUrl && normalizedCurrentKey === pending.targetUrl)
+    ) {
+      setPending((prev) =>
+        prev && prev.originKey === pending.originKey ? { ...prev, committed: true } : prev
+      );
     }
-  }, [currentKey, pending, setPending]);
+  }, [normalizedCurrentKey, pending, setPending]);
 
   // Clear transition promptly once committed (never freeze <main> waiting on secondary waterfalls)
   useEffect(() => {
@@ -342,7 +364,7 @@ function NavigationObserver({
     };
   }, [pending, activeMainFetching, setPending]);
 
-  // Hard safety timeout (5s) so uncommitted overlay can never hang
+  // Hard safety timeout (2.5s) so uncommitted overlay can never hang
   useEffect(() => {
     if (safetyTimerRef.current) {
       window.clearTimeout(safetyTimerRef.current);
@@ -351,7 +373,7 @@ function NavigationObserver({
     if (!pending) return;
     safetyTimerRef.current = window.setTimeout(() => {
       setPending(null);
-    }, 5_000);
+    }, 2_500);
     return () => {
       if (safetyTimerRef.current) {
         window.clearTimeout(safetyTimerRef.current);
@@ -388,6 +410,8 @@ function NavigationObserver({
         if (nextUrl.origin !== window.location.origin) return;
         const curPathSearch = window.location.pathname + window.location.search;
         const nextPathSearch = nextUrl.pathname + nextUrl.search;
+        const curNorm = normalizeRouteKey(curPathSearch);
+        const nextNorm = normalizeRouteKey(nextPathSearch);
         const cur = curPathSearch + window.location.hash;
         const next = nextPathSearch + nextUrl.hash;
         // Ignore clicks on the already-active route/query/hash so Next.js doesn't re-request the server
@@ -396,27 +420,27 @@ function NavigationObserver({
           return;
         }
         // Hash-only navigation stays on the same page — don't show the content loader overlay
-        if (nextPathSearch === curPathSearch) {
+        if (nextNorm === curNorm) {
           return;
         }
         // Ignore rapid repeat clicks on the same destination while navigation is already in flight
         const now = Date.now();
         if (
           lastNavClickRef.current &&
-          lastNavClickRef.current.url === nextPathSearch &&
+          lastNavClickRef.current.url === nextNorm &&
           now - lastNavClickRef.current.at < 450
         ) {
           e.preventDefault();
           return;
         }
-        lastNavClickRef.current = { url: nextPathSearch, at: now };
+        lastNavClickRef.current = { url: nextNorm, at: now };
         const { label, sublabel } = inferNavLabel(nextUrl.pathname);
         setPending({
           label,
           sublabel,
           kind: "nav",
-          originKey: curPathSearch,
-          targetUrl: nextPathSearch,
+          originKey: curNorm,
+          targetUrl: nextNorm,
           startedAt: now,
           committed: false,
         });
@@ -442,7 +466,9 @@ export function NavigationProgressProvider({ children }: { children: React.React
   const startTransition = useCallback(
     (label: string, kind: TransitionKind = "nav", sublabel?: string, targetUrl?: string) => {
       const originKey =
-        typeof window !== "undefined" ? window.location.pathname + window.location.search : "";
+        typeof window !== "undefined"
+          ? normalizeRouteKey(window.location.pathname + window.location.search)
+          : "";
       setPending({
         label,
         sublabel:
@@ -452,7 +478,7 @@ export function NavigationProgressProvider({ children }: { children: React.React
             : "Fetching latest records from database..."),
         kind,
         originKey,
-        targetUrl,
+        targetUrl: targetUrl ? normalizeRouteKey(targetUrl) : undefined,
         startedAt: Date.now(),
         committed: false,
       });
@@ -467,6 +493,8 @@ export function NavigationProgressProvider({ children }: { children: React.React
   const goBack = useCallback(
     (fallbackHref: string) => {
       const curPathname = typeof window !== "undefined" ? window.location.pathname : "";
+      const curPathSearch =
+        typeof window !== "undefined" ? window.location.pathname + window.location.search : "";
       const stack = navStackRef.current;
 
       // Pop the page we are leaving (and any consecutive duplicates with the same pathname)
@@ -479,6 +507,11 @@ export function NavigationProgressProvider({ children }: { children: React.React
       const targetPathSearch = targetHref.split("#")[0];
       persistNavStack(stack);
       setPreviousEntry(stack.length >= 2 ? stack[stack.length - 2] : null);
+      if (normalizeRouteKey(targetPathSearch) === normalizeRouteKey(curPathSearch)) {
+        setPending(null);
+        return;
+      }
+      setPending(null);
       isGoingBackRef.current = true;
       const { label, sublabel } = inferNavLabel(getPathnameFromHref(targetPathSearch));
       startTransition(label, "nav", sublabel, targetPathSearch);
@@ -535,19 +568,19 @@ export function NavigationProgress() {
 }
 
 /**
- * Full content-area loader rendered inside `<main>` (keeps sidebar & header visible and clickable).
- * Replaces stale screen immediately during uncommitted nav transitions and clears as soon as the route commits.
+ * Non-blocking content-area loader rendered inside `<main>` (keeps sidebar, header & clicks responsive).
+ * Shown strictly for uncommitted route/filter transitions (not background refreshes) and clears immediately on commit.
  */
 export function ContentLoaderOverlay() {
   const { pending } = useContext(NavigationStateCtx);
-  if (!pending || pending.committed) return null;
+  if (!pending || pending.committed || pending.kind === "refresh") return null;
 
   return (
     <div
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="absolute inset-0 z-30 flex justify-center bg-[var(--bg-canvas)]/92 backdrop-blur-[3px] transition-opacity"
+      className="pointer-events-none absolute inset-0 z-30 flex justify-center bg-[var(--bg-canvas)]/92 backdrop-blur-[3px] transition-opacity"
     >
       <div className="sticky top-[32vh] flex h-fit min-w-[260px] max-w-[90vw] flex-col items-center gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6 py-5 text-center shadow-[var(--shadow-elevated)]">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-soft)]">

@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
+import { useProfileTab } from "@/hooks/useProfileTab";
 import { Building2, MapPin, User, Users, Warehouse } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useHubDetail, usePeriodEiMatrix, useRawTicketSearch, useSourceDcDetail } from "@/lib/api/hooks";
@@ -24,22 +24,6 @@ import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from
 import { TopAgentsTable, agentProfileHref } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { buildPeriodEiColumnGroups } from "@/components/tables/periodEiColumns";
-
-function useUrlTab<T extends string>(allowed: readonly T[], fallback: T): [T, (next: T) => void] {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const raw = searchParams.get("tab");
-  const active = allowed.includes(raw as T) ? (raw as T) : fallback;
-  const setActive = (next: T) => {
-    const sp = new URLSearchParams(searchParams.toString());
-    if (next === fallback) sp.delete("tab");
-    else sp.set("tab", next);
-    const qs = sp.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
-  return [active, setActive];
-}
 
 const SOURCE_DC_TABS = ["overview", "dexters", "agents", "cat3", "tickets"] as const;
 const DEXTER_TABS = ["overview", "agents", "cat3", "tickets"] as const;
@@ -233,7 +217,7 @@ export function SourceDCListView() {
 
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const { startDate, endDate, anchorYmd, datesReady } = useWorkspace();
-  const [tab, setTab] = useUrlTab(SOURCE_DC_TABS, "overview");
+  const [tab, setTab] = useProfileTab(SOURCE_DC_TABS, "overview");
   const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate, 0);
   const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, Boolean(datesReady && anchorYmd));
   const periodEiMatrix = periodEiQuery.data;
@@ -571,7 +555,7 @@ export function DextersListView() {
 
 export function DexterProfileView({ dexter }: { dexter: string }) {
   const { startDate, endDate } = useWorkspace();
-  const [tab, setTab] = useUrlTab(DEXTER_TABS, "overview");
+  const [tab, setTab] = useProfileTab(DEXTER_TABS, "overview");
   const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate, 0);
   const ticketsQuery = useRawTicketSearch(
     { start_date: startDate, end_date: endDate, dexter, exclude_delayed: false, limit: 500 },

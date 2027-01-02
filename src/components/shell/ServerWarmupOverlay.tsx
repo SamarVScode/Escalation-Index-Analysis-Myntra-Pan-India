@@ -6,6 +6,8 @@ import { Coffee, Loader2, RefreshCw, X } from "lucide-react";
 import { useToast } from "@/components/providers/AppProviders";
 import type { HealthStatusPayload } from "@/lib/api/hooks";
 
+const SERVER_BEEN_LIVE_STORAGE_KEY = "esc_server_been_live";
+
 interface ServerWarmupOverlayProps {
   healthData?: HealthStatusPayload;
   isLoading: boolean;
@@ -37,6 +39,18 @@ export function ServerWarmupOverlay({
   const wasBlockedRef = useRef(false);
   const prevHealthRef = useRef<HealthStatusPayload | undefined>(undefined);
 
+  // Hydrate prior live status from sessionStorage so hard reloads show the non-blocking pill instead of blocking overlay
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(SERVER_BEEN_LIVE_STORAGE_KEY) === "1") {
+        wasLiveRef.current = true;
+        setHasBeenLive(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const isLive = Boolean(healthData?.ok);
   const isSleeping = Boolean(healthData && !healthData.ok);
 
@@ -55,6 +69,11 @@ export function ServerWarmupOverlay({
     if (healthData.ok) {
       wasLiveRef.current = true;
       setHasBeenLive(true);
+      try {
+        window.sessionStorage.setItem(SERVER_BEEN_LIVE_STORAGE_KEY, "1");
+      } catch {
+        // ignore storage errors
+      }
       setConsecutiveFailures(0);
       setPillDismissed(false);
       setSlowBoot(false);

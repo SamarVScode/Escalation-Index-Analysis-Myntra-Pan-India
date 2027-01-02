@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useProfileTab } from "@/hooks/useProfileTab";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AlertTriangle, Building2, IdCard, Search, User, Users, Warehouse, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -359,22 +360,12 @@ export function AgentsListView() {
   );
 }
 
-const AGENT_PROFILE_TABS = new Set(["overview", "cat3", "tickets"]);
+const AGENT_PROFILE_TABS = ["overview", "cat3", "tickets"] as const;
 
 export function AgentProfileView({ agentId }: { agentId: string }) {
   const sp = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
   const { startDate, endDate } = useWorkspace();
-  const urlTab = sp.get("tab") || "";
-  const tab = (AGENT_PROFILE_TABS.has(urlTab) ? urlTab : "overview") as "overview" | "cat3" | "tickets";
-  const setTab = (next: "overview" | "cat3" | "tickets") => {
-    const q = new URLSearchParams(sp.toString());
-    if (next === "overview") q.delete("tab");
-    else q.set("tab", next);
-    const qs = q.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
+  const [tab, setTab] = useProfileTab(AGENT_PROFILE_TABS, "overview");
   const name = sp.get("name") || "";
   const dc = sp.get("dc") || undefined;
   const looksLikeCasper = Boolean(agentId && (name || /^\d+$/.test(agentId)));

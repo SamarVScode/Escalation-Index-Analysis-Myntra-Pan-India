@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useDeferredValue, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useProfileTab } from "@/hooks/useProfileTab";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowUpRight,
@@ -498,24 +499,10 @@ export function Cat3View() {
 
 const catNumMeta = { numeric: true } as const;
 const CAT3_DETAIL_TABS = ["overview", "regions", "cls", "als", "dcs", "dexters", "agents", "tickets"] as const;
-type Cat3DetailTab = (typeof CAT3_DETAIL_TABS)[number];
 
 export function Cat3DetailView({ category3 }: { category3: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
   const { startDate, endDate, anchorYmd } = useWorkspace();
-  const rawTab = searchParams.get("tab");
-  const tab: Cat3DetailTab = CAT3_DETAIL_TABS.includes(rawTab as Cat3DetailTab)
-    ? (rawTab as Cat3DetailTab)
-    : "overview";
-  const setTab = (next: Cat3DetailTab) => {
-    const sp = new URLSearchParams(searchParams.toString());
-    if (next === "overview") sp.delete("tab");
-    else sp.set("tab", next);
-    const qs = sp.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
+  const [tab, setTab] = useProfileTab(CAT3_DETAIL_TABS, "overview");
   const { data, isLoading, isFetching, isError, error, refetch } = useCategory3Detail(category3, {
     start_date: startDate,
     end_date: endDate,

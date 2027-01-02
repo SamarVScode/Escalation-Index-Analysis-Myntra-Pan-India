@@ -435,7 +435,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
+        <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 sm:px-3">
             <div className="flex min-w-0 items-center gap-2.5">
               {!isFocusedProfile && (

@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
+import { useProfileTab } from "@/hooks/useProfileTab";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useAgentAnalytics, useScopedTrend } from "@/lib/api/hooks";
 import {
@@ -83,22 +83,6 @@ function rollupSummary(rows: DexterRow[]): SummaryKpi & {
     unique_dexters: new Set(rows.map((r) => r.dexter)).size,
     dates_count: 0,
   };
-}
-
-function useUrlTab<T extends string>(allowed: readonly T[], fallback: T): [T, (next: T) => void] {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const raw = searchParams.get("tab");
-  const active = allowed.includes(raw as T) ? (raw as T) : fallback;
-  const setActive = (next: T) => {
-    const sp = new URLSearchParams(searchParams.toString());
-    if (next === fallback) sp.delete("tab");
-    else sp.set("tab", next);
-    const qs = sp.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
-  return [active, setActive];
 }
 
 const REGION_TABS = ["overview", "cls", "als", "dcs", "dexters", "agents", "cat3"] as const;
@@ -227,7 +211,7 @@ export function RegionsListView() {
 
 export function RegionProfileView({ region }: { region: string }) {
   const { allDexters, summaryLoading, summaryFetching, startDate, endDate, anchorYmd, datesReady, periodEiMatrix } = useWorkspace();
-  const [tab, setTab] = useUrlTab(REGION_TABS, "overview");
+  const [tab, setTab] = useProfileTab(REGION_TABS, "overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.region === region), [allDexters, region]);
   const clGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
@@ -304,6 +288,7 @@ export function RegionProfileView({ region }: { region: string }) {
     ],
     [periodEiMatrix]
   );
+  const dexCols = useMemo(() => dexterColumns(periodEiMatrix), [periodEiMatrix]);
   return (
     <div className="space-y-3">
       <PageHeader
@@ -487,7 +472,7 @@ export function RegionProfileView({ region }: { region: string }) {
         <SectionCard title={`Dexter Hubs in Region (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
           <DataTable
             data={scopeDex}
-            columns={dexterColumns(periodEiMatrix)}
+            columns={dexCols}
             initialSorting={[{ id: "this_week_total", desc: true }]}
             stickyFirstCol
             searchable
@@ -604,7 +589,7 @@ export function CLListView() {
 
 export function CLProfileView({ cl }: { cl: string }) {
   const { allDexters, summaryLoading, summaryFetching, startDate, endDate, anchorYmd, datesReady, periodEiMatrix } = useWorkspace();
-  const [tab, setTab] = useUrlTab(CL_TABS, "overview");
+  const [tab, setTab] = useProfileTab(CL_TABS, "overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.cl === cl), [allDexters, cl]);
   const alGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
@@ -663,6 +648,7 @@ export function CLProfileView({ cl }: { cl: string }) {
     ],
     [periodEiMatrix]
   );
+  const dexCols = useMemo(() => dexterColumns(periodEiMatrix), [periodEiMatrix]);
   return (
     <div className="space-y-3">
       <PageHeader
@@ -812,7 +798,7 @@ export function CLProfileView({ cl }: { cl: string }) {
         <SectionCard title={`Dexter Hubs in CL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
           <DataTable
             data={scopeDex}
-            columns={dexterColumns(periodEiMatrix)}
+            columns={dexCols}
             initialSorting={[{ id: "this_week_total", desc: true }]}
             stickyFirstCol
             searchable
@@ -928,7 +914,7 @@ export function ALListView() {
 
 export function ALProfileView({ al }: { al: string }) {
   const { allDexters, summaryLoading, summaryFetching, startDate, endDate, anchorYmd, datesReady, periodEiMatrix } = useWorkspace();
-  const [tab, setTab] = useUrlTab(AL_TABS, "overview");
+  const [tab, setTab] = useProfileTab(AL_TABS, "overview");
   const scopeDex = useMemo(() => allDexters.filter((d) => d.al === al), [allDexters, al]);
   const dcGroups = useMemo(() => {
     const map = new Map<string, DexterRow[]>();
@@ -970,6 +956,7 @@ export function ALProfileView({ al }: { al: string }) {
     ],
     [periodEiMatrix]
   );
+  const dexCols = useMemo(() => dexterColumns(periodEiMatrix), [periodEiMatrix]);
   return (
     <div className="space-y-3">
       <PageHeader
@@ -1085,7 +1072,7 @@ export function ALProfileView({ al }: { al: string }) {
         <SectionCard title={`Dexter Hubs in AL (${fmtInt(scopeDex.length)})`} bodyClassName="p-0">
           <DataTable
             data={scopeDex}
-            columns={dexterColumns(periodEiMatrix)}
+            columns={dexCols}
             initialSorting={[{ id: "this_week_total", desc: true }]}
             stickyFirstCol
             searchable
