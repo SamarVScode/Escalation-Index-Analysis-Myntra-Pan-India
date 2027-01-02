@@ -10,7 +10,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Building2,
-  CalendarRange,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -89,7 +88,6 @@ const NAV_SECTIONS: NavSection[] = [
     title: "Analysis",
     items: [
       { href: "/cat3", label: "Category 3", subtitle: "Category mix, pareto and cross-pivot", icon: Tags },
-      { href: "/weekly", label: "Weekly Matrix", subtitle: "Sun–Sat weekly cohort grid", icon: CalendarRange },
     ],
   },
 ];

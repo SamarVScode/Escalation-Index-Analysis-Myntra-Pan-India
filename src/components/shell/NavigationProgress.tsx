@@ -85,7 +85,6 @@ const ROUTE_LABEL_MAP: Array<[string, string]> = [
   ["/agents", "Agents"],
   ["/cat3/", "Category 3 profile"],
   ["/cat3", "Category 3"],
-  ["/weekly", "Weekly Matrix"],
   ["/diagnostics", "Diagnostics"],
 ];
 
@@ -199,7 +198,6 @@ function deriveReadableLabel(pathname: string, search?: string): string {
     return seg ? `Cat 3: ${seg}` : "Category 3";
   }
   if (pathname === "/cat3") return "Category 3";
-  if (pathname === "/weekly" || pathname.startsWith("/weekly/")) return "Weekly Matrix";
   if (pathname === "/diagnostics" || pathname.startsWith("/diagnostics/")) return "Diagnostics";
   return "Overview";
 }

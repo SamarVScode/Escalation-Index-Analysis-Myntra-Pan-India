@@ -506,8 +506,6 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
           scopedExtra = { dexter: seg("/dexters/") };
         } else if (pathname.startsWith("/dexters")) {
           inferredView = "hubs";
-        } else if (pathname.startsWith("/weekly")) {
-          inferredView = "weekly";
         } else if (pathname.startsWith("/agents/")) {
           const id = seg("/agents/");
           if (id && !AGENT_SUBDIRS.has(id)) {
