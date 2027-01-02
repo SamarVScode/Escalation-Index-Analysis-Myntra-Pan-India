@@ -128,7 +128,7 @@ export function TopAgentsTable({
           <AppLink
             href={agentProfileHref(row.original)}
             title={row.original.agent_name}
-            className="block max-w-[155px] truncate font-semibold text-[var(--accent)] hover:underline"
+            className={`${showDexter ? "block w-full truncate" : "block max-w-[155px] truncate"} font-semibold text-[var(--accent)] hover:underline`}
           >
             {row.original.agent_name}
           </AppLink>
@@ -146,7 +146,7 @@ export function TopAgentsTable({
             <AppLink
               href={`/dexters/${encodeURIComponent(dx)}`}
               title={dx}
-              className="inline-block max-w-[120px] truncate align-bottom text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline"
+              className="block w-full truncate text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline"
             >
               {dx}
             </AppLink>
@@ -262,6 +262,7 @@ export function TopAgentsTable({
         initialSorting={[{ id: "this_week_total", desc: true }]}
         defaultPageSize={defaultPageSize}
         stickyFirstCol
+        stickyLeftCount={showDexter ? 2 : 1}
         stickyLastCol
         searchable
         searchPlaceholder="Search agent, hub, Cat 3..."

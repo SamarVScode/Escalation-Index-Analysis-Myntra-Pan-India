@@ -50,6 +50,7 @@ interface DataTableProps<T> {
   loadMoreStep?: number;
   disableSorting?: boolean;
   stickyFirstCol?: boolean;
+  stickyLeftCount?: 1 | 2;
   stickyLastCol?: boolean;
   maxHeightClass?: string;
   emptyText?: string;
@@ -78,6 +79,15 @@ function rowMatchesQuery<T>(row: T, needle: string): boolean {
   return false;
 }
 
+const STICKY_COL0_SINGLE_CLS =
+  "sticky left-0 z-30 border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]";
+const STICKY_COL0_DUAL_SIZE_CLS =
+  "w-[116px] min-w-[116px] max-w-[116px] sm:w-[138px] sm:min-w-[138px] sm:max-w-[138px]";
+const STICKY_COL1_DUAL_SIZE_CLS =
+  "w-[86px] min-w-[86px] max-w-[86px] sm:w-[104px] sm:min-w-[104px] sm:max-w-[104px]";
+const STICKY_COL0_DUAL_CLS = `sticky left-0 ${STICKY_COL0_DUAL_SIZE_CLS} border-r border-r-[var(--border-hairline)]`;
+const STICKY_COL1_DUAL_CLS = `sticky left-[116px] sm:left-[138px] ${STICKY_COL1_DUAL_SIZE_CLS} border-r-2 border-r-[var(--border-strong)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]`;
+
 export function DataTable<T>({
   data,
   columns,
@@ -90,6 +100,7 @@ export function DataTable<T>({
   loadMoreStep = 30,
   disableSorting = false,
   stickyFirstCol = false,
+  stickyLeftCount,
   stickyLastCol = false,
   maxHeightClass = "max-h-[460px]",
   emptyText = "No records match current filters.",
@@ -116,6 +127,7 @@ export function DataTable<T>({
   const isServerInfinite = Boolean(serverInfinite);
   const isServer = isServerPaginated || isServerInfinite;
   const isInfinite = !isServerPaginated;
+  const resolvedStickyLeftCount = stickyLeftCount ?? (stickyFirstCol ? 1 : 0);
 
   const filteredData = useMemo(() => {
     if (!searchable || isServer) return data;
@@ -316,9 +328,14 @@ export function DataTable<T>({
                   {hg.headers.map((header, idx, arr) => {
                     const isLastCol = idx === arr.length - 1;
                     if (header.isPlaceholder) {
-                      const stickyCls =
-                        stickyFirstCol && idx === 0
-                          ? "sticky left-0 z-30 border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
+                      const isStickyFirst = resolvedStickyLeftCount >= 1 && idx === 0 && header.colSpan === 1;
+                      const isStickySecond = resolvedStickyLeftCount === 2 && idx === 1 && header.colSpan === 1;
+                      const stickyCls = isStickyFirst
+                        ? resolvedStickyLeftCount === 2
+                          ? `z-30 ${STICKY_COL0_DUAL_CLS}`
+                          : STICKY_COL0_SINGLE_CLS
+                        : isStickySecond
+                          ? `z-30 ${STICKY_COL1_DUAL_CLS}`
                           : stickyLastCol && isLastCol && header.colSpan === 1
                             ? "sticky right-0 z-30 border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                             : "border-r border-r-[var(--border-hairline)]/70 last:border-r-0";
@@ -338,15 +355,20 @@ export function DataTable<T>({
                       groupHeader?: boolean;
                       groupBg?: string;
                     } | undefined;
-                    const isStickyFirst = stickyFirstCol && idx === 0 && !isGroupRow;
+                    const isStickyFirst = resolvedStickyLeftCount >= 1 && idx === 0 && !isGroupRow;
+                    const isStickySecond = resolvedStickyLeftCount === 2 && idx === 1 && !isGroupRow;
                     const isStickyLast = stickyLastCol && isLastCol && !isGroupRow;
                     const stickyCls = isStickyFirst
-                      ? "sticky left-0 z-30 border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]"
-                      : isStickyLast
-                        ? "sticky right-0 z-30 border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]"
-                        : "";
+                      ? resolvedStickyLeftCount === 2
+                        ? `z-30 ${STICKY_COL0_DUAL_CLS}`
+                        : STICKY_COL0_SINGLE_CLS
+                      : isStickySecond
+                        ? `z-30 ${STICKY_COL1_DUAL_CLS}`
+                        : isStickyLast
+                          ? "sticky right-0 z-30 border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]"
+                          : "";
                     const colDividerCls =
-                      !isGroupRow && !isStickyFirst
+                      !isGroupRow && !isStickyFirst && !isStickySecond
                         ? "border-r border-r-[var(--border-hairline)]/70 last:border-r-0"
                         : "";
                     const isGroupBoundary = Boolean(
@@ -405,19 +427,40 @@ export function DataTable<T>({
           <tbody className={fetching && !loading && rows.length > 0 ? "opacity-65 transition-opacity" : "transition-opacity"}>
             {loading && rows.length === 0 ? (
               Array.from({ length: skeletonRows }).map((_, rIdx) => (
-                <tr key={`sk-${rIdx}`} className="border-b border-b-[var(--border-hairline)] last:border-b-0 odd:bg-[var(--bg-surface)] even:bg-[var(--bg-subtle)]/45">
+                <tr key={`sk-${rIdx}`} className="group/row border-b border-b-[var(--border-hairline)] last:border-b-0 odd:bg-[var(--bg-surface)] even:bg-[var(--bg-subtle)]/45">
                   {table.getAllLeafColumns().map((col, cIdx) => {
                     const meta = col.columnDef.meta as { numeric?: boolean; groupStart?: boolean } | undefined;
+                    const isSkDualFirst = resolvedStickyLeftCount === 2 && cIdx === 0;
+                    const isSkDualSecond = resolvedStickyLeftCount === 2 && cIdx === 1;
+                    const skStickyBgCls =
+                      "group-odd/row:bg-[var(--bg-surface)] group-even/row:bg-[color-mix(in_srgb,var(--bg-subtle)_45%,var(--bg-surface))]";
+                    const skStickyCls = isSkDualFirst
+                      ? `z-[5] ${skStickyBgCls} ${STICKY_COL0_DUAL_CLS}`
+                      : isSkDualSecond
+                        ? `z-[5] ${skStickyBgCls} ${STICKY_COL1_DUAL_CLS}`
+                        : "";
+                    const skDividerCls = !isSkDualFirst && !isSkDualSecond
+                      ? "border-r border-r-[var(--border-hairline)]/70 last:border-r-0"
+                      : "";
+                    const skPadCls = skStickyCls ? "px-2.5" : "px-1.5";
                     return (
                       <td
                         key={`sk-${rIdx}-${cIdx}`}
-                        className={`h-8 border-r border-r-[var(--border-hairline)]/70 last:border-r-0 px-1.5 ${
+                        className={`h-8 ${skPadCls} ${skDividerCls} ${
                           meta?.groupStart ? "border-l-2 border-l-[var(--border-strong)]" : ""
-                        }`}
+                        } ${skStickyCls}`}
                       >
                         <div
                           className={`h-3.5 animate-pulse rounded bg-[var(--bg-subtle)] ${
-                            meta?.numeric ? "ml-auto w-12" : cIdx === 0 ? "w-28" : "w-20"
+                            meta?.numeric
+                              ? "mx-auto w-12"
+                              : isSkDualFirst
+                                ? "w-20 sm:w-24"
+                                : isSkDualSecond
+                                  ? "w-14 sm:w-16"
+                                  : cIdx === 0
+                                    ? "w-28"
+                                    : "w-20"
                           }`}
                         />
                       </td>
@@ -445,16 +488,21 @@ export function DataTable<T>({
                   {row.getVisibleCells().map((cell, idx, arr) => {
                     const isLastCol = idx === arr.length - 1;
                     const meta = cell.column.columnDef.meta as { numeric?: boolean; groupStart?: boolean } | undefined;
-                    const isStickyFirst = stickyFirstCol && idx === 0;
+                    const isStickyFirst = resolvedStickyLeftCount >= 1 && idx === 0;
+                    const isStickySecond = resolvedStickyLeftCount === 2 && idx === 1;
                     const isStickyLast = stickyLastCol && isLastCol;
                     const stickyBgCls =
                       "group-odd/row:bg-[var(--bg-surface)] group-even/row:bg-[color-mix(in_srgb,var(--bg-subtle)_45%,var(--bg-surface))] group-hover/row:bg-[color-mix(in_srgb,var(--accent)_12%,var(--bg-surface))] transition-colors";
                     const stickyCls = isStickyFirst
-                      ? `sticky left-0 z-[5] ${stickyBgCls} border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]`
-                      : isStickyLast
-                        ? `sticky right-0 z-[5] ${stickyBgCls} border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]`
-                        : "";
-                    const colDividerCls = !isStickyFirst
+                      ? resolvedStickyLeftCount === 2
+                        ? `z-[5] ${stickyBgCls} ${STICKY_COL0_DUAL_CLS}`
+                        : `sticky left-0 z-[5] ${stickyBgCls} border-r border-r-[var(--border-hairline)] shadow-[3px_0_8px_-3px_rgba(15,23,42,0.12)]`
+                      : isStickySecond
+                        ? `z-[5] ${stickyBgCls} ${STICKY_COL1_DUAL_CLS}`
+                        : isStickyLast
+                          ? `sticky right-0 z-[5] ${stickyBgCls} border-l-2 border-l-[var(--border-strong)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]`
+                          : "";
+                    const colDividerCls = !isStickyFirst && !isStickySecond
                       ? "border-r border-r-[var(--border-hairline)]/70 last:border-r-0"
                       : "";
                     const groupBorderCls = meta?.groupStart ? "border-l-2 border-l-[var(--border-strong)]" : "";
@@ -463,7 +511,7 @@ export function DataTable<T>({
                       <td
                         key={cell.id}
                         className={`h-8 whitespace-nowrap border-b border-b-[var(--border-hairline)] group-last/row:border-b-0 ${padCls} text-[var(--ink-primary)] ${
-                          meta?.numeric ? "text-right font-mono-num" : "text-left"
+                          meta?.numeric ? "text-center font-mono-num" : "text-left"
                         } ${colDividerCls} ${groupBorderCls} ${stickyCls}`}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

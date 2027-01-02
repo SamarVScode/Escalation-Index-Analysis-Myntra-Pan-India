@@ -285,7 +285,7 @@ export function AgentsListView() {
           <AppLink
             href={agentProfileHref({ ...row.original, dexter: row.original.dc })}
             title={row.original.agent_name}
-            className="block max-w-[155px] truncate font-semibold text-[var(--accent)] hover:underline"
+            className="block w-full truncate font-semibold text-[var(--accent)] hover:underline"
           >
             {row.original.agent_name}
           </AppLink>
@@ -298,7 +298,7 @@ export function AgentsListView() {
           <AppLink
             href={`/dexters/${encodeURIComponent(row.original.dc)}`}
             title={row.original.dc}
-            className="inline-block max-w-[120px] truncate align-bottom hover:text-[var(--accent)] hover:underline"
+            className="block w-full truncate hover:text-[var(--accent)] hover:underline"
           >
             {row.original.dc}
           </AppLink>
@@ -459,6 +459,7 @@ export function AgentsListView() {
             onLoadMore: handleLoadMore,
           }}
           stickyFirstCol
+          stickyLeftCount={2}
           stickyLastCol
           toolbarExtra={
             <label className="relative flex w-full items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px] focus-within:border-[var(--accent)] sm:w-[260px]">

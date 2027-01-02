@@ -189,7 +189,7 @@ function PeriodEiBadgeCell({
   }
   const tip = `${fmtInt(tasks)} / ${fmtInt(vol)} ${volLabel} (EI ${fmtEI(val)})`;
   return (
-    <span className="inline-flex justify-end" title={tip}>
+    <span className="inline-flex justify-center" title={tip}>
       <EiBadge value={vol > 0 ? val ?? null : null} threshold={threshold} />
     </span>
   );
