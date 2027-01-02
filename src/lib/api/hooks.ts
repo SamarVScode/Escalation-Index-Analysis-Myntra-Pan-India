@@ -254,7 +254,6 @@ export function useRawTicketSearch(params: QueryParams, enabled = false) {
     queryFn: ({ signal }) =>
       fetchEscJson("e2e-task/raw-search", RawSearchResponseSchema, { ...params }, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
-    placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000,
   });

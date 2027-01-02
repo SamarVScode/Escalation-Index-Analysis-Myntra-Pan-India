@@ -501,7 +501,7 @@ const catNumMeta = { numeric: true } as const;
 const CAT3_DETAIL_TABS = ["overview", "regions", "cls", "als", "dcs", "dexters", "agents", "tickets"] as const;
 
 export function Cat3DetailView({ category3 }: { category3: string }) {
-  const { startDate, endDate, anchorYmd, anchorReady } = useWorkspace();
+  const { startDate, endDate, anchorYmd, anchorReady, periodEiMatrix } = useWorkspace();
   const [tab, setTab] = useProfileTab(CAT3_DETAIL_TABS, "overview");
   const { data, isLoading, isFetching, isError, error, refetch } = useCategory3Detail(
     category3,
@@ -823,7 +823,7 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
       )}
       {tab === "agents" && (
         <SectionCard title={`Agent-wise Breakdown (${fmtInt(data?.top_agents?.length)})`} subtitle="Attributed agent task counts (no individual agent EI)" bodyClassName="p-0">
-          <TopAgentsTable agents={data?.top_agents || []} showSourceDc showDexter defaultPageSize={25} loading={isLoading} fetching={isFetching} />
+          <TopAgentsTable agents={data?.top_agents || []} showSourceDc showDexter periodsMeta={periodEiMatrix?.periods} defaultPageSize={25} loading={isLoading} fetching={isFetching} />
         </SectionCard>
       )}
       {tab === "tickets" && (

@@ -195,7 +195,7 @@ export function SourceDCListView() {
 }
 
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
-  const { startDate, endDate, anchorYmd, anchorReady } = useWorkspace();
+  const { startDate, endDate, anchorYmd, anchorReady, periodEiMatrix: workspacePeriodEiMatrix } = useWorkspace();
   const [tab, setTab] = useProfileTab(SOURCE_DC_TABS, "overview");
   const [cat3ModalCat, setCat3ModalCat] = useState<string | null>(null);
   const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate, 0);
@@ -422,6 +422,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
             agents={data?.top_agents || []}
             showDexter
             scopeSourceDc={sourceDc}
+            periodsMeta={periodEiQuery.data?.periods ?? workspacePeriodEiMatrix?.periods}
             defaultPageSize={20}
             loading={isLoading}
             fetching={isFetching}
@@ -554,7 +555,7 @@ export function DextersListView() {
 }
 
 export function DexterProfileView({ dexter }: { dexter: string }) {
-  const { startDate, endDate } = useWorkspace();
+  const { startDate, endDate, periodEiMatrix } = useWorkspace();
   const [tab, setTab] = useProfileTab(DEXTER_TABS, "overview");
   const [cat3ModalCat, setCat3ModalCat] = useState<string | null>(null);
   const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate, 0);
@@ -692,6 +693,7 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
           <TopAgentsTable
             agents={data?.top_agents || []}
             scopeDexter={dexter}
+            periodsMeta={periodEiMatrix?.periods}
             defaultPageSize={20}
             loading={isLoading}
             fetching={isFetching}

@@ -560,7 +560,7 @@ export function ProfileCat3BreakdownModal({
   subtitleNote?: string;
   onClose: () => void;
 }) {
-  const { startDate, endDate, anchorYmd } = useWorkspace();
+  const { startDate, endDate, anchorYmd, periodEiMatrix } = useWorkspace();
   const effStart = overrideStartDate || startDate;
   const effEnd = overrideEndDate || endDate;
   const dateRangeLabel = effStart === effEnd ? effStart : `${effStart} to ${effEnd}`;
@@ -587,6 +587,10 @@ export function ProfileCat3BreakdownModal({
   const hasValidCasper = Boolean(
     scope?.casper_fhr_id && scope.casper_fhr_id.toUpperCase() !== "NA"
   );
+  const rawAgentName = scope?.agent_name?.trim();
+  const hasValidAgentName = Boolean(
+    rawAgentName && rawAgentName.toUpperCase() !== "NA"
+  );
   const effectiveTab: Cat3ModalTab = simpleTicketsOnly ? "tickets" : activeTab;
   const needsTickets = effectiveTab === "tickets";
   const needsDetail = !simpleTicketsOnly && profileLevel !== "agent" && effectiveTab !== "tickets";
@@ -602,7 +606,7 @@ export function ProfileCat3BreakdownModal({
       source_dc: scope?.source_dc || undefined,
       dexter: scope?.dexter || undefined,
       casper_fhr_id: hasValidCasper ? scope?.casper_fhr_id : undefined,
-      agent_name: !hasValidCasper && scope?.agent_name ? scope.agent_name : undefined,
+      agent_name: hasValidAgentName ? rawAgentName : undefined,
       leg_flag: scope?.leg || undefined,
       exclude_delayed: false,
       limit: 200,
@@ -890,6 +894,7 @@ export function ProfileCat3BreakdownModal({
                   showDexter={profileLevel === "source_dc"}
                   scopeSourceDc={scope?.source_dc}
                   scopeDexter={scope?.dexter}
+                  periodsMeta={periodEiMatrix?.periods}
                   defaultPageSize={15}
                   loading={query.isLoading}
                   fetching={query.isFetching}

@@ -74,7 +74,7 @@ export function TopAgentsTable({
   loading?: boolean;
   fetching?: boolean;
 }) {
-  const { anchorYmd, datesReady } = useWorkspace();
+  const { anchorYmd, datesReady, periodEiMatrix } = useWorkspace();
   const [actionTarget, setActionTarget] = useState<AgentActionTarget | null>(null);
   const [timelineTarget, setTimelineTarget] = useState<AgentActionTarget | null>(null);
 
@@ -97,7 +97,7 @@ export function TopAgentsTable({
   const actionsQuery = useAgentActionsSummary(undefined, true);
 
   const resolvedByAgent = periodByAgent ?? periodQuery.data?.by_agent;
-  const resolvedPeriods = periodsMeta ?? periodQuery.data?.periods;
+  const resolvedPeriods = periodsMeta ?? periodQuery.data?.periods ?? periodEiMatrix?.periods;
   const shortMap = useMemo(() => buildAgentShortPeriodMap(resolvedByAgent), [resolvedByAgent]);
   const actionMap = actionsQuery.data?.by_agent;
 
@@ -142,8 +142,8 @@ export function TopAgentsTable({
           scope: {
             casper_fhr_id: r.casper_fhr_id,
             agent_name: r.agent_name,
-            dexter: r.dexter || scopeDexter || undefined,
-            source_dc: r.source_dc || scopeSourceDc || undefined,
+            dexter: scopeDexter || undefined,
+            source_dc: scopeSourceDc || undefined,
           },
           contextLabel: r.agent_name,
         })

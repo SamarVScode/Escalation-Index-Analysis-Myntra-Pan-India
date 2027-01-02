@@ -10,6 +10,7 @@ import {
 } from "@/lib/contracts/escalation";
 import { EiBadge } from "@/components/ui/Badges";
 import { fmtEI, fmtInt, fmtShortYmd } from "@/lib/aggregation/math";
+import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useCaseTicketsModal } from "@/components/overlays/CaseTicketsModalProvider";
 import type { Cat3ModalLevel, Cat3ModalScope } from "@/components/layout/ProfileSections";
 
@@ -218,20 +219,50 @@ function TaskCountCell({ value, colorClass }: { value: number; colorClass: strin
   );
 }
 
+function derivePeriodBounds(
+  anchorYmd: string | undefined,
+  key: PeriodKey
+): { start: string; end: string } | undefined {
+  if (!anchorYmd) return undefined;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(anchorYmd.trim());
+  if (!m) return undefined;
+  const base = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (Number.isNaN(base.getTime())) return undefined;
+  const fmt = (d: Date) => d.toISOString().slice(0, 10);
+  const addDays = (days: number) => {
+    const next = new Date(base.getTime());
+    next.setUTCDate(next.getUTCDate() + days);
+    return next;
+  };
+  if (key === "today") return { start: fmt(base), end: fmt(base) };
+  if (key === "yesterday") {
+    const y = fmt(addDays(-1));
+    return { start: y, end: y };
+  }
+  const dow = base.getUTCDay(); // 0 = Sun .. 6 = Sat
+  return {
+    start: fmt(addDays(-dow)),
+    end: fmt(addDays(6 - dow)),
+  };
+}
+
 function CaseCountCell({
   value,
   tone,
   rowScope,
+  periodKey,
   periodLabel,
   periodMeta,
 }: {
   value: number;
   tone: "imd" | "pndwh" | "delayed";
   rowScope?: RowTicketScope;
+  periodKey?: PeriodKey;
   periodLabel?: string;
   periodMeta?: { start: string; end: string };
 }) {
   const { openCaseTickets } = useCaseTicketsModal();
+  const { anchorYmd } = useWorkspace();
   if (!value) {
     return <span className="font-mono-num text-[10.5px] font-medium text-[var(--ink-faint)]">0</span>;
   }
@@ -246,6 +277,12 @@ function CaseCountCell({
     return <span className={pillClasses}>{fmtInt(value)}</span>;
   }
   const category3 = CASE_TONE_CATEGORY[tone];
+  const resolvedMeta =
+    periodMeta?.start
+      ? periodMeta
+      : periodKey
+        ? derivePeriodBounds(anchorYmd, periodKey)
+        : undefined;
   return (
     <button
       type="button"
@@ -253,8 +290,8 @@ function CaseCountCell({
         e.stopPropagation();
         openCaseTickets({
           category3,
-          startDate: periodMeta?.start,
-          endDate: periodMeta?.end,
+          startDate: resolvedMeta?.start,
+          endDate: resolvedMeta?.end,
           periodLabel,
           profileLevel: rowScope.profileLevel,
           scope: rowScope.scope,
@@ -369,6 +406,7 @@ export function buildPeriodEiColumnGroups<T>(
               value={Number(getValue() || 0)}
               tone="imd"
               rowScope={getRowScope?.(row.original)}
+              periodKey={key}
               periodLabel={label}
               periodMeta={pMeta}
             />
@@ -440,6 +478,7 @@ export function buildPeriodEiColumnGroups<T>(
               value={Number(getValue() || 0)}
               tone="pndwh"
               rowScope={getRowScope?.(row.original)}
+              periodKey={key}
               periodLabel={label}
               periodMeta={pMeta}
             />
@@ -459,6 +498,7 @@ export function buildPeriodEiColumnGroups<T>(
               value={Number(getValue() || 0)}
               tone="delayed"
               rowScope={getRowScope?.(row.original)}
+              periodKey={key}
               periodLabel={label}
               periodMeta={pMeta}
             />
@@ -552,6 +592,7 @@ export function buildAgentPeriodColumnGroups<T>(
               value={Number(getValue() || 0)}
               tone="imd"
               rowScope={getRowScope?.(row.original)}
+              periodKey={key}
               periodLabel={label}
               periodMeta={pMeta}
             />
@@ -598,6 +639,7 @@ export function buildAgentPeriodColumnGroups<T>(
               value={Number(getValue() || 0)}
               tone="delayed"
               rowScope={getRowScope?.(row.original)}
+              periodKey={key}
               periodLabel={label}
               periodMeta={pMeta}
             />
@@ -617,6 +659,7 @@ export function buildAgentPeriodColumnGroups<T>(
               value={Number(getValue() || 0)}
               tone="pndwh"
               rowScope={getRowScope?.(row.original)}
+              periodKey={key}
               periodLabel={label}
               periodMeta={pMeta}
             />
