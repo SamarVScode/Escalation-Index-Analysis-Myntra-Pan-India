@@ -114,7 +114,7 @@ export function PeriodEiStrip({
     {
       start_date: win.fetchStart,
       end_date: win.fetchEnd,
-      include_cat3: false,
+      include_cat3: true, // Required so daily_trend includes imd_count, pndwh_count, and delayed_3bd_count
       region: scope?.region || undefined,
       cl: scope?.cl || undefined,
       al: scope?.al || undefined,
