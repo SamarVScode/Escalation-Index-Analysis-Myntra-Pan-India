@@ -504,7 +504,7 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { startDate, endDate } = useWorkspace();
+  const { startDate, endDate, anchorYmd } = useWorkspace();
   const rawTab = searchParams.get("tab");
   const tab: Cat3DetailTab = CAT3_DETAIL_TABS.includes(rawTab as Cat3DetailTab)
     ? (rawTab as Cat3DetailTab)
@@ -519,6 +519,7 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
   const { data, isLoading, isFetching, isError, error, refetch } = useCategory3Detail(category3, {
     start_date: startDate,
     end_date: endDate,
+    anchor_date: anchorYmd || undefined,
     raw_limit: 0,
   });
   const ticketsQuery = useRawTicketSearch(

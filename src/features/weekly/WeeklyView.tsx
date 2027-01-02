@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Search, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -12,6 +12,8 @@ import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
 import { EiBadge, LoadingOverlay } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+
+const WEEKLY_PAGE_SIZE_OPTIONS = [25, 50, 100];
 
 function weeklyEntityHref(dimension: "dexter" | "source_dc" | "al" | "cl", entity: string): string {
   const enc = encodeURIComponent(entity);
@@ -31,10 +33,45 @@ export function WeeklyView() {
     "all" | "chronic" | "new" | "recovered" | "worsening" | "high_fwd" | "high_rev"
   >("all");
   const [draftQuery, setDraftQuery] = useState("");
-  const [query, setQuery] = useState("");
-  const deferredQuery = useDeferredValue(query);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
 
-  const { data, isLoading, isFetching, error } = useWeeklyMatrix({
+  useEffect(() => {
+    const trimmed = draftQuery.trim();
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery((prev) => (prev === trimmed ? prev : trimmed));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [draftQuery]);
+
+  const resetKey = useMemo(
+    () =>
+      [
+        dimension,
+        startDate,
+        endDate,
+        filters.region || "",
+        filters.cl || "",
+        filters.al || "",
+        filters.source_dc || "",
+        filters.dexter || "",
+        debouncedQuery,
+      ].join("|"),
+    [dimension, startDate, endDate, filters.region, filters.cl, filters.al, filters.source_dc, filters.dexter, debouncedQuery]
+  );
+
+  const prevResetKeyRef = useRef(resetKey);
+  const effectivePageIndex = prevResetKeyRef.current !== resetKey ? 0 : pageIndex;
+
+  useEffect(() => {
+    if (prevResetKeyRef.current !== resetKey) {
+      prevResetKeyRef.current = resetKey;
+      setPageIndex(0);
+    }
+  }, [resetKey]);
+
+  const weeklyQuery = useWeeklyMatrix({
     dimension,
     start_date: startDate,
     end_date: endDate,
@@ -43,13 +80,20 @@ export function WeeklyView() {
     al: filters.al || undefined,
     source_dc: filters.source_dc || undefined,
     dexter: filters.dexter || undefined,
+    q: debouncedQuery || undefined,
+    limit: pageSize,
+    offset: effectivePageIndex * pageSize,
   });
 
+  const { data, isLoading, isFetching, isError, error, refetch } = weeklyQuery;
+
   const weeksMeta = useMemo(() => data?.weeks || [], [data?.weeks]);
+  const rows = useMemo(() => data?.rows || [], [data?.rows]);
+  const totalCount = data?.total_count ?? rows.length;
+  const hasClientFilter = minVol > 0 || breachChip !== "all";
 
   const filteredRows = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
-    return (data?.rows || []).filter((r) => {
+    return rows.filter((r) => {
       if (minVol > 0) {
         const vol =
           metric === "rev_ei"
@@ -65,13 +109,9 @@ export function WeeklyView() {
       if (breachChip === "worsening" && r.trend_dir !== "up") return false;
       if (breachChip === "high_fwd" && (r.total_fwd_ei === null || r.total_fwd_ei <= FWD_EI_THRESHOLD)) return false;
       if (breachChip === "high_rev" && (r.total_rev_ei === null || r.total_rev_ei <= REV_EI_THRESHOLD)) return false;
-      if (q) {
-        const hay = `${r.entity} ${r.source_dc || ""} ${r.al || ""} ${r.cl || ""} ${r.region || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
       return true;
     });
-  }, [data?.rows, minVol, metric, breachChip, deferredQuery]);
+  }, [rows, minVol, metric, breachChip]);
 
   const columns = useMemo<ColumnDef<WeeklyEntityRow, unknown>[]>(() => {
     const baseCols: ColumnDef<WeeklyEntityRow, unknown>[] = [
@@ -174,6 +214,40 @@ export function WeeklyView() {
     return [...baseCols, ...weekCols];
   }, [dimension, metric, weeksMeta]);
 
+  const searchBox = (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setDebouncedQuery(draftQuery.trim());
+        setPageIndex(0);
+      }}
+      className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px]"
+    >
+      <Search className="mr-1.5 h-3.5 w-3.5 text-[var(--ink-muted)]" />
+      <input
+        type="text"
+        value={draftQuery}
+        onChange={(e) => setDraftQuery(e.target.value)}
+        placeholder="Search entity / AL..."
+        className="w-[175px] bg-transparent text-[11.5px] focus:outline-none"
+      />
+      {draftQuery && (
+        <button
+          type="button"
+          onClick={() => {
+            setDraftQuery("");
+            setDebouncedQuery("");
+            setPageIndex(0);
+          }}
+          aria-label="Clear search"
+          className="cursor-pointer px-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
+    </form>
+  );
+
   return (
     <div className="space-y-3">
       <PageHeader
@@ -194,7 +268,10 @@ export function WeeklyView() {
                 <button
                   key={d.id}
                   type="button"
-                  onClick={() => setDimension(d.id as typeof dimension)}
+                  onClick={() => {
+                    setDimension(d.id as typeof dimension);
+                    setPageIndex(0);
+                  }}
                   className={`rounded px-2.5 py-1 cursor-pointer ${
                     dimension === d.id ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
                   }`}
@@ -248,11 +325,11 @@ export function WeeklyView() {
             </div>
           </div>
 
-          {/* Breach Chips + Search */}
+          {/* Breach Chips */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-[var(--border-soft)]">
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               {[
-                { id: "all", label: `All (${fmtInt((data?.rows || []).length)})` },
+                { id: "all", label: `All (${fmtInt(totalCount)})` },
                 { id: "chronic", label: "Chronic" },
                 { id: "new", label: "New Breach" },
                 { id: "recovered", label: "Recovered" },
@@ -274,45 +351,22 @@ export function WeeklyView() {
                 </button>
               ))}
             </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setQuery(draftQuery);
-              }}
-              className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px]"
-            >
-              <Search className="h-3.5 w-3.5 text-[var(--ink-muted)] mr-1.5" />
-              <input
-                type="text"
-                value={draftQuery}
-                onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Search entity / AL (Enter)..."
-                className="w-[165px] bg-transparent text-[11.5px] focus:outline-none"
-              />
-              {draftQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftQuery("");
-                    setQuery("");
-                  }}
-                  className="text-[var(--ink-muted)] px-1 cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-              <button type="submit" className="ml-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--accent)] cursor-pointer">
-                Search
-              </button>
-            </form>
+            {hasClientFilter && (
+              <span className="text-[11px] text-[var(--ink-muted)]">
+                Refining current page ({fmtInt(filteredRows.length)} of {fmtInt(rows.length)} rows)
+              </span>
+            )}
           </div>
         </SectionCard>
       </ErrorBoundary>
 
       <ErrorBoundary name="Weekly Matrix Table">
         <SectionCard
-          title={`Cohort Ledger (${fmtInt(filteredRows.length)})`}
+          title={
+            hasClientFilter
+              ? `Cohort Ledger (${fmtInt(filteredRows.length)} shown · ${fmtInt(totalCount)} total)`
+              : `Cohort Ledger (${fmtInt(totalCount)})`
+          }
           subtitle={`${weeksMeta.length} Sun–Sat week${weeksMeta.length === 1 ? "" : "s"} in range`}
           className="relative"
           bodyClassName="p-0"
@@ -323,9 +377,16 @@ export function WeeklyView() {
               <div className="h-full w-1/3 animate-[navSlide_1s_ease-in-out_infinite] bg-[var(--accent)]" />
             </div>
           )}
-          {error && (
-            <div className="m-4 rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] p-2.5 text-[12px] text-[var(--rose)]">
-              Weekly matrix error: {String((error as Error)?.message || error)}
+          {isError && (
+            <div className="m-4 flex items-center justify-between gap-2 rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] p-2.5 text-[12px] text-[var(--rose)]">
+              <span>Weekly matrix error: {error instanceof Error ? error.message : String(error)}</span>
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold hover:opacity-90"
+              >
+                Retry
+              </button>
             </div>
           )}
           <DataTable
@@ -333,10 +394,22 @@ export function WeeklyView() {
             columns={columns}
             stickyFirstCol
             defaultPageSize={25}
+            pageSizeOptions={WEEKLY_PAGE_SIZE_OPTIONS}
             maxHeightClass="max-h-[540px]"
             loading={isLoading}
             fetching={isFetching}
             emptyText="No entities match the selected weekly criteria."
+            toolbarExtra={searchBox}
+            serverPagination={{
+              pageIndex: effectivePageIndex,
+              pageSize,
+              totalCount,
+              onPageChange: setPageIndex,
+              onPageSizeChange: (nextSize) => {
+                setPageSize(nextSize);
+                setPageIndex(0);
+              },
+            }}
           />
         </SectionCard>
       </ErrorBoundary>

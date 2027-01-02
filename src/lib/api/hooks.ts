@@ -141,7 +141,7 @@ export function useEscalationSummary(startDate: string, endDate: string, enabled
       fetchEscJsonCached(
         "e2e-task/escalation-summary",
         EscalationSummarySchema,
-        { start_date: startDate, end_date: endDate },
+        { start_date: startDate, end_date: endDate, compact: 1 },
         signal
       ),
     enabled: Boolean(enabled && startDate && endDate),
@@ -185,10 +185,16 @@ export function useScopedTrend(params: QueryParams, enabled = true, options?: { 
 }
 
 export function useWeeklyMatrix(params: QueryParams, enabled = true) {
+  const hasSearch = Boolean(params.q && String(params.q).trim());
+  const offsetNum = Number(params.offset || 0);
+  const limitNum = Number(params.limit || 0);
+  const useSessionCache = !hasSearch && offsetNum === 0 && limitNum > 0 && limitNum <= 200;
   return useQuery({
     queryKey: ["esc", "weekly", params],
     queryFn: ({ signal }) =>
-      fetchEscJson("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal),
+      useSessionCache
+        ? fetchEscJsonCached("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal)
+        : fetchEscJson("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
     staleTime: DAILY_STALE_TIME,

@@ -364,6 +364,10 @@ export const HubWeeklyResponseSchema = z.object({
   weeks: z.array(WeeklyWeekMetaSchema).default([]),
   summary: SummaryKpiSchema.optional(),
   rows: z.array(WeeklyEntityRowSchema).default([]),
+  total_count: z.number().optional(),
+  offset: z.number().optional(),
+  limit: z.number().optional(),
+  has_more: z.boolean().optional(),
 });
 
 // ── Raw Tickets & Hub Detail ───────────────────────────────────────────────
