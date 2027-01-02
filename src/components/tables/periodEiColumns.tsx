@@ -180,6 +180,30 @@ function PeriodEiBadgeCell({
   );
 }
 
+function TaskWithVolCell({
+  tasks,
+  vol,
+  volLabel,
+  colorClass,
+}: {
+  tasks: number;
+  vol: number;
+  volLabel: "OFD" | "OFP";
+  colorClass: string;
+}) {
+  const tip = `${volLabel === "OFD" ? "Fwd" : "Rev"} Tasks: ${fmtInt(tasks)} · ${volLabel}: ${fmtInt(vol)}`;
+  return (
+    <div className="flex flex-col items-end leading-[1.15]" title={tip}>
+      <span className={`font-mono-num text-[11px] font-bold ${tasks > 0 ? colorClass : "text-[var(--ink-faint)]"}`}>
+        {fmtInt(tasks)}
+      </span>
+      <span className={`font-mono-num text-[9px] font-medium ${vol > 0 ? "text-[var(--ink-muted)]" : "text-[var(--ink-faint)]/70"}`}>
+        {vol > 0 ? fmtInt(vol) : "0"}
+      </span>
+    </div>
+  );
+}
+
 function CaseCountCell({ value, tone }: { value: number; tone: "imd" | "pndwh" | "delayed" }) {
   if (!value) {
     return <span className="font-mono-num text-[10.5px] font-medium text-[var(--ink-faint)]">0</span>;
@@ -257,22 +281,22 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_fwd`,
           header: () => (
-            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
-              Fwd
+            <span className="flex flex-col items-end leading-[1.1]" title="Forward Tasks / Out For Delivery (OFD)">
+              <span className="text-[#4F46E5] dark:text-[#818CF8]">Fwd</span>
+              <span className="text-[8.5px] font-medium text-[var(--ink-muted)]">OFD</span>
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.fwd ?? 0,
           meta: numMeta,
           cell: ({ row }) => {
             const c = getEntityPeriod(row.original)?.[key];
-            const val = c?.fwd ?? 0;
             return (
-              <span
-                className={`font-mono-num text-[11px] font-bold ${val > 0 ? "text-[#4F46E5] dark:text-[#818CF8]" : "text-[var(--ink-faint)]"}`}
-                title={c?.ofd !== undefined ? `OFD: ${fmtInt(c.ofd)}` : undefined}
-              >
-                {fmtInt(val)}
-              </span>
+              <TaskWithVolCell
+                tasks={c?.fwd ?? 0}
+                vol={c?.ofd ?? 0}
+                volLabel="OFD"
+                colorClass="text-[#4F46E5] dark:text-[#818CF8]"
+              />
             );
           },
         },
@@ -315,22 +339,22 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_rev`,
           header: () => (
-            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
-              Rev
+            <span className="flex flex-col items-end leading-[1.1]" title="Reverse Tasks / Out For Pickup (OFP)">
+              <span className="text-[#0F766E] dark:text-[#2DD4BF]">Rev</span>
+              <span className="text-[8.5px] font-medium text-[var(--ink-muted)]">OFP</span>
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.rev ?? 0,
           meta: numMeta,
           cell: ({ row }) => {
             const c = getEntityPeriod(row.original)?.[key];
-            const val = c?.rev ?? 0;
             return (
-              <span
-                className={`font-mono-num text-[11px] font-bold ${val > 0 ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[var(--ink-faint)]"}`}
-                title={c?.ofp !== undefined ? `OFP: ${fmtInt(c.ofp)}` : undefined}
-              >
-                {fmtInt(val)}
-              </span>
+              <TaskWithVolCell
+                tasks={c?.rev ?? 0}
+                vol={c?.ofp ?? 0}
+                volLabel="OFP"
+                colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
+              />
             );
           },
         },
@@ -404,20 +428,22 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_fwd`,
           header: () => (
-            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
-              Fwd
+            <span className="flex flex-col items-end leading-[1.1]" title="Forward Tasks / Out For Delivery (OFD)">
+              <span className="text-[#4F46E5] dark:text-[#818CF8]">Fwd</span>
+              <span className="text-[8.5px] font-medium text-[var(--ink-muted)]">OFD</span>
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.fwd ?? 0,
           meta: { ...numMeta, groupStart: true },
-          cell: ({ getValue }) => {
-            const val = Number(getValue() || 0);
+          cell: ({ row }) => {
+            const c = getEntityPeriod(row.original)?.[key];
             return (
-              <span
-                className={`font-mono-num text-[11px] font-bold ${val > 0 ? "text-[#4F46E5] dark:text-[#818CF8]" : "text-[var(--ink-faint)]"}`}
-              >
-                {fmtInt(val)}
-              </span>
+              <TaskWithVolCell
+                tasks={c?.fwd ?? 0}
+                vol={c?.ofd ?? 0}
+                volLabel="OFD"
+                colorClass="text-[#4F46E5] dark:text-[#818CF8]"
+              />
             );
           },
         },
@@ -435,20 +461,22 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_rev`,
           header: () => (
-            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
-              Rev
+            <span className="flex flex-col items-end leading-[1.1]" title="Reverse Tasks / Out For Pickup (OFP)">
+              <span className="text-[#0F766E] dark:text-[#2DD4BF]">Rev</span>
+              <span className="text-[8.5px] font-medium text-[var(--ink-muted)]">OFP</span>
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.rev ?? 0,
           meta: numMeta,
-          cell: ({ getValue }) => {
-            const val = Number(getValue() || 0);
+          cell: ({ row }) => {
+            const c = getEntityPeriod(row.original)?.[key];
             return (
-              <span
-                className={`font-mono-num text-[11px] font-bold ${val > 0 ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[var(--ink-faint)]"}`}
-              >
-                {fmtInt(val)}
-              </span>
+              <TaskWithVolCell
+                tasks={c?.rev ?? 0}
+                vol={c?.ofp ?? 0}
+                volLabel="OFP"
+                colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
+              />
             );
           },
         },
@@ -509,11 +537,18 @@ export function buildTrailingTaskColumns<T>(
         meta: { ...numMeta, groupStart: true },
         cell: ({ row }) => {
           const c = getCounts(row.original);
+          if (c.ofd !== undefined) {
+            return (
+              <TaskWithVolCell
+                tasks={c.fwd}
+                vol={c.ofd}
+                volLabel="OFD"
+                colorClass="text-[#4F46E5] dark:text-[#818CF8]"
+              />
+            );
+          }
           return (
-            <span
-              className="font-mono-num text-[11px] font-bold text-[#4F46E5] dark:text-[#818CF8]"
-              title={c.ofd !== undefined ? `OFD: ${fmtInt(c.ofd)}` : undefined}
-            >
+            <span className="font-mono-num text-[11px] font-bold text-[#4F46E5] dark:text-[#818CF8]">
               {fmtInt(c.fwd)}
             </span>
           );
@@ -526,11 +561,18 @@ export function buildTrailingTaskColumns<T>(
         meta: numMeta,
         cell: ({ row }) => {
           const c = getCounts(row.original);
+          if (c.ofp !== undefined) {
+            return (
+              <TaskWithVolCell
+                tasks={c.rev}
+                vol={c.ofp}
+                volLabel="OFP"
+                colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
+              />
+            );
+          }
           return (
-            <span
-              className="font-mono-num text-[11px] font-bold text-[#0F766E] dark:text-[#2DD4BF]"
-              title={c.ofp !== undefined ? `OFP: ${fmtInt(c.ofp)}` : undefined}
-            >
+            <span className="font-mono-num text-[11px] font-bold text-[#0F766E] dark:text-[#2DD4BF]">
               {fmtInt(c.rev)}
             </span>
           );
