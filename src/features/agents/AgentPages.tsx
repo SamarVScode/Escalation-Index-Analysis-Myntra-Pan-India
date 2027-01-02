@@ -18,7 +18,7 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { CopyButton } from "@/components/ui/Badges";
 import { PageHeader, ProfileTabs, SectionCard } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
-import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
+import { Category3Card, ProfileCat3BreakdownModal, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
 import { buildAgentPeriodColumnGroups } from "@/components/tables/periodEiColumns";
@@ -366,6 +366,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
   const sp = useSearchParams();
   const { startDate, endDate } = useWorkspace();
   const [tab, setTab] = useProfileTab(AGENT_PROFILE_TABS, "overview");
+  const [cat3ModalCat, setCat3ModalCat] = useState<string | null>(null);
   const name = sp.get("name") || "";
   const dc = sp.get("dc") || undefined;
   const looksLikeCasper = Boolean(agentId && (name || /^\d+$/.test(agentId)));
@@ -539,6 +540,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
                 name: c.category_3,
                 sub: `${c.leg === "REVERSE" ? "Reverse" : "Forward"} · ${Number(c.share_pct || 0).toFixed(1)}% share`,
                 primary: fmtInt(c.task_count),
+                onClick: () => setCat3ModalCat(c.category_3),
               }))}
             />
             <Top3MiniCard
@@ -595,6 +597,21 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
         >
           <RawTicketsTable rows={data?.raw_rows || []} defaultPageSize={20} maxHeightClass="max-h-[540px]" loading={isLoading} fetching={isFetching} />
         </SectionCard>
+      )}
+
+      {cat3ModalCat && (
+        <ProfileCat3BreakdownModal
+          category3={cat3ModalCat}
+          profileLevel="agent"
+          scope={{
+            casper_fhr_id: displayCasper || undefined,
+            agent_name: displayName || undefined,
+            dexter: agent?.dexter || undefined,
+          }}
+          contextLabel={displayName}
+          initialTab="tickets"
+          onClose={() => setCat3ModalCat(null)}
+        />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -15,13 +15,14 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { isDirectParentDc } from "@/components/ui/Badges";
 import { PageHeader, RankedNumbersCard, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
-import { ProfileTrendCard, Top3MiniCard, type MiniTopItem } from "@/components/layout/ProfileSections";
+import { ProfileCat3BreakdownModal, ProfileTrendCard, Top3MiniCard, type MiniTopItem } from "@/components/layout/ProfileSections";
 import { DonutChart, getDistinctCatColor } from "@/components/charts/Charts";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
 import { buildPeriodEiColumnGroups } from "@/components/tables/periodEiColumns";
 
 export function OverviewView() {
   const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, filters, periodEiMatrix } = useWorkspace();
+  const [cat3ModalCat, setCat3ModalCat] = useState<string | null>(null);
   const s = filteredModel?.summary;
 
   const agentTopQuery = useAgentAnalytics(
@@ -288,7 +289,7 @@ export function OverviewView() {
         <div className="min-w-0 xl:col-span-4">
           <RankedNumbersCard
             title="Top Category 3 Drivers"
-            subtitle="DELAYED_DELIVERY excluded from EI"
+            subtitle="DELAYED_DELIVERY excluded from EI · Click for tracking IDs"
             valueLabel="Tasks · Share"
             emptyText="No categories."
             items={topCats.map((c, idx) => ({
@@ -298,6 +299,7 @@ export function OverviewView() {
               value: c.task_count,
               sharePct: (Number(c.task_count) / totalCatTasks) * 100,
               color: getDistinctCatColor(idx),
+              onClick: () => setCat3ModalCat(c.category_3),
             }))}
           />
         </div>
@@ -329,6 +331,24 @@ export function OverviewView() {
             </SectionCard>
           </div>
       </div>
+
+      {cat3ModalCat && (
+        <ProfileCat3BreakdownModal
+          category3={cat3ModalCat}
+          profileLevel="overview"
+          scope={{
+            region: filters.region || undefined,
+            cl: filters.cl || undefined,
+            al: filters.al || undefined,
+            source_dc: filters.source_dc || undefined,
+            dexter: filters.dexter || undefined,
+            leg: filters.leg || undefined,
+          }}
+          contextLabel="Overview"
+          initialTab="tickets"
+          onClose={() => setCat3ModalCat(null)}
+        />
+      )}
     </div>
   );
 }

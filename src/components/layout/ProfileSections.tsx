@@ -12,12 +12,13 @@ import {
   type DailyTrendRow,
 } from "@/lib/contracts/escalation";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { useCategory3Detail } from "@/lib/api/hooks";
+import { useCategory3Detail, useRawTicketSearch } from "@/lib/api/hooks";
 import { calcWeightedEI, fmtInt, isSafetyCat3 } from "@/lib/aggregation/math";
 import { CHART_PALETTE, getDistinctCatColor } from "@/components/charts/Charts";
 import { DataTable } from "@/components/data-table/DataTable";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { ProfileTabs, SectionCard } from "@/components/layout/PageChrome";
+import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { TopAgentsTable } from "@/components/tables/TopAgentsTable";
 import { SharePill } from "@/components/tables/periodEiColumns";
 import { EiBadge, LegBadge, LoadingOverlay } from "@/components/ui/Badges";
@@ -277,6 +278,7 @@ export interface MiniTopItem {
   secondary?: string;
   secondaryLabel?: string;
   href?: string;
+  onClick?: () => void;
   breach?: boolean;
   secondaryBreach?: boolean;
 }
@@ -451,6 +453,18 @@ export function Top3MiniCard({
                 </div>
               </div>
             );
+            if (it.onClick) {
+              return (
+                <button
+                  key={it.key}
+                  type="button"
+                  onClick={it.onClick}
+                  className="block w-full min-w-0 max-w-full cursor-pointer overflow-hidden px-3 py-2 text-left transition-colors hover:bg-[var(--accent-soft)]"
+                >
+                  {inner}
+                </button>
+              );
+            }
             if (it.href) {
               return (
                 <AppLink
@@ -475,51 +489,78 @@ export function Top3MiniCard({
 }
 
 export type ProfileLevel = "region" | "cl" | "al" | "source_dc" | "dexter" | "agent";
-type Cat3ModalTab = "cls" | "als" | "dcs" | "dexters" | "agents";
+export type Cat3ModalLevel = ProfileLevel | "overview";
+export type Cat3ModalTab = "tickets" | "cls" | "als" | "dcs" | "dexters" | "agents";
 
-const MODAL_TABS_BY_LEVEL: Record<Exclude<ProfileLevel, "agent">, { id: Cat3ModalTab; label: string }[]> = {
+export interface Cat3ModalScope {
+  region?: string;
+  cl?: string;
+  al?: string;
+  source_dc?: string;
+  dexter?: string;
+  casper_fhr_id?: string;
+  agent_name?: string;
+  leg?: string;
+}
+
+const MODAL_TABS_BY_LEVEL: Record<Cat3ModalLevel, { id: Cat3ModalTab; label: string }[]> = {
+  overview: [
+    { id: "tickets", label: "Tickets" },
+    { id: "cls", label: "CLs" },
+    { id: "als", label: "ALs" },
+    { id: "dcs", label: "Source DCs" },
+    { id: "dexters", label: "Dexters" },
+  ],
   region: [
+    { id: "tickets", label: "Tickets" },
     { id: "cls", label: "CLs" },
     { id: "als", label: "ALs" },
   ],
-  cl: [{ id: "als", label: "ALs" }],
+  cl: [
+    { id: "tickets", label: "Tickets" },
+    { id: "als", label: "ALs" },
+  ],
   al: [
+    { id: "tickets", label: "Tickets" },
     { id: "dcs", label: "Source DCs" },
     { id: "dexters", label: "Dexters" },
   ],
   source_dc: [
+    { id: "tickets", label: "Tickets" },
     { id: "dexters", label: "Dexters" },
     { id: "agents", label: "Agents" },
   ],
-  dexter: [{ id: "agents", label: "Agents" }],
+  dexter: [
+    { id: "tickets", label: "Tickets" },
+    { id: "agents", label: "Agents" },
+  ],
+  agent: [{ id: "tickets", label: "Tickets" }],
 };
 
-function ProfileCat3BreakdownModal({
+export function ProfileCat3BreakdownModal({
   category3,
   profileLevel,
   scope,
   contextLabel,
+  initialTab,
   onClose,
 }: {
   category3: string;
-  profileLevel: Exclude<ProfileLevel, "agent">;
-  scope?: {
-    region?: string;
-    cl?: string;
-    al?: string;
-    source_dc?: string;
-    dexter?: string;
-  };
+  profileLevel: Cat3ModalLevel;
+  scope?: Cat3ModalScope;
   contextLabel: string;
+  initialTab?: Cat3ModalTab;
   onClose: () => void;
 }) {
   const { startDate, endDate, anchorYmd } = useWorkspace();
   const allowedTabs = MODAL_TABS_BY_LEVEL[profileLevel];
-  const [activeTab, setActiveTab] = useState<Cat3ModalTab>(allowedTabs[0].id);
+  const resolvedInitialTab: Cat3ModalTab =
+    initialTab && allowedTabs.some((t) => t.id === initialTab) ? initialTab : allowedTabs[0].id;
+  const [activeTab, setActiveTab] = useState<Cat3ModalTab>(resolvedInitialTab);
 
   useEffect(() => {
-    setActiveTab(MODAL_TABS_BY_LEVEL[profileLevel][0].id);
-  }, [profileLevel, category3]);
+    setActiveTab(resolvedInitialTab);
+  }, [resolvedInitialTab, category3]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -528,6 +569,31 @@ function ProfileCat3BreakdownModal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  const hasValidCasper = Boolean(
+    scope?.casper_fhr_id && scope.casper_fhr_id.toUpperCase() !== "NA"
+  );
+  const needsTickets = activeTab === "tickets";
+  const needsDetail = profileLevel !== "agent" && activeTab !== "tickets";
+
+  const ticketsQuery = useRawTicketSearch(
+    {
+      start_date: startDate,
+      end_date: endDate,
+      category_3: category3,
+      region: scope?.region || undefined,
+      cl: scope?.cl || undefined,
+      al: scope?.al || undefined,
+      source_dc: scope?.source_dc || undefined,
+      dexter: scope?.dexter || undefined,
+      casper_fhr_id: hasValidCasper ? scope?.casper_fhr_id : undefined,
+      agent_name: !hasValidCasper && scope?.agent_name ? scope.agent_name : undefined,
+      leg_flag: scope?.leg || undefined,
+      exclude_delayed: false,
+      limit: 200,
+    },
+    Boolean(needsTickets && category3 && startDate && endDate)
+  );
 
   const query = useCategory3Detail(
     category3,
@@ -542,11 +608,17 @@ function ProfileCat3BreakdownModal({
       anchor_date: anchorYmd || undefined,
       raw_limit: 0,
     },
-    Boolean(category3 && startDate && endDate)
+    Boolean(needsDetail && category3 && startDate && endDate)
   );
 
   const data = query.data;
-  const leg = (data?.leg || "FORWARD").toUpperCase();
+  const ticketsRows = ticketsQuery.data?.rows || [];
+  const ticketsTotalCount = ticketsQuery.data?.total_count ?? ticketsQuery.data?.count ?? 0;
+  const rawLeg = data?.leg || ticketsRows[0]?.leg_flag || scope?.leg || "FORWARD";
+  const leg = String(rawLeg).toUpperCase();
+  const isDelayed = Boolean(
+    data?.is_delayed || leg === "DELAYED_DELIVERY" || leg === "DELAYED DELIVERY"
+  );
   const threshold = leg === "REVERSE" ? REV_EI_THRESHOLD : FWD_EI_THRESHOLD;
   const volLabel = leg === "REVERSE" ? "OFP" : "OFD";
   const numMeta = { numeric: true } as const;
@@ -621,40 +693,68 @@ function ProfileCat3BreakdownModal({
   const dcCols = useMemo(() => makeCols("source_dc"), [leg, threshold, volLabel]);
   const dexCols = useMemo(() => makeCols("dexter"), [leg, threshold, volLabel]);
 
-  const tabCount = (id: Cat3ModalTab): number | string => {
+  const tabCount = (id: Cat3ModalTab): number | string | undefined => {
+    if (id === "tickets") {
+      if (ticketsQuery.isLoading && !ticketsQuery.data) return "…";
+      return ticketsQuery.data ? ticketsTotalCount : undefined;
+    }
     if (query.isLoading) return "…";
-    if (id === "cls") return data?.by_cl?.length || 0;
-    if (id === "als") return data?.by_al?.length || 0;
-    if (id === "dcs") return data?.by_source_dc?.length || 0;
-    if (id === "dexters") return data?.by_dexter?.length || 0;
-    return data?.top_agents?.length || 0;
+    if (!data) return undefined;
+    if (id === "cls") return data.by_cl?.length || 0;
+    if (id === "als") return data.by_al?.length || 0;
+    if (id === "dcs") return data.by_source_dc?.length || 0;
+    if (id === "dexters") return data.by_dexter?.length || 0;
+    return data.top_agents?.length || 0;
   };
 
+  const isTicketsTab = activeTab === "tickets";
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[1px] sm:p-4">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[1px] sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${category3} breakdown`}
+    >
       <div className="absolute inset-0" onClick={onClose} />
-      <div className="relative z-10 flex max-h-[88vh] w-full max-w-[920px] flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl">
+      <div className="animate-modal-in relative z-10 flex max-h-[88vh] w-full max-w-[960px] flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-4 py-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--accent)]">
                 {contextLabel}
               </span>
-              <LegBadge leg={data?.is_delayed ? "DELAYED_DELIVERY" : leg} />
+              <LegBadge leg={isDelayed ? "DELAYED_DELIVERY" : leg} />
               <h3 className="truncate text-[14.5px] font-extrabold text-[var(--ink-primary)]">{category3}</h3>
             </div>
             <p className="mt-0.5 text-[11.5px] text-[var(--ink-muted)]">
-              {startDate} to {endDate} · {query.isLoading ? "Loading…" : `${fmtInt(data?.summary?.task_count)} tasks`}
+              {startDate} to {endDate} ·{" "}
+              {isTicketsTab
+                ? ticketsQuery.isLoading && !ticketsQuery.data
+                  ? "Loading…"
+                  : `${fmtInt(ticketsTotalCount)} tracking IDs`
+                : query.isLoading
+                ? "Loading…"
+                : `${fmtInt(data?.summary?.task_count)} tasks`}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Category 3 breakdown"
-            className="shrink-0 cursor-pointer rounded-md p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <AppLink
+              href={`/cat3/${encodeURIComponent(category3)}`}
+              onClick={onClose}
+              className="inline-flex shrink-0 items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent)] transition-opacity hover:opacity-90"
+            >
+              Full Cat 3 →
+            </AppLink>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Category 3 breakdown"
+              className="shrink-0 cursor-pointer rounded-md p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {allowedTabs.length > 1 && (
@@ -668,76 +768,112 @@ function ProfileCat3BreakdownModal({
         )}
 
         <div className="relative flex-1 overflow-y-auto p-3 sm:p-4">
-          <LoadingOverlay active={query.isLoading} message="Loading breakdown..." />
-          {query.isError ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] p-3 text-[12px] text-[var(--rose)]">
-              <span>Failed to load breakdown.</span>
-              <button
-                type="button"
-                onClick={() => void query.refetch()}
-                className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-bold"
-              >
-                Retry
-              </button>
-            </div>
-          ) : activeTab === "cls" ? (
-            <DataTable
-              data={data?.by_cl || []}
-              columns={clCols}
-              initialSorting={[{ id: "task_count", desc: true }]}
-              searchable
-              searchPlaceholder="Search CL..."
-              defaultPageSize={15}
-              maxHeightClass="max-h-[440px]"
-              loading={query.isLoading}
-              emptyText="No CLs recorded for this Category 3."
-            />
-          ) : activeTab === "als" ? (
-            <DataTable
-              data={data?.by_al || []}
-              columns={alCols}
-              initialSorting={[{ id: "task_count", desc: true }]}
-              searchable
-              searchPlaceholder="Search AL..."
-              defaultPageSize={15}
-              maxHeightClass="max-h-[440px]"
-              loading={query.isLoading}
-              emptyText="No ALs recorded for this Category 3."
-            />
-          ) : activeTab === "dcs" ? (
-            <DataTable
-              data={data?.by_source_dc || []}
-              columns={dcCols}
-              initialSorting={[{ id: "task_count", desc: true }]}
-              searchable
-              searchPlaceholder="Search Source DC..."
-              defaultPageSize={15}
-              maxHeightClass="max-h-[440px]"
-              loading={query.isLoading}
-              emptyText="No Source DCs recorded for this Category 3."
-            />
-          ) : activeTab === "dexters" ? (
-            <DataTable
-              data={data?.by_dexter || []}
-              columns={dexCols}
-              initialSorting={[{ id: "task_count", desc: true }]}
-              searchable
-              searchPlaceholder="Search Dexter, Source DC..."
-              defaultPageSize={15}
-              maxHeightClass="max-h-[440px]"
-              loading={query.isLoading}
-              emptyText="No Dexters recorded for this Category 3."
-            />
+          {isTicketsTab ? (
+            <>
+              <LoadingOverlay active={ticketsQuery.isLoading} message="Loading tracking IDs..." />
+              {ticketsQuery.isError ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] p-3 text-[12px] text-[var(--rose)]">
+                  <span>Failed to load raw tracking IDs.</span>
+                  <button
+                    type="button"
+                    onClick={() => void ticketsQuery.refetch()}
+                    className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-bold"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <RawTicketsTable
+                    rows={ticketsRows}
+                    defaultPageSize={15}
+                    maxHeightClass="max-h-[440px]"
+                    loading={ticketsQuery.isLoading}
+                    fetching={ticketsQuery.isFetching}
+                    emptyText="No raw tracking IDs found for this range (raw tickets are retained for the current week)."
+                  />
+                  {ticketsTotalCount > ticketsRows.length && (
+                    <p className="mt-2 text-right text-[11px] font-medium text-[var(--ink-muted)]">
+                      Showing first {fmtInt(ticketsRows.length)} of {fmtInt(ticketsTotalCount)} tracking IDs
+                    </p>
+                  )}
+                </>
+              )}
+            </>
           ) : (
-            <TopAgentsTable
-              agents={data?.top_agents || []}
-              showDexter={profileLevel === "source_dc"}
-              scopeSourceDc={scope?.source_dc}
-              scopeDexter={scope?.dexter}
-              defaultPageSize={15}
-              loading={query.isLoading}
-              fetching={query.isFetching}
-            />
+            <>
+              <LoadingOverlay active={query.isLoading} message="Loading breakdown..." />
+              {query.isError ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] p-3 text-[12px] text-[var(--rose)]">
+                  <span>Failed to load breakdown.</span>
+                  <button
+                    type="button"
+                    onClick={() => void query.refetch()}
+                    className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-bold"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : activeTab === "cls" ? (
+                <DataTable
+                  data={data?.by_cl || []}
+                  columns={clCols}
+                  initialSorting={[{ id: "task_count", desc: true }]}
+                  searchable
+                  searchPlaceholder="Search CL..."
+                  defaultPageSize={15}
+                  maxHeightClass="max-h-[440px]"
+                  loading={query.isLoading}
+                  emptyText="No CLs recorded for this Category 3."
+                />
+              ) : activeTab === "als" ? (
+                <DataTable
+                  data={data?.by_al || []}
+                  columns={alCols}
+                  initialSorting={[{ id: "task_count", desc: true }]}
+                  searchable
+                  searchPlaceholder="Search AL..."
+                  defaultPageSize={15}
+                  maxHeightClass="max-h-[440px]"
+                  loading={query.isLoading}
+                  emptyText="No ALs recorded for this Category 3."
+                />
+              ) : activeTab === "dcs" ? (
+                <DataTable
+                  data={data?.by_source_dc || []}
+                  columns={dcCols}
+                  initialSorting={[{ id: "task_count", desc: true }]}
+                  searchable
+                  searchPlaceholder="Search Source DC..."
+                  defaultPageSize={15}
+                  maxHeightClass="max-h-[440px]"
+                  loading={query.isLoading}
+                  emptyText="No Source DCs recorded for this Category 3."
+                />
+              ) : activeTab === "dexters" ? (
+                <DataTable
+                  data={data?.by_dexter || []}
+                  columns={dexCols}
+                  initialSorting={[{ id: "task_count", desc: true }]}
+                  searchable
+                  searchPlaceholder="Search Dexter, Source DC..."
+                  defaultPageSize={15}
+                  maxHeightClass="max-h-[440px]"
+                  loading={query.isLoading}
+                  emptyText="No Dexters recorded for this Category 3."
+                />
+              ) : (
+                <TopAgentsTable
+                  agents={data?.top_agents || []}
+                  showDexter={profileLevel === "source_dc"}
+                  scopeSourceDc={scope?.source_dc}
+                  scopeDexter={scope?.dexter}
+                  defaultPageSize={15}
+                  loading={query.isLoading}
+                  fetching={query.isFetching}
+                />
+              )}
+            </>
           )}
         </div>
       </div>

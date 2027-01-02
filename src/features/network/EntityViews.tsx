@@ -20,7 +20,7 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { DataStatusBadge, DirectDcBadge, EiBadge, isDirectParentDc } from "@/components/ui/Badges";
 import { MetricKpiStrip, PageHeader, ProfileTabs, SectionCard, SummaryKpiStrip } from "@/components/layout/PageChrome";
 import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
-import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
+import { Category3Card, ProfileCat3BreakdownModal, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { TopAgentsTable, agentProfileHref } from "@/components/tables/TopAgentsTable";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { buildPeriodEiColumnGroups } from "@/components/tables/periodEiColumns";
@@ -43,35 +43,6 @@ function sourceDcColumns(periodEiMatrix?: PeriodEiMatrixResponse): ColumnDef<Sou
           {row.original.source_dc}
         </AppLink>
       ),
-    },
-    { accessorKey: "region", header: "Region" },
-    {
-      accessorKey: "al",
-      header: "AL",
-      cell: ({ getValue }) => {
-        const al = String(getValue() || "");
-        return al && al !== "Unassigned" ? (
-          <AppLink href={`/al/${encodeURIComponent(al)}`} className="hover:text-[var(--accent)] hover:underline">
-            {al}
-          </AppLink>
-        ) : (
-          <span className="text-[var(--ink-faint)]">—</span>
-        );
-      },
-    },
-    {
-      accessorKey: "cl",
-      header: "CL",
-      cell: ({ getValue }) => {
-        const cl = String(getValue() || "");
-        return cl && cl !== "Unassigned" ? (
-          <AppLink href={`/cl/${encodeURIComponent(cl)}`} className="hover:text-[var(--accent)] hover:underline">
-            {cl}
-          </AppLink>
-        ) : (
-          <span className="text-[var(--ink-faint)]">—</span>
-        );
-      },
     },
     {
       id: "child_dexters",
@@ -134,8 +105,6 @@ function dexterDirectoryColumns(periodEiMatrix?: PeriodEiMatrixResponse): Column
         </AppLink>
       ),
     },
-    { accessorKey: "al", header: "AL" },
-    { accessorKey: "cl", header: "CL" },
     ...buildPeriodEiColumnGroups<DexterRow>(
       (r) => periodEiMatrix?.by_dexter?.[r.dexter],
       periodEiMatrix?.periods
@@ -218,6 +187,7 @@ export function SourceDCListView() {
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
   const { startDate, endDate, anchorYmd, datesReady } = useWorkspace();
   const [tab, setTab] = useProfileTab(SOURCE_DC_TABS, "overview");
+  const [cat3ModalCat, setCat3ModalCat] = useState<string | null>(null);
   const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate, 0);
   const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, Boolean(datesReady && anchorYmd));
   const periodEiMatrix = periodEiQuery.data;
@@ -375,7 +345,7 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
                 name: c.category_3,
                 sub: `${c.leg === "REVERSE" ? "Reverse" : "Forward"} · ${Number(c.share_pct || 0).toFixed(1)}% share`,
                 primary: fmtInt(c.task_count),
-                href: `/cat3/${encodeURIComponent(c.category_3)}`,
+                onClick: () => setCat3ModalCat(c.category_3),
               }))}
             />
           </div>
@@ -454,6 +424,17 @@ export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
             fetching={ticketsQuery.isFetching}
           />
         </SectionCard>
+      )}
+
+      {cat3ModalCat && (
+        <ProfileCat3BreakdownModal
+          category3={cat3ModalCat}
+          profileLevel="source_dc"
+          scope={{ source_dc: sourceDc }}
+          contextLabel={sourceDc}
+          initialTab="tickets"
+          onClose={() => setCat3ModalCat(null)}
+        />
       )}
     </div>
   );
@@ -556,6 +537,7 @@ export function DextersListView() {
 export function DexterProfileView({ dexter }: { dexter: string }) {
   const { startDate, endDate } = useWorkspace();
   const [tab, setTab] = useProfileTab(DEXTER_TABS, "overview");
+  const [cat3ModalCat, setCat3ModalCat] = useState<string | null>(null);
   const { data, isLoading, isFetching } = useHubDetail(dexter, startDate, endDate, 0);
   const ticketsQuery = useRawTicketSearch(
     { start_date: startDate, end_date: endDate, dexter, exclude_delayed: false, limit: 500 },
@@ -656,7 +638,7 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
                 name: c.category_3,
                 sub: `${c.leg === "REVERSE" ? "Reverse" : "Forward"} · ${Number(c.share_pct || 0).toFixed(1)}% share`,
                 primary: fmtInt(c.task_count),
-                href: `/cat3/${encodeURIComponent(c.category_3)}`,
+                onClick: () => setCat3ModalCat(c.category_3),
               }))}
             />
           </div>
@@ -712,6 +694,17 @@ export function DexterProfileView({ dexter }: { dexter: string }) {
             fetching={ticketsQuery.isFetching}
           />
         </SectionCard>
+      )}
+
+      {cat3ModalCat && (
+        <ProfileCat3BreakdownModal
+          category3={cat3ModalCat}
+          profileLevel="dexter"
+          scope={{ dexter }}
+          contextLabel={dexter}
+          initialTab="tickets"
+          onClose={() => setCat3ModalCat(null)}
+        />
       )}
     </div>
   );
