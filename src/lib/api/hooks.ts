@@ -202,6 +202,7 @@ export function useWeeklyMatrix(params: QueryParams, enabled = true) {
   const hasSearch = Boolean(params.q && String(params.q).trim());
   const offsetNum = Number(params.offset || 0);
   const limitNum = Number(params.limit || 0);
+  const hasDateScope = Boolean((params.start_date && params.end_date) || params.anchor_date);
   const useSessionCache = !hasSearch && offsetNum === 0 && limitNum > 0 && limitNum <= 200;
   return useQuery({
     queryKey: ["esc", "weekly", params],
@@ -209,7 +210,7 @@ export function useWeeklyMatrix(params: QueryParams, enabled = true) {
       useSessionCache
         ? fetchEscJsonCached("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal)
         : fetchEscJson("e2e-task/escalation-hub-weekly", HubWeeklyResponseSchema, params, signal),
-    enabled: Boolean(enabled && params.start_date && params.end_date),
+    enabled: Boolean(enabled && hasDateScope),
     placeholderData: keepPreviousData,
     staleTime: DAILY_STALE_TIME,
     gcTime: DAILY_GC_TIME,

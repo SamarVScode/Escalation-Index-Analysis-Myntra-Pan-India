@@ -134,6 +134,30 @@ export function TopAgentsTable({
           </AppLink>
         ),
       },
+    ];
+
+    if (showDexter) {
+      cols.push({
+        accessorKey: "dexter",
+        header: "Dexter",
+        cell: ({ getValue }) => {
+          const dx = String(getValue() || "").trim();
+          return dx ? (
+            <AppLink
+              href={`/dexters/${encodeURIComponent(dx)}`}
+              title={dx}
+              className="inline-block max-w-[120px] truncate align-bottom text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline"
+            >
+              {dx}
+            </AppLink>
+          ) : (
+            <span className="text-[var(--ink-faint)]">—</span>
+          );
+        },
+      });
+    }
+
+    cols.push(
       ...buildAgentPeriodColumnGroups<TopAgentRow>(
         (r) => getRowPeriod(r),
         resolvedPeriods,
@@ -147,28 +171,8 @@ export function TopAgentsTable({
           },
           contextLabel: r.agent_name,
         })
-      ),
-    ];
-
-    if (showDexter) {
-      cols.push({
-        accessorKey: "dexter",
-        header: "Dexter",
-        cell: ({ getValue }) => {
-          const dx = String(getValue() || "").trim();
-          return dx ? (
-            <AppLink
-              href={`/dexters/${encodeURIComponent(dx)}`}
-              className="text-[var(--ink-secondary)] hover:text-[var(--accent)] hover:underline"
-            >
-              {dx}
-            </AppLink>
-          ) : (
-            <span className="text-[var(--ink-faint)]">—</span>
-          );
-        },
-      });
-    }
+      )
+    );
 
     if (showSourceDc) {
       cols.push({

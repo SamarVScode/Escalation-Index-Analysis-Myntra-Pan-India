@@ -291,6 +291,19 @@ export function AgentsListView() {
           </AppLink>
         ),
       },
+      {
+        accessorKey: "dc",
+        header: "Dexter",
+        cell: ({ row }) => (
+          <AppLink
+            href={`/dexters/${encodeURIComponent(row.original.dc)}`}
+            title={row.original.dc}
+            className="inline-block max-w-[120px] truncate align-bottom hover:text-[var(--accent)] hover:underline"
+          >
+            {row.original.dc}
+          </AppLink>
+        ),
+      },
       ...buildAgentPeriodColumnGroups<AgentEntityRow>(
         (r) => r.period_ei,
         periodMeta,
@@ -316,19 +329,6 @@ export function AgentsListView() {
             className="inline-block max-w-[120px] truncate align-bottom hover:text-[var(--accent)] hover:underline"
           >
             {row.original.source_dc}
-          </AppLink>
-        ),
-      },
-      {
-        accessorKey: "dc",
-        header: "Dexter",
-        cell: ({ row }) => (
-          <AppLink
-            href={`/dexters/${encodeURIComponent(row.original.dc)}`}
-            title={row.original.dc}
-            className="inline-block max-w-[120px] truncate align-bottom hover:text-[var(--accent)] hover:underline"
-          >
-            {row.original.dc}
           </AppLink>
         ),
       },

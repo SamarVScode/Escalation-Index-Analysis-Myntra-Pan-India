@@ -319,7 +319,34 @@ export const WeeklyWeekMetaSchema = z.object({
   calendar_days: z.number().optional().default(7),
 });
 
+export const WeeklyDayMetaSchema = z.object({
+  date: z.string().optional(),
+  report_date: z.string().optional(),
+  day_key: z.string().optional(),
+  day_name: z.string().default(""),
+  short_label: z.string().optional(),
+  short_date: z.string().optional(),
+  day_num: z.union([z.number(), z.string()]).optional(),
+  label: z.string().optional(),
+  has_data: z.boolean().optional().default(true),
+  is_future: z.boolean().optional(),
+});
+
+export const WeeklyChipCountsSchema = z.object({
+  all: z.number().optional().default(0),
+  chronic: z.number().optional().default(0),
+  new_breach: z.number().optional().default(0),
+  new: z.number().optional(),
+  recovered: z.number().optional().default(0),
+  worsening: z.number().optional().default(0),
+  high_fwd: z.number().optional().default(0),
+  high_rev: z.number().optional().default(0),
+});
+
 export const WeeklyCellSchema = z.object({
+  date: z.string().optional(),
+  day_name: z.string().optional(),
+  has_data: z.boolean().optional(),
   ofd: z.number().default(0),
   forward_task: z.number().default(0),
   fwd_task_per_1k: z.number().nullable().default(null),
@@ -351,17 +378,30 @@ export const WeeklyEntityRowSchema = z.object({
   fwd_breach_weeks: z.number().default(0),
   rev_breach_weeks: z.number().default(0),
   breach_weeks: z.number().default(0),
+  fwd_breach_days: z.number().optional().default(0),
+  rev_breach_days: z.number().optional().default(0),
+  breach_days: z.number().optional().default(0),
+  active_days: z.number().optional().default(0),
   wow_fwd_delta: z.number().nullable().default(null),
   wow_rev_delta: z.number().nullable().default(null),
   trend_dir: z.string().default("flat"),
   breach_status: z.string().default("healthy"),
-  weeks: z.record(z.string(), WeeklyCellSchema).optional().default({}),
+  weeks: z.record(z.string(), WeeklyCellSchema.nullable()).optional().default({}),
+  days: z.record(z.string(), WeeklyCellSchema.nullable()).optional().default({}),
 });
 
 export const HubWeeklyResponseSchema = z.object({
   success: z.boolean().optional().default(true),
   dimension: z.string(),
-  weeks: z.array(WeeklyWeekMetaSchema).default([]),
+  mode: z.string().optional(),
+  anchor_date: z.string().nullable().optional(),
+  week_start: z.string().optional(),
+  week_end: z.string().optional(),
+  week_label: z.string().optional(),
+  ingested_days: z.number().optional(),
+  weeks: z.array(WeeklyWeekMetaSchema).optional().default([]),
+  days: z.array(WeeklyDayMetaSchema).optional().default([]),
+  chip_counts: WeeklyChipCountsSchema.optional(),
   summary: SummaryKpiSchema.optional(),
   rows: z.array(WeeklyEntityRowSchema).default([]),
   total_count: z.number().optional(),
@@ -782,6 +822,9 @@ export type EscalationSummary = z.infer<typeof EscalationSummarySchema>;
 export type MatrixResponse = z.infer<typeof MatrixResponseSchema>;
 export type ScopedTrendResponse = z.infer<typeof ScopedTrendResponseSchema>;
 export type HubWeeklyResponse = z.infer<typeof HubWeeklyResponseSchema>;
+export type WeeklyDayMeta = z.infer<typeof WeeklyDayMetaSchema>;
+export type WeeklyCell = z.infer<typeof WeeklyCellSchema>;
+export type WeeklyChipCounts = z.infer<typeof WeeklyChipCountsSchema>;
 export type WeeklyEntityRow = z.infer<typeof WeeklyEntityRowSchema>;
 export type RawTicketRow = z.infer<typeof RawTicketRowSchema>;
 export type RawSearchResponse = z.infer<typeof RawSearchResponseSchema>;
