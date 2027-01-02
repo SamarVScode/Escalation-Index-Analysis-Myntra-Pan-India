@@ -35,7 +35,8 @@ export function OverviewView() {
       al: filters.al || undefined,
       source_dc: filters.source_dc || undefined,
       dexter: filters.dexter || undefined,
-      limit: 100,
+      lean: true,
+      limit: 10,
     },
     Boolean(startDate && endDate)
   );
@@ -260,8 +261,8 @@ export function OverviewView() {
               />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11.5px]">
-              <div className="rounded-md border border-[#c7d2fe] bg-[#eef2ff] px-2.5 py-1.5 dark:border-[#4f46e5]/40 dark:bg-[#4f46e5]/15">
-                <div className="flex items-center justify-between font-bold text-[#4F46E5] dark:text-[#A5B4FC]">
+              <div className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5">
+                <div className="flex items-center justify-between font-bold text-[var(--accent)]">
                   <span>Forward</span>
                   <span className="font-mono-num">{fwdShare}%</span>
                 </div>
@@ -272,8 +273,8 @@ export function OverviewView() {
                   OFD: {fmtInt(ofdTotal)}
                 </div>
               </div>
-              <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa] px-2.5 py-1.5 dark:border-[#0f766e]/50 dark:bg-[#0f766e]/20">
-                <div className="flex items-center justify-between font-bold text-[#0F766E] dark:text-[#5EEAD4]">
+              <div className="rounded-md border border-[var(--teal-border)] bg-[var(--teal-soft)] px-2.5 py-1.5">
+                <div className="flex items-center justify-between font-bold text-[var(--teal)]">
                   <span>Reverse</span>
                   <span className="font-mono-num">{revShare}%</span>
                 </div>

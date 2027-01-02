@@ -160,7 +160,7 @@ export function CopyButton({ text }: { text: string }) {
           setTimeout(() => setCopied(false), 1400);
         });
       }}
-      className="ml-1.5 inline-flex items-center gap-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--ink-muted)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+      className="ml-1.5 inline-flex items-center gap-0.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] transition-colors cursor-pointer"
       title={`Copy ${text}`}
     >
       {copied ? <Check className="h-2.5 w-2.5 text-[var(--emerald)]" /> : <Copy className="h-2.5 w-2.5" />}

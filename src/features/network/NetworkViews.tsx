@@ -135,7 +135,7 @@ function dexterColumns(periodEiMatrix?: PeriodEiMatrixResponse): ColumnDef<Dexte
 
 export function RegionsListView() {
   const { filteredModel, summaryLoading, summaryFetching, periodEiMatrix } = useWorkspace();
-  const rows = filteredModel?.by_region || [];
+  const rows = useMemo(() => filteredModel?.by_region || [], [filteredModel?.by_region]);
   const ranked = useMemo(
     () => [...rows].sort((a, b) => (b.fwd_task_per_1k ?? 0) - (a.fwd_task_per_1k ?? 0)).slice(0, 10),
     [rows]
@@ -160,8 +160,8 @@ export function RegionsListView() {
           contextLabel: r.region,
         })
       ),
-      { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "dexter_count", header: () => <span className="block text-right">Dexters</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "source_dc_count", header: "DCs", meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "dexter_count", header: "Dexters", meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
       { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
     ],
     [periodEiMatrix]
@@ -544,7 +544,7 @@ export function RegionProfileView({ region }: { region: string }) {
 
 export function CLListView() {
   const { filteredModel, summaryLoading, summaryFetching, periodEiMatrix } = useWorkspace();
-  const rows = filteredModel?.by_cl || [];
+  const rows = useMemo(() => filteredModel?.by_cl || [], [filteredModel?.by_cl]);
   const columns = useMemo<ColumnDef<CLRow, unknown>[]>(
     () => [
       { accessorKey: "cl", header: "CL", cell: ({ row }) => <AppLink href={`/cl/${encodeURIComponent(row.original.cl)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.cl}</AppLink> },
@@ -558,8 +558,8 @@ export function CLListView() {
           contextLabel: r.cl,
         })
       ),
-      { accessorKey: "al_count", header: () => <span className="block text-right">ALs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "al_count", header: "ALs", meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "source_dc_count", header: "DCs", meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
     ],
     [periodEiMatrix]
   );
@@ -885,7 +885,7 @@ export function CLProfileView({ cl }: { cl: string }) {
 
 export function ALListView() {
   const { filteredModel, summaryLoading, summaryFetching, periodEiMatrix } = useWorkspace();
-  const rows = filteredModel?.by_al || [];
+  const rows = useMemo(() => filteredModel?.by_al || [], [filteredModel?.by_al]);
   const columns = useMemo<ColumnDef<ALRow, unknown>[]>(
     () => [
       { accessorKey: "al", header: "AL", cell: ({ row }) => <AppLink href={`/al/${encodeURIComponent(row.original.al)}`} className="font-semibold text-[var(--accent)] hover:underline">{row.original.al}</AppLink> },
@@ -899,7 +899,7 @@ export function ALListView() {
           contextLabel: r.al,
         })
       ),
-      { accessorKey: "source_dc_count", header: () => <span className="block text-right">DCs</span>, meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "source_dc_count", header: "DCs", meta: baseNumeric, cell: ({ getValue }) => fmtInt(getValue() as number) },
     ],
     [periodEiMatrix]
   );

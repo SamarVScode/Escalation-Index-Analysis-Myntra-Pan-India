@@ -42,7 +42,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="antialiased selection:bg-blue-500/20">
+      <body className="antialiased">
         <AppProviders>
           <Suspense fallback={<div className="min-h-screen bg-[var(--bg-canvas)]" />}>
             <AppShell>{children}</AppShell>

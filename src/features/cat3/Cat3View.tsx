@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useProfileTab } from "@/hooks/useProfileTab";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -39,7 +39,7 @@ import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 export function Cat3View() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, setFilter, openPivotModal } = useWorkspace();
+  const { filteredModel, summaryLoading, summaryFetching, startDate, endDate, datesReady, setFilter, openPivotModal } = useWorkspace();
   const { startTransition } = useNavigationProgress();
 
   const [safetyOnly, setSafetyOnly] = useState(false);
@@ -50,7 +50,7 @@ export function Cat3View() {
   const [matrixPageSize, setMatrixPageSize] = useState(25);
   const [matrixColLimit, setMatrixColLimit] = useState<10 | 20>(10);
 
-  const matrix = useEscalationMatrix(matrixDim, startDate, endDate, true);
+  const matrix = useEscalationMatrix(matrixDim, startDate, endDate, datesReady);
 
   const allCats = useMemo(() => filteredModel?.by_category_3 || [], [filteredModel?.by_category_3]);
 
@@ -80,7 +80,7 @@ export function Cat3View() {
         cell: ({ row }) => (
           <div className="flex items-center gap-1.5">
             {isSafetyCat3(row.original.category_3) && (
-              <span className="inline-flex items-center rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--rose)]">
+              <span className="inline-flex items-center rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--rose)]">
                 SAFETY
               </span>
             )}
@@ -164,8 +164,8 @@ export function Cat3View() {
   );
 
   // Full paginated + searchable Cross-Pivot Matrix (no hardcoded .slice(0, 80)!)
-  const allMatrixCols = matrix.data?.columns || [];
-  const allMatrixRows = matrix.data?.rows || [];
+  const allMatrixCols = useMemo(() => matrix.data?.columns || [], [matrix.data?.columns]);
+  const allMatrixRows = useMemo(() => matrix.data?.rows || [], [matrix.data?.rows]);
   const matrixCols = useMemo(() => allMatrixCols.slice(0, matrixColLimit), [allMatrixCols, matrixColLimit]);
 
   const filteredMatrixRows = useMemo(() => {
@@ -454,7 +454,7 @@ export function Cat3View() {
                 type="button"
                 disabled={safeMatrixPage <= 0}
                 onClick={() => setMatrixPage(0)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
                 aria-label="First page"
               >
                 <ChevronsLeft className="h-3.5 w-3.5" />
@@ -463,7 +463,7 @@ export function Cat3View() {
                 type="button"
                 disabled={safeMatrixPage <= 0}
                 onClick={() => setMatrixPage((p) => Math.max(0, p - 1))}
-                className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Prev</span>
@@ -475,7 +475,7 @@ export function Cat3View() {
                 type="button"
                 disabled={safeMatrixPage >= matrixPageCount - 1}
                 onClick={() => setMatrixPage((p) => Math.min(matrixPageCount - 1, p + 1))}
-                className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <span className="hidden sm:inline">Next</span>
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -484,7 +484,7 @@ export function Cat3View() {
                 type="button"
                 disabled={safeMatrixPage >= matrixPageCount - 1}
                 onClick={() => setMatrixPage(matrixPageCount - 1)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
                 aria-label="Last page"
               >
                 <ChevronsRight className="h-3.5 w-3.5" />
@@ -501,14 +501,18 @@ const catNumMeta = { numeric: true } as const;
 const CAT3_DETAIL_TABS = ["overview", "regions", "cls", "als", "dcs", "dexters", "agents", "tickets"] as const;
 
 export function Cat3DetailView({ category3 }: { category3: string }) {
-  const { startDate, endDate, anchorYmd } = useWorkspace();
+  const { startDate, endDate, anchorYmd, anchorReady } = useWorkspace();
   const [tab, setTab] = useProfileTab(CAT3_DETAIL_TABS, "overview");
-  const { data, isLoading, isFetching, isError, error, refetch } = useCategory3Detail(category3, {
-    start_date: startDate,
-    end_date: endDate,
-    anchor_date: anchorYmd || undefined,
-    raw_limit: 0,
-  });
+  const { data, isLoading, isFetching, isError, error, refetch } = useCategory3Detail(
+    category3,
+    {
+      start_date: startDate,
+      end_date: endDate,
+      anchor_date: anchorYmd || undefined,
+      raw_limit: 0,
+    },
+    Boolean(anchorReady && category3 && startDate && endDate)
+  );
   const ticketsQuery = useRawTicketSearch(
     { start_date: startDate, end_date: endDate, category_3: category3, exclude_delayed: false, limit: 500 },
     tab === "tickets"
@@ -519,110 +523,111 @@ export function Cat3DetailView({ category3 }: { category3: string }) {
   const volLabel = leg === "REVERSE" ? "OFP" : "OFD";
   const s = data?.summary;
 
-  const makeDimCols = (
-    dim: "region" | "cl" | "al" | "source_dc" | "dexter"
-  ): ColumnDef<Cat3DimRow, unknown>[] => {
-    const base: ColumnDef<Cat3DimRow, unknown>[] = [];
-    if (dim === "region") {
-      base.push({
-        accessorKey: "region",
-        header: "Region",
-        cell: ({ row }) => (
-          <AppLink href={`/regions/${encodeURIComponent(row.original.region || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
-            {row.original.region}
-          </AppLink>
-        ),
-      });
-    } else if (dim === "cl") {
-      base.push(
-        {
-          accessorKey: "cl",
-          header: "CL",
+  const makeDimCols = useCallback(
+    (dim: "region" | "cl" | "al" | "source_dc" | "dexter"): ColumnDef<Cat3DimRow, unknown>[] => {
+      const base: ColumnDef<Cat3DimRow, unknown>[] = [];
+      if (dim === "region") {
+        base.push({
+          accessorKey: "region",
+          header: "Region",
           cell: ({ row }) => (
-            <AppLink href={`/cl/${encodeURIComponent(row.original.cl || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
-              {row.original.cl}
+            <AppLink href={`/regions/${encodeURIComponent(row.original.region || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+              {row.original.region}
             </AppLink>
           ),
-        },
-        { accessorKey: "regions", header: "Regions", cell: ({ getValue }) => <span className="text-[11.5px] text-[var(--ink-secondary)]">{((getValue() as string[]) || []).join(", ") || "—"}</span> }
-      );
-    } else if (dim === "al") {
-      base.push(
-        {
-          accessorKey: "al",
-          header: "AL",
-          cell: ({ row }) => (
-            <AppLink href={`/al/${encodeURIComponent(row.original.al || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
-              {row.original.al}
-            </AppLink>
-          ),
-        },
-        {
-          accessorKey: "cl",
-          header: "CL",
-          cell: ({ getValue }) => {
-            const v = String(getValue() || "");
-            return v && v !== "Unassigned" ? (
-              <AppLink href={`/cl/${encodeURIComponent(v)}`} className="hover:text-[var(--accent)] hover:underline">{v}</AppLink>
-            ) : "—";
+        });
+      } else if (dim === "cl") {
+        base.push(
+          {
+            accessorKey: "cl",
+            header: "CL",
+            cell: ({ row }) => (
+              <AppLink href={`/cl/${encodeURIComponent(row.original.cl || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+                {row.original.cl}
+              </AppLink>
+            ),
           },
-        }
-      );
-    } else if (dim === "source_dc") {
-      base.push(
-        {
-          accessorKey: "source_dc",
-          header: "Source DC",
-          cell: ({ row }) => (
-            <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
-              {row.original.source_dc}
-            </AppLink>
-          ),
-        },
-        { accessorKey: "region", header: "Region" },
-        { accessorKey: "al", header: "AL" },
-        { accessorKey: "cl", header: "CL" }
-      );
-    } else {
-      base.push(
-        {
-          accessorKey: "dexter",
-          header: "Dexter",
-          cell: ({ row }) => (
-            <AppLink href={`/dexters/${encodeURIComponent(row.original.dexter || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
-              {row.original.dexter}
-            </AppLink>
-          ),
-        },
-        {
-          accessorKey: "source_dc",
-          header: "Source DC",
-          cell: ({ row }) => (
-            <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} className="hover:text-[var(--accent)] hover:underline">
-              {row.original.source_dc}
-            </AppLink>
-          ),
-        },
-        { accessorKey: "al", header: "AL" },
-        { accessorKey: "cl", header: "CL" }
-      );
-    }
+          { accessorKey: "regions", header: "Regions", cell: ({ getValue }) => <span className="text-[11.5px] text-[var(--ink-secondary)]">{((getValue() as string[]) || []).join(", ") || "—"}</span> }
+        );
+      } else if (dim === "al") {
+        base.push(
+          {
+            accessorKey: "al",
+            header: "AL",
+            cell: ({ row }) => (
+              <AppLink href={`/al/${encodeURIComponent(row.original.al || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+                {row.original.al}
+              </AppLink>
+            ),
+          },
+          {
+            accessorKey: "cl",
+            header: "CL",
+            cell: ({ getValue }) => {
+              const v = String(getValue() || "");
+              return v && v !== "Unassigned" ? (
+                <AppLink href={`/cl/${encodeURIComponent(v)}`} className="hover:text-[var(--accent)] hover:underline">{v}</AppLink>
+              ) : "—";
+            },
+          }
+        );
+      } else if (dim === "source_dc") {
+        base.push(
+          {
+            accessorKey: "source_dc",
+            header: "Source DC",
+            cell: ({ row }) => (
+              <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+                {row.original.source_dc}
+              </AppLink>
+            ),
+          },
+          { accessorKey: "region", header: "Region" },
+          { accessorKey: "al", header: "AL" },
+          { accessorKey: "cl", header: "CL" }
+        );
+      } else {
+        base.push(
+          {
+            accessorKey: "dexter",
+            header: "Dexter",
+            cell: ({ row }) => (
+              <AppLink href={`/dexters/${encodeURIComponent(row.original.dexter || "")}`} className="font-semibold text-[var(--accent)] hover:underline">
+                {row.original.dexter}
+              </AppLink>
+            ),
+          },
+          {
+            accessorKey: "source_dc",
+            header: "Source DC",
+            cell: ({ row }) => (
+              <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} className="hover:text-[var(--accent)] hover:underline">
+                {row.original.source_dc}
+              </AppLink>
+            ),
+          },
+          { accessorKey: "al", header: "AL" },
+          { accessorKey: "cl", header: "CL" }
+        );
+      }
 
-    base.push(
-      { accessorKey: "task_count", header: () => <span className="block text-right">Tasks</span>, meta: catNumMeta, cell: ({ getValue }) => <span className="font-mono-num font-extrabold">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "share_pct", header: () => <span className="block text-right">Share %</span>, meta: catNumMeta, cell: ({ getValue }) => <SharePill value={getValue() as number} /> },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: catNumMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: catNumMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "ei_per_1k", header: () => <span className="block text-right">EI (/1k {volLabel})</span>, meta: catNumMeta, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={threshold} /> }
-    );
-    return base;
-  };
+      base.push(
+        { accessorKey: "task_count", header: () => <span className="block text-right">Tasks</span>, meta: catNumMeta, cell: ({ getValue }) => <span className="font-mono-num font-extrabold">{fmtInt(getValue() as number)}</span> },
+        { accessorKey: "share_pct", header: () => <span className="block text-right">Share %</span>, meta: catNumMeta, cell: ({ getValue }) => <SharePill value={getValue() as number} /> },
+        { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: catNumMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+        { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: catNumMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+        { accessorKey: "ei_per_1k", header: () => <span className="block text-right">EI (/1k {volLabel})</span>, meta: catNumMeta, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={threshold} /> }
+      );
+      return base;
+    },
+    [threshold, volLabel]
+  );
 
-  const regionCols = useMemo(() => makeDimCols("region"), [leg, threshold, volLabel]);
-  const clCols = useMemo(() => makeDimCols("cl"), [leg, threshold, volLabel]);
-  const alCols = useMemo(() => makeDimCols("al"), [leg, threshold, volLabel]);
-  const dcCols = useMemo(() => makeDimCols("source_dc"), [leg, threshold, volLabel]);
-  const dexCols = useMemo(() => makeDimCols("dexter"), [leg, threshold, volLabel]);
+  const regionCols = useMemo(() => makeDimCols("region"), [makeDimCols]);
+  const clCols = useMemo(() => makeDimCols("cl"), [makeDimCols]);
+  const alCols = useMemo(() => makeDimCols("al"), [makeDimCols]);
+  const dcCols = useMemo(() => makeDimCols("source_dc"), [makeDimCols]);
+  const dexCols = useMemo(() => makeDimCols("dexter"), [makeDimCols]);
 
   const trendLabels = (data?.daily_trend || []).map((d) => String(d.report_date).slice(5));
   const trendTasks = (data?.daily_trend || []).map((d) => Number(d.task_count) || 0);

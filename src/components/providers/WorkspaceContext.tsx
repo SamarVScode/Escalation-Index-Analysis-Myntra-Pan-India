@@ -40,12 +40,6 @@ export interface PivotModalContext {
   focusCat?: string;
 }
 
-export interface AgentDrawerTarget {
-  casper_fhr_id?: string;
-  agent_name?: string;
-  dc?: string;
-}
-
 interface WorkspaceContextValue {
   startDate: string;
   endDate: string;
@@ -55,6 +49,7 @@ interface WorkspaceContextValue {
   datesList: string[];
   dateRows: DateRow[];
   datesReady: boolean;
+  anchorReady: boolean;
   anchorYmd: string;
   periodEiMatrix: PeriodEiMatrixResponse | undefined;
   periodEiLoading: boolean;
@@ -87,14 +82,6 @@ interface WorkspaceContextValue {
 
   dexterMatrix: MatrixResponse | undefined;
   loadingScopedTrend: boolean;
-
-  drawerDexter: string | null;
-  openHubDrawer: (dexter: string) => void;
-  closeHubDrawer: () => void;
-
-  drawerAgent: AgentDrawerTarget | null;
-  openAgentDrawer: (agent: AgentDrawerTarget) => void;
-  closeAgentDrawer: () => void;
 
   pivotModal: PivotModalContext | null;
   openPivotModal: (ctx: PivotModalContext) => void;
@@ -184,7 +171,8 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
 
   // Wait for datesQuery before falling back to today's D-1 when URL omits dates,
   // preventing a double API wave (e.g. 2026-12-27 followed by 2026-12-26).
-  const datesReady = Boolean(urlStart && urlEnd) || !datesQuery.isLoading;
+  const anchorReady = !datesQuery.isLoading;
+  const datesReady = Boolean(urlStart && urlEnd) || anchorReady;
   const startDate = urlStart || (datesReady ? default1D.start : "");
   const endDate = urlEnd || (datesReady ? default1D.end : "");
   const activePreset: DatePresetKey | "" = urlPreset || (!urlStart && !urlEnd ? "1D" : "");
@@ -213,21 +201,6 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   );
 
   const globalQuery = searchParams.get("q") || "";
-  const drawerDexter = searchParams.get("hub") || null;
-  const agentIdParam = searchParams.get("agent_id") || "";
-  const agentNameParam = searchParams.get("agent_name") || "";
-  const agentDcParam = searchParams.get("agent_dc") || "";
-  const drawerAgent: AgentDrawerTarget | null = useMemo(
-    () =>
-      agentIdParam || agentNameParam
-        ? {
-            casper_fhr_id: agentIdParam || undefined,
-            agent_name: agentNameParam || undefined,
-            dc: agentDcParam || undefined,
-          }
-        : null,
-    [agentIdParam, agentNameParam, agentDcParam]
-  );
 
   const [pivotModal, setPivotModal] = useState<PivotModalContext | null>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -371,62 +344,6 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     [globalQuery, startTransition, updateUrlParams]
   );
 
-  const openHubDrawer = useCallback(
-    (dexter: string) => {
-      if (!dexter) return;
-      const base =
-        typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : searchStr;
-      const curPath = typeof window !== "undefined" ? window.location.pathname : pathname;
-      const cur = base ? `${curPath}?${base}` : curPath;
-      const sp = new URLSearchParams(base);
-      ["hub", "agent_id", "agent_name", "agent_dc"].forEach((k) => sp.delete(k));
-      const qs = sp.toString();
-      const target = `/dexters/${encodeURIComponent(dexter)}${qs ? `?${qs}` : ""}`;
-      if (target === cur) return;
-      startTransition(
-        `Loading Dexter profile: ${dexter}`,
-        "nav",
-        "Fetching profile metrics from database...",
-        target
-      );
-      router.push(target);
-    },
-    [pathname, router, searchStr, startTransition]
-  );
-
-  const closeHubDrawer = useCallback(() => undefined, []);
-
-  const openAgentDrawer = useCallback(
-    (agent: AgentDrawerTarget) => {
-      const cid = (agent.casper_fhr_id || "").trim();
-      const aname = (agent.agent_name || "").trim();
-      if (!cid && !aname) return;
-      const id = cid && cid.toUpperCase() !== "NA" ? cid : aname;
-      const base =
-        typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : searchStr;
-      const curPath = typeof window !== "undefined" ? window.location.pathname : pathname;
-      const cur = base ? `${curPath}?${base}` : curPath;
-      const sp = new URLSearchParams(base);
-      ["hub", "agent_id", "agent_dc"].forEach((k) => sp.delete(k));
-      sp.delete("agent_name");
-      if (aname && aname.toUpperCase() !== "NA") sp.set("name", aname);
-      if (agent.dc) sp.set("dc", agent.dc.trim());
-      const qs = sp.toString();
-      const target = `/agents/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`;
-      if (target === cur) return;
-      startTransition(
-        `Loading Agent profile: ${aname || cid}`,
-        "nav",
-        "Fetching profile metrics from database...",
-        target
-      );
-      router.push(target);
-    },
-    [pathname, router, searchStr, startTransition]
-  );
-
-  const closeAgentDrawer = useCallback(() => undefined, []);
-
   const openPivotModal = useCallback((ctx: PivotModalContext) => setPivotModal(ctx), []);
   const closePivotModal = useCallback(() => setPivotModal(null), []);
 
@@ -451,7 +368,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   // Core queries (skipped on standalone focused profiles)
   const filtersQuery = useFiltersMeta(startDate, endDate, !isStandaloneProfile);
   const summaryQuery = useEscalationSummary(startDate, endDate, !isStandaloneProfile);
-  const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, datesReady && !isStandaloneProfile);
+  const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, anchorReady && !isStandaloneProfile);
 
   // Run reconciliation invariants automatically when base summary arrives
   useEffect(() => {
@@ -460,11 +377,11 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     }
   }, [summaryQuery.data]);
 
-  // Lazy dexter matrix when filtering by category_3 OR spatial+cat3 exactness needed
+  // Lazy dexter matrix only when filtering by category_3
   const hasAnySpatialFilter = Boolean(
     filters.region || filters.cl || filters.al || filters.source_dc || filters.dexter || filters.data_status
   );
-  const needDexterMatrix = Boolean(filters.category_3 || (hasAnySpatialFilter && !globalQuery));
+  const needDexterMatrix = Boolean(filters.category_3);
   const dexterMatrixQuery = useEscalationMatrix("dexter", startDate, endDate, needDexterMatrix && Boolean(summaryQuery.data));
 
   // Lazy exact scoped trend whenever any filter or query is active
@@ -676,6 +593,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       datesList,
       dateRows,
       datesReady,
+      anchorReady,
       anchorYmd,
       periodEiMatrix: periodEiQuery.data,
       periodEiLoading: periodEiQuery.isLoading,
@@ -695,12 +613,6 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       summaryError,
       dexterMatrix: dexterMatrixQuery.data,
       loadingScopedTrend,
-      drawerDexter,
-      openHubDrawer,
-      closeHubDrawer,
-      drawerAgent,
-      openAgentDrawer,
-      closeAgentDrawer,
       pivotModal,
       openPivotModal,
       closePivotModal,
@@ -720,6 +632,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       datesList,
       dateRows,
       datesReady,
+      anchorReady,
       anchorYmd,
       periodEiQuery.data,
       periodEiQuery.isLoading,
@@ -739,12 +652,6 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       summaryError,
       dexterMatrixQuery.data,
       loadingScopedTrend,
-      drawerDexter,
-      openHubDrawer,
-      closeHubDrawer,
-      drawerAgent,
-      openAgentDrawer,
-      closeAgentDrawer,
       pivotModal,
       openPivotModal,
       closePivotModal,
@@ -765,7 +672,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<div className="p-6 text-xs text-slate-500">Initializing Escalation Workspace...</div>}>
+    <Suspense fallback={<div className="p-6 text-xs text-[var(--ink-muted)]">Initializing Escalation Workspace...</div>}>
       <WorkspaceProviderInner>{children}</WorkspaceProviderInner>
     </Suspense>
   );

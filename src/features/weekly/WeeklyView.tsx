@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Search, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
@@ -13,7 +13,31 @@ import { PageHeader, SectionCard } from "@/components/layout/PageChrome";
 import { EiBadge, LoadingOverlay } from "@/components/ui/Badges";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
-const WEEKLY_PAGE_SIZE_OPTIONS = [25, 50, 100];
+const WEEKLY_INITIAL_LIMIT = 15;
+const WEEKLY_LOAD_MORE_STEP = 30;
+
+type WeeklyWeeksMeta = NonNullable<ReturnType<typeof useWeeklyMatrix>["data"]>["weeks"];
+
+interface WeeklyAccState {
+  key: string;
+  rows: WeeklyEntityRow[];
+  totalCount: number;
+  weeksMeta: WeeklyWeeksMeta;
+  exhausted: boolean;
+}
+
+function dedupeWeeklyRows(rows: WeeklyEntityRow[]): WeeklyEntityRow[] {
+  const seen = new Set<string>();
+  const out: WeeklyEntityRow[] = [];
+  for (const r of rows) {
+    const k = String(r.entity || "").trim().toUpperCase();
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(r);
+    }
+  }
+  return out;
+}
 
 function weeklyEntityHref(dimension: "dexter" | "source_dc" | "al" | "cl", entity: string): string {
   const enc = encodeURIComponent(entity);
@@ -34,8 +58,6 @@ export function WeeklyView() {
   >("all");
   const [draftQuery, setDraftQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [pageIndex, setPageIndex] = useState(0);
-  const [pageSize, setPageSize] = useState(25);
 
   useEffect(() => {
     const trimmed = draftQuery.trim();
@@ -45,7 +67,7 @@ export function WeeklyView() {
     return () => window.clearTimeout(timer);
   }, [draftQuery]);
 
-  const resetKey = useMemo(
+  const filterKey = useMemo(
     () =>
       [
         dimension,
@@ -61,15 +83,22 @@ export function WeeklyView() {
     [dimension, startDate, endDate, filters.region, filters.cl, filters.al, filters.source_dc, filters.dexter, debouncedQuery]
   );
 
-  const prevResetKeyRef = useRef(resetKey);
-  const effectivePageIndex = prevResetKeyRef.current !== resetKey ? 0 : pageIndex;
+  // Synchronously reset pagination offset/limit when filterKey changes (no stale offset fetch)
+  const [pagination, setPagination] = useState<{ key: string; offset: number; limit: number }>({
+    key: filterKey,
+    offset: 0,
+    limit: WEEKLY_INITIAL_LIMIT,
+  });
+  const effectiveOffset = pagination.key === filterKey ? pagination.offset : 0;
+  const effectiveLimit = pagination.key === filterKey ? pagination.limit : WEEKLY_INITIAL_LIMIT;
 
-  useEffect(() => {
-    if (prevResetKeyRef.current !== resetKey) {
-      prevResetKeyRef.current = resetKey;
-      setPageIndex(0);
-    }
-  }, [resetKey]);
+  const [acc, setAcc] = useState<WeeklyAccState>({
+    key: "",
+    rows: [],
+    totalCount: 0,
+    weeksMeta: [],
+    exhausted: false,
+  });
 
   const weeklyQuery = useWeeklyMatrix({
     dimension,
@@ -81,15 +110,77 @@ export function WeeklyView() {
     source_dc: filters.source_dc || undefined,
     dexter: filters.dexter || undefined,
     q: debouncedQuery || undefined,
-    limit: pageSize,
-    offset: effectivePageIndex * pageSize,
+    limit: effectiveLimit,
+    offset: effectiveOffset,
   });
 
-  const { data, isLoading, isFetching, isError, error, refetch } = weeklyQuery;
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = weeklyQuery;
 
-  const weeksMeta = useMemo(() => data?.weeks || [], [data?.weeks]);
-  const rows = useMemo(() => data?.rows || [], [data?.rows]);
-  const totalCount = data?.total_count ?? rows.length;
+  useEffect(() => {
+    if (!data || isPlaceholderData) return;
+    const incoming = data.rows || [];
+    const incomingTotal = data.total_count ?? incoming.length;
+
+    if (effectiveOffset === 0) {
+      const unique = dedupeWeeklyRows(incoming);
+      setAcc({
+        key: filterKey,
+        rows: unique,
+        totalCount: incomingTotal,
+        weeksMeta: data.weeks || [],
+        exhausted: incoming.length === 0 || unique.length >= incomingTotal,
+      });
+      return;
+    }
+
+    setAcc((prev) => {
+      if (prev.key !== filterKey) return prev;
+      const seen = new Set(prev.rows.map((r) => String(r.entity || "").trim().toUpperCase()));
+      const additions: WeeklyEntityRow[] = [];
+      for (const r of incoming) {
+        const k = String(r.entity || "").trim().toUpperCase();
+        if (!seen.has(k)) {
+          seen.add(k);
+          additions.push(r);
+        }
+      }
+      const nextRows = additions.length > 0 ? [...prev.rows, ...additions] : prev.rows;
+      const nextTotal = Math.max(prev.totalCount, incomingTotal);
+      return {
+        key: filterKey,
+        rows: nextRows,
+        totalCount: nextTotal,
+        weeksMeta: (data.weeks && data.weeks.length > 0 ? data.weeks : prev.weeksMeta),
+        exhausted: incoming.length === 0 || additions.length === 0 || nextRows.length >= nextTotal,
+      };
+    });
+  }, [data, isPlaceholderData, filterKey, effectiveOffset]);
+
+  const isFreshFirstPage = effectiveOffset === 0 && !isPlaceholderData && Boolean(data);
+  const weeksMeta = useMemo(
+    () => (acc.key === filterKey ? acc.weeksMeta : isFreshFirstPage ? data?.weeks || [] : []),
+    [acc.key, acc.weeksMeta, filterKey, isFreshFirstPage, data?.weeks]
+  );
+  const rows = useMemo(
+    () => (acc.key === filterKey ? acc.rows : isFreshFirstPage ? dedupeWeeklyRows(data?.rows || []) : []),
+    [acc.key, acc.rows, filterKey, isFreshFirstPage, data?.rows]
+  );
+  const totalCount =
+    acc.key === filterKey ? acc.totalCount : isFreshFirstPage ? (data?.total_count ?? rows.length) : 0;
+  const exhausted = acc.key === filterKey ? acc.exhausted : false;
+  const hasMore = !exhausted && rows.length < totalCount;
+  const isInitialLoading = isLoading || (isFetching && effectiveOffset === 0 && rows.length === 0);
+  const isLoadingMore = isFetching && effectiveOffset > 0 && rows.length > 0;
+
+  const handleLoadMore = useCallback(() => {
+    if (isLoading || isFetching || !hasMore) return;
+    setPagination({
+      key: filterKey,
+      offset: rows.length,
+      limit: WEEKLY_LOAD_MORE_STEP,
+    });
+  }, [isLoading, isFetching, hasMore, filterKey, rows.length]);
+
   const hasClientFilter = minVol > 0 || breachChip !== "all";
 
   const filteredRows = useMemo(() => {
@@ -189,7 +280,7 @@ export function WeeklyView() {
       header: () => (
         <div className="text-right">
           <div>{wk.short_label || wk.week_label}</div>
-          <div className="text-[9px] font-mono-num text-[var(--ink-faint)]">
+          <div className="text-[10px] font-mono-num text-[var(--ink-faint)]">
             {wk.days_count < 7 ? `${wk.days_count}/7d` : "7/7d"}
           </div>
         </div>
@@ -219,7 +310,6 @@ export function WeeklyView() {
       onSubmit={(e) => {
         e.preventDefault();
         setDebouncedQuery(draftQuery.trim());
-        setPageIndex(0);
       }}
       className="flex items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px]"
     >
@@ -229,7 +319,7 @@ export function WeeklyView() {
         value={draftQuery}
         onChange={(e) => setDraftQuery(e.target.value)}
         placeholder="Search entity / AL..."
-        className="w-[175px] bg-transparent text-[11.5px] focus:outline-none"
+        className="w-[175px] bg-transparent text-[11.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-faint)] focus:outline-none"
       />
       {draftQuery && (
         <button
@@ -237,7 +327,6 @@ export function WeeklyView() {
           onClick={() => {
             setDraftQuery("");
             setDebouncedQuery("");
-            setPageIndex(0);
           }}
           aria-label="Clear search"
           className="cursor-pointer px-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -270,7 +359,6 @@ export function WeeklyView() {
                   type="button"
                   onClick={() => {
                     setDimension(d.id as typeof dimension);
-                    setPageIndex(0);
                   }}
                   className={`rounded px-2.5 py-1 cursor-pointer ${
                     dimension === d.id ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-2xs" : "text-[var(--ink-muted)]"
@@ -353,7 +441,7 @@ export function WeeklyView() {
             </div>
             {hasClientFilter && (
               <span className="text-[11px] text-[var(--ink-muted)]">
-                Refining current page ({fmtInt(filteredRows.length)} of {fmtInt(rows.length)} rows)
+                Refining loaded rows ({fmtInt(filteredRows.length)} of {fmtInt(rows.length)} loaded)
               </span>
             )}
           </div>
@@ -371,8 +459,8 @@ export function WeeklyView() {
           className="relative"
           bodyClassName="p-0"
         >
-          <LoadingOverlay active={isLoading} message="Computing Sun–Sat weekly cohorts..." />
-          {isFetching && !isLoading && (
+          <LoadingOverlay active={isInitialLoading} message="Computing Sun–Sat weekly cohorts..." />
+          {isFetching && !isInitialLoading && !isLoadingMore && (
             <div className="h-0.5 w-full overflow-hidden bg-[var(--accent-soft)]">
               <div className="h-full w-1/3 animate-[navSlide_1s_ease-in-out_infinite] bg-[var(--accent)]" />
             </div>
@@ -393,22 +481,16 @@ export function WeeklyView() {
             data={filteredRows}
             columns={columns}
             stickyFirstCol
-            defaultPageSize={25}
-            pageSizeOptions={WEEKLY_PAGE_SIZE_OPTIONS}
             maxHeightClass="max-h-[540px]"
-            loading={isLoading}
-            fetching={isFetching}
+            loading={isInitialLoading}
+            fetching={isFetching && !isLoadingMore}
             emptyText="No entities match the selected weekly criteria."
             toolbarExtra={searchBox}
-            serverPagination={{
-              pageIndex: effectivePageIndex,
-              pageSize,
+            serverInfinite={{
               totalCount,
-              onPageChange: setPageIndex,
-              onPageSizeChange: (nextSize) => {
-                setPageSize(nextSize);
-                setPageIndex(0);
-              },
+              hasMore,
+              isLoadingMore,
+              onLoadMore: handleLoadMore,
             }}
           />
         </SectionCard>

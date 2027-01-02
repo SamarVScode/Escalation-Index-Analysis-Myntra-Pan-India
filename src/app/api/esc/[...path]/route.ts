@@ -20,7 +20,6 @@ const ALLOWED_PREFIXES = [
   "e2e-task/category-3-detail",
   "e2e-task/agent-analytics",
   "e2e-task/agent-detail",
-  "e2e-task/agent-tasks",
   "e2e-task/agent-actions",
   "e2e-task/raw-search",
   "e2e-task/export-xlsx",
@@ -74,11 +73,6 @@ async function handleProxy(
         reqHeaders["Content-Type"] = req.headers.get("content-type") || "application/json";
         reqBody = rawBody;
       }
-    } else {
-      const ifNoneMatch = req.headers.get("if-none-match");
-      if (ifNoneMatch) {
-        reqHeaders["If-None-Match"] = ifNoneMatch;
-      }
     }
 
     const upstreamResp = await fetch(targetUrl, {
@@ -90,17 +84,6 @@ async function handleProxy(
     });
 
     const upstreamMs = Date.now() - t0;
-    const etag = upstreamResp.headers.get("etag");
-    const cacheControl = upstreamResp.headers.get("cache-control");
-
-    if (method === "GET" && upstreamResp.status === 304) {
-      const headers = new Headers();
-      headers.set("X-Request-Id", requestId);
-      headers.set("X-Upstream-Ms", String(upstreamMs));
-      if (etag) headers.set("ETag", etag);
-      if (cacheControl) headers.set("Cache-Control", cacheControl);
-      return new NextResponse(null, { status: 304, headers });
-    }
 
     const contentType = upstreamResp.headers.get("content-type") || "application/json";
     const disp = upstreamResp.headers.get("content-disposition");
@@ -173,10 +156,7 @@ async function handleProxy(
     respHeaders.set("Content-Type", "application/json");
     respHeaders.set("X-Request-Id", requestId);
     respHeaders.set("X-Upstream-Ms", String(upstreamMs));
-    respHeaders.set("Cache-Control", upstreamResp.ok ? cacheControl || "no-store" : "no-store");
-    if (upstreamResp.ok && etag) {
-      respHeaders.set("ETag", etag);
-    }
+    respHeaders.set("Cache-Control", "no-store");
 
     return new NextResponse(bodyText, {
       status: upstreamResp.status,

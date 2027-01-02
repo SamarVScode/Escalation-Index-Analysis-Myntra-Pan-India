@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
@@ -32,6 +31,13 @@ export interface ServerPaginationState {
   onPageSizeChange: (pageSize: number) => void;
 }
 
+export interface ServerInfiniteState {
+  totalCount: number;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  onLoadMore: () => void;
+}
+
 interface DataTableProps<T> {
   data: T[];
   columns: ColumnDef<T, unknown>[];
@@ -39,6 +45,9 @@ interface DataTableProps<T> {
   defaultPageSize?: number;
   pageSizeOptions?: number[];
   serverPagination?: ServerPaginationState;
+  serverInfinite?: ServerInfiniteState;
+  initialVisibleRows?: number;
+  loadMoreStep?: number;
   disableSorting?: boolean;
   stickyFirstCol?: boolean;
   stickyLastCol?: boolean;
@@ -76,6 +85,9 @@ export function DataTable<T>({
   defaultPageSize = 25,
   pageSizeOptions,
   serverPagination,
+  serverInfinite,
+  initialVisibleRows = 15,
+  loadMoreStep = 30,
   disableSorting = false,
   stickyFirstCol = false,
   stickyLastCol = false,
@@ -91,12 +103,19 @@ export function DataTable<T>({
   skeletonRows = 8,
 }: DataTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
-  const [clientPageSize, setClientPageSize] = useState<number>(defaultPageSize);
-  const [clientPageIndex, setClientPageIndex] = useState<number>(0);
+  const [visibleCount, setVisibleCount] = useState<number>(initialVisibleRows);
+  const [isLoadingMoreLocal, setIsLoadingMoreLocal] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
 
-  const isServer = Boolean(serverPagination);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreTimerRef = useRef<number | null>(null);
+
+  const isServerPaginated = Boolean(serverPagination);
+  const isServerInfinite = Boolean(serverInfinite);
+  const isServer = isServerPaginated || isServerInfinite;
+  const isInfinite = !isServerPaginated;
 
   const filteredData = useMemo(() => {
     if (!searchable || isServer) return data;
@@ -106,64 +125,127 @@ export function DataTable<T>({
   }, [data, searchable, isServer, deferredSearchQuery]);
 
   const sortingEnabled = !disableSorting && !isServer;
-  const pageSize = serverPagination ? serverPagination.pageSize : clientPageSize;
-  const effectiveSize = Math.max(1, pageSize || defaultPageSize);
-  const total = serverPagination ? serverPagination.totalCount : filteredData.length;
-  const pageCount = Math.max(1, Math.ceil(total / effectiveSize));
-  const rawPageIndex = serverPagination ? serverPagination.pageIndex : clientPageIndex;
-  const safePageIndex = Math.max(0, Math.min(rawPageIndex, pageCount - 1));
 
-  const sizeOptions = useMemo(() => {
-    const base = pageSizeOptions || (isServer ? [25, 50, 100, 200] : [15, 25, 50, 100, 200]);
-    return Array.from(new Set([...base, effectiveSize])).sort((a, b) => a - b);
-  }, [pageSizeOptions, isServer, effectiveSize]);
+  // Reset visible chunk cleanly on search, sorting, or initialVisibleRows changes
+  useEffect(() => {
+    if (loadMoreTimerRef.current !== null) {
+      window.clearTimeout(loadMoreTimerRef.current);
+      loadMoreTimerRef.current = null;
+    }
+    setIsLoadingMoreLocal(false);
+    setVisibleCount(initialVisibleRows);
+  }, [deferredSearchQuery, sorting, initialVisibleRows]);
 
-  const pagination = useMemo(
-    () => ({
-      pageIndex: isServer ? 0 : safePageIndex,
-      pageSize: isServer ? Math.max(1, filteredData.length) : effectiveSize,
-    }),
-    [isServer, safePageIndex, effectiveSize, filteredData.length]
-  );
+  // Cleanup pending local load-more timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (loadMoreTimerRef.current !== null) {
+        window.clearTimeout(loadMoreTimerRef.current);
+        loadMoreTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const table = useReactTable({
     data: filteredData,
     columns,
-    state: { sorting: sortingEnabled ? sorting : [], pagination },
+    state: { sorting: sortingEnabled ? sorting : [] },
     enableSorting: sortingEnabled,
     onSortingChange: (updater) => {
       if (!sortingEnabled) return;
       setSorting(updater);
-      setClientPageIndex(0);
-    },
-    onPaginationChange: (updater) => {
-      if (isServer) return;
-      const next = typeof updater === "function" ? updater(pagination) : updater;
-      setClientPageIndex(next.pageIndex);
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: sortingEnabled ? getSortedRowModel() : undefined,
-    getPaginationRowModel: isServer ? undefined : getPaginationRowModel(),
   });
 
-  const rows = table.getRowModel().rows;
+  const allRows = table.getRowModel().rows;
+  const clampedVisibleCount = Math.min(visibleCount, allRows.length);
+  const rows = isServerPaginated || isServerInfinite ? allRows : allRows.slice(0, clampedVisibleCount);
+
+  const total = isServerPaginated
+    ? serverPagination!.totalCount
+    : isServerInfinite
+      ? serverInfinite!.totalCount
+      : filteredData.length;
+  const displayedCount = rows.length;
+  const hasMore = isServerInfinite
+    ? serverInfinite!.hasMore
+    : !isServerPaginated
+      ? displayedCount < allRows.length
+      : false;
+  const isLoadingMore = isServerInfinite ? serverInfinite!.isLoadingMore : isLoadingMoreLocal;
+
+  const triggerLoadMore = useCallback(() => {
+    if (loading || fetching) return;
+    if (isServerInfinite && serverInfinite) {
+      if (serverInfinite.hasMore && !serverInfinite.isLoadingMore) {
+        serverInfinite.onLoadMore();
+      }
+      return;
+    }
+    if (!isServerPaginated && !isLoadingMoreLocal && clampedVisibleCount < allRows.length) {
+      setIsLoadingMoreLocal(true);
+      if (loadMoreTimerRef.current !== null) {
+        window.clearTimeout(loadMoreTimerRef.current);
+      }
+      loadMoreTimerRef.current = window.setTimeout(() => {
+        setVisibleCount((prev) => prev + loadMoreStep);
+        setIsLoadingMoreLocal(false);
+        loadMoreTimerRef.current = null;
+      }, 150);
+    }
+  }, [
+    loading,
+    fetching,
+    isServerInfinite,
+    serverInfinite,
+    isServerPaginated,
+    isLoadingMoreLocal,
+    clampedVisibleCount,
+    allRows.length,
+    loadMoreStep,
+  ]);
+
+  useEffect(() => {
+    if (!isInfinite || !hasMore || total <= 0) return;
+    const root = scrollContainerRef.current;
+    const sentinel = sentinelRef.current;
+    if (!root || !sentinel) return;
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        triggerLoadMore();
+      },
+      { root, rootMargin: "160px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [isInfinite, hasMore, total, displayedCount, triggerLoadMore]);
+
+  // Legacy serverPagination computed values
+  const pageSize = serverPagination ? serverPagination.pageSize : defaultPageSize;
+  const effectiveSize = Math.max(1, pageSize || defaultPageSize);
+  const pageCount = Math.max(1, Math.ceil(total / effectiveSize));
+  const safePageIndex = Math.max(0, Math.min(serverPagination ? serverPagination.pageIndex : 0, pageCount - 1));
+  const sizeOptions = useMemo(() => {
+    const base = pageSizeOptions || [25, 50, 100, 200];
+    return Array.from(new Set([...base, effectiveSize])).sort((a, b) => a - b);
+  }, [pageSizeOptions, effectiveSize]);
   const startIdx = total && rows.length > 0 ? safePageIndex * effectiveSize + 1 : 0;
   const endIdx = total && rows.length > 0 ? Math.min(total, startIdx + rows.length - 1) : 0;
 
   const goToPage = (nextIdx: number) => {
-    const clamped = Math.max(0, Math.min(nextIdx, pageCount - 1));
-    if (serverPagination) serverPagination.onPageChange(clamped);
-    else setClientPageIndex(clamped);
+    if (!serverPagination) return;
+    serverPagination.onPageChange(Math.max(0, Math.min(nextIdx, pageCount - 1)));
   };
 
   const changePageSize = (nextSize: number) => {
-    if (serverPagination) {
-      serverPagination.onPageSizeChange(nextSize);
-      serverPagination.onPageChange(0);
-    } else {
-      setClientPageSize(nextSize);
-      setClientPageIndex(0);
-    }
+    if (!serverPagination) return;
+    serverPagination.onPageSizeChange(nextSize);
+    serverPagination.onPageChange(0);
   };
 
   return (
@@ -189,7 +271,6 @@ export function DataTable<T>({
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
-                  setClientPageIndex(0);
                 }}
                 placeholder={searchPlaceholder}
                 className="w-full bg-transparent text-[12px] text-[var(--ink-primary)] placeholder:text-[var(--ink-faint)] focus:outline-none"
@@ -199,7 +280,6 @@ export function DataTable<T>({
                   type="button"
                   onClick={() => {
                     setSearchQuery("");
-                    setClientPageIndex(0);
                   }}
                   aria-label="Clear table search"
                   className="ml-1 cursor-pointer text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -225,7 +305,7 @@ export function DataTable<T>({
             </div>
           </div>
         )}
-        <div className={`w-full max-w-full overflow-auto overscroll-x-contain ${maxHeightClass}`}>
+        <div ref={scrollContainerRef} className={`w-full max-w-full overflow-auto overscroll-x-contain ${maxHeightClass}`}>
         <table className="w-full border-collapse text-[12px]">
           <thead>
             {table.getHeaderGroups().map((hg, hgIdx, hgArr) => {
@@ -285,17 +365,17 @@ export function DataTable<T>({
                         key={header.id}
                         colSpan={header.colSpan}
                         onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                        className={`group/th sticky ${topCls} ${stickyCls ? "" : "z-10"} ${isGroupRow ? "h-7 text-center text-[10.5px] tracking-wide" : "h-8 text-[10px] tracking-normal"} whitespace-nowrap ${
+                        className={`group/th sticky ${topCls} ${stickyCls ? "" : "z-10"} ${isGroupRow ? "h-7 text-[10.5px] tracking-wide" : "h-8 text-[10px] tracking-normal"} whitespace-nowrap ${
                           isGroupRow
                             ? "border-b border-b-[var(--border-hairline)]"
                             : "border-b-2 border-b-[var(--border-strong)]"
-                        } ${bgCls} ${padCls} font-bold uppercase select-none ${
-                          isGroupRow ? "text-center" : meta?.numeric ? "text-right" : "text-left"
-                        } ${canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${
+                        } ${bgCls} ${padCls} font-bold uppercase select-none text-center ${
+                          canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""
+                        } ${
                           sorted ? "text-[var(--accent)]" : "text-[var(--ink-secondary)]"
                         } ${colDividerCls} ${groupBorderCls} ${stickyCls}`}
                       >
-                        <span className={`inline-flex items-center gap-0.5 ${isGroupRow ? "justify-center" : ""}`}>
+                        <span className="inline-flex items-center justify-center gap-0.5">
                           {flexRender(header.column.columnDef.header, header.getContext())}
                           {canSort && sorted && (
                             <span className="inline-flex shrink-0 opacity-95">
@@ -400,77 +480,126 @@ export function DataTable<T>({
             </tfoot>
           )}
         </table>
+        {isInfinite && total > 0 && (
+          <div
+            ref={sentinelRef}
+            className="flex min-h-[1px] w-full items-center justify-center"
+            aria-hidden={!isLoadingMore}
+          >
+            {isLoadingMore && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center gap-1.5 py-2 text-[11px] font-semibold text-[var(--ink-muted)]"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
+                <span>Loading more…</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
       </div>
 
-      {/* Responsive Unified Pagination Footer */}
-      <div className="flex flex-col gap-1.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-2.5 py-1.5 text-[11px] text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start">
-          <span className="font-mono-num text-[11.5px] sm:text-[12px]">
-            {total && endIdx > 0
-              ? `Showing ${fmtInt(startIdx)}–${fmtInt(endIdx)} of ${fmtInt(total)}`
-              : "Showing 0 of 0"}
-          </span>
-          <label className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px]">
-            <span>Rows</span>
-            <select
-              value={effectiveSize}
-              onChange={(e) => changePageSize(Number(e.target.value))}
-              className="h-7 cursor-pointer rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 font-mono-num text-[12px] text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+      {/* Footer: Legacy serverPagination OR sleek infinite-scroll status bar */}
+      {isServerPaginated ? (
+        <div className="flex flex-col gap-1.5 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-2.5 py-1.5 text-[11px] text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start">
+            <span className="font-mono-num text-[11.5px] sm:text-[12px]">
+              {total && endIdx > 0
+                ? `Showing ${fmtInt(startIdx)}–${fmtInt(endIdx)} of ${fmtInt(total)}`
+                : "Showing 0 of 0"}
+            </span>
+            <label className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px]">
+              <span>Rows</span>
+              <select
+                value={effectiveSize}
+                onChange={(e) => changePageSize(Number(e.target.value))}
+                className="h-7 cursor-pointer rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 font-mono-num text-[12px] text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+              >
+                {sizeOptions.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="flex items-center justify-between gap-1 sm:justify-end">
+            <button
+              type="button"
+              disabled={safePageIndex <= 0}
+              onClick={() => goToPage(0)}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
+              title="First page"
+              aria-label="First page"
             >
-              {sizeOptions.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
+              <ChevronsLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={safePageIndex <= 0}
+              onClick={() => goToPage(safePageIndex - 1)}
+              className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Prev</span>
+            </button>
+            <span className="min-w-[54px] px-2 text-center font-mono-num text-[12px] font-bold text-[var(--ink-primary)]">
+              {safePageIndex + 1} / {pageCount}
+            </span>
+            <button
+              type="button"
+              disabled={safePageIndex >= pageCount - 1}
+              onClick={() => goToPage(safePageIndex + 1)}
+              className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              <span className="hidden sm:inline">Next</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={safePageIndex >= pageCount - 1}
+              onClick={() => goToPage(pageCount - 1)}
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
+              title="Last page"
+              aria-label="Last page"
+            >
+              <ChevronsRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
-
-        <div className="flex items-center justify-between gap-1 sm:justify-end">
-          <button
-            type="button"
-            disabled={safePageIndex <= 0}
-            onClick={() => goToPage(0)}
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
-            title="First page"
-            aria-label="First page"
-          >
-            <ChevronsLeft className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={safePageIndex <= 0}
-            onClick={() => goToPage(safePageIndex - 1)}
-            className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            <span className="hidden xs:inline sm:inline">Prev</span>
-          </button>
-          <span className="min-w-[54px] px-2 text-center font-mono-num text-[12px] font-bold text-[var(--ink-primary)]">
-            {safePageIndex + 1} / {pageCount}
+      ) : (
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-2.5 py-1.5 text-[11px] text-[var(--ink-muted)] sm:px-3">
+          <span className="font-mono-num text-[11.5px]">
+            Showing {fmtInt(displayedCount)} of {fmtInt(total)}
           </span>
-          <button
-            type="button"
-            disabled={safePageIndex >= pageCount - 1}
-            onClick={() => goToPage(safePageIndex + 1)}
-            className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <span className="hidden xs:inline sm:inline">Next</span>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={safePageIndex >= pageCount - 1}
-            onClick={() => goToPage(pageCount - 1)}
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
-            title="Last page"
-            aria-label="Last page"
-          >
-            <ChevronsRight className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {isLoadingMore ? (
+              <span
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent)]"
+              >
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>Loading more…</span>
+              </span>
+            ) : hasMore ? (
+              <button
+                type="button"
+                disabled={loading || fetching}
+                onClick={triggerLoadMore}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                Scroll for more
+              </button>
+            ) : total > 0 ? (
+              <span className="text-[11px] font-medium text-[var(--ink-faint)]">All loaded</span>
+            ) : null}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

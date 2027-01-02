@@ -18,7 +18,6 @@ import {
   RawSearchResponseSchema,
   ScopedTrendResponseSchema,
   SourceDCDetailResponseSchema,
-  TopAgentsResponseSchema,
   type AgentActionType,
 } from "@/lib/contracts/escalation";
 import type { z } from "zod";
@@ -244,17 +243,6 @@ export function useSourceDcDetail(sourceDc: string, startDate: string, endDate: 
         signal
       ),
     enabled: Boolean(sourceDc && startDate && endDate),
-    staleTime: DAILY_STALE_TIME,
-    gcTime: DAILY_GC_TIME,
-  });
-}
-
-export function useTopAgents(params: QueryParams, enabled = true) {
-  return useQuery({
-    queryKey: ["esc", "top-agents", params],
-    queryFn: ({ signal }) =>
-      fetchEscJson("e2e-task/top-agents", TopAgentsResponseSchema, params, signal),
-    enabled: Boolean(enabled && (params.source_dc || params.dexter) && params.start_date && params.end_date),
     staleTime: DAILY_STALE_TIME,
     gcTime: DAILY_GC_TIME,
   });

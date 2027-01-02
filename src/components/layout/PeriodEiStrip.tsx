@@ -114,7 +114,7 @@ export function PeriodEiStrip({
     {
       start_date: win.fetchStart,
       end_date: win.fetchEnd,
-      include_cat3: true,
+      include_cat3: false,
       region: scope?.region || undefined,
       cl: scope?.cl || undefined,
       al: scope?.al || undefined,
@@ -128,7 +128,10 @@ export function PeriodEiStrip({
 
   const isLoading = useExternal ? Boolean(externalLoading) : query.isLoading;
   const isError = !useExternal && query.isError;
-  const effectiveRows = useExternal ? externalDailyTrend : query.data?.daily_trend || [];
+  const effectiveRows = useMemo(
+    () => (useExternal ? externalDailyTrend : query.data?.daily_trend ?? []),
+    [useExternal, externalDailyTrend, query.data?.daily_trend]
+  );
 
   const buckets = useMemo<PeriodBucket[]>(() => {
     return win.defs.map((d) => ({
@@ -177,7 +180,7 @@ export function PeriodEiStrip({
               <span className="min-w-0 truncate text-[10.5px] font-bold uppercase tracking-wide text-[var(--ink-secondary)]">
                 {b.label}
               </span>
-              <span className="shrink-0 font-mono-num text-[9.5px] font-semibold text-[var(--ink-faint)]">
+              <span className="shrink-0 font-mono-num text-[10px] font-semibold text-[var(--ink-faint)]">
                 {b.span}
               </span>
             </div>
@@ -193,28 +196,30 @@ export function PeriodEiStrip({
               <div className="min-w-0 space-y-1.5 pt-0.5">
                 <div className="flex min-w-0 flex-wrap gap-1.5">
                   <div className="min-w-0 flex-1 basis-[76px] overflow-hidden rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
-                    <div className="text-[9.5px] font-bold text-[#4F46E5] dark:text-[#818CF8]">FWD</div>
+                    <div className="text-[10px] font-bold text-[#4F46E5] dark:text-[#818CF8]">FWD</div>
                     <div
-                      className={`truncate font-mono-num text-[13.5px] font-extrabold leading-tight ${
+                      className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
                         fwdBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
                       }`}
+                      title={`Forward EI: ${fmtEI(fwdEi)} (${fmtInt(b.fwd)} / ${fmtInt(b.ofd)} OFD)`}
                     >
                       {fmtEI(fwdEi)}
                     </div>
-                    <div className="truncate font-mono-num text-[9.5px] text-[var(--ink-muted)]" title={`${b.fwd} / ${b.ofd}`}>
+                    <div className="truncate font-mono-num text-[10px] text-[var(--ink-muted)]" title={`${fmtInt(b.fwd)} / ${fmtInt(b.ofd)}`}>
                       {fmtInt(b.fwd)}/{fmtInt(b.ofd)}
                     </div>
                   </div>
                   <div className="min-w-0 flex-1 basis-[76px] overflow-hidden rounded border border-[var(--border-soft)] bg-[var(--bg-subtle)]/35 px-1.5 py-1">
-                    <div className="text-[9.5px] font-bold text-[#0F766E] dark:text-[#2DD4BF]">REV</div>
+                    <div className="text-[10px] font-bold text-[#0F766E] dark:text-[#2DD4BF]">REV</div>
                     <div
-                      className={`truncate font-mono-num text-[13.5px] font-extrabold leading-tight ${
+                      className={`font-mono-num text-[13.5px] font-extrabold leading-tight ${
                         revBreach ? "text-[var(--rose)]" : "text-[var(--ink-primary)]"
                       }`}
+                      title={`Reverse EI: ${fmtEI(revEi)} (${fmtInt(b.rev)} / ${fmtInt(b.ofp)} OFP)`}
                     >
                       {fmtEI(revEi)}
                     </div>
-                    <div className="truncate font-mono-num text-[9.5px] text-[var(--ink-muted)]" title={`${b.rev} / ${b.ofp}`}>
+                    <div className="truncate font-mono-num text-[10px] text-[var(--ink-muted)]" title={`${fmtInt(b.rev)} / ${fmtInt(b.ofp)}`}>
                       {fmtInt(b.rev)}/{fmtInt(b.ofp)}
                     </div>
                   </div>
@@ -222,24 +227,24 @@ export function PeriodEiStrip({
                 <div className="flex min-w-0 flex-wrap gap-1 font-mono-num text-[10px]">
                   <span
                     className="inline-flex min-w-0 flex-1 basis-[72px] items-center justify-between gap-1 overflow-hidden rounded-md border border-amber-300/80 bg-amber-50 px-1.5 py-1 font-bold text-amber-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-300"
-                    title="Incorrectly Marked Delivered"
+                    title={`Incorrectly Marked Delivered: ${fmtInt(b.imd)}`}
                   >
                     <span className="shrink-0 whitespace-nowrap">IMD</span>
-                    <span className="truncate text-[11px] font-extrabold tabular-nums">{fmtInt(b.imd)}</span>
+                    <span className="text-[11px] font-extrabold tabular-nums">{fmtInt(b.imd)}</span>
                   </span>
                   <span
                     className="inline-flex min-w-0 flex-1 basis-[82px] items-center justify-between gap-1 overflow-hidden rounded-md border border-teal-300/80 bg-teal-50 px-1.5 py-1 font-bold text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300"
-                    title="Picked Up Not Delivered To WH"
+                    title={`Picked Up Not Delivered To WH: ${fmtInt(b.pndwh)}`}
                   >
                     <span className="shrink-0 whitespace-nowrap">PNDWH</span>
-                    <span className="truncate text-[11px] font-extrabold tabular-nums">{fmtInt(b.pndwh)}</span>
+                    <span className="text-[11px] font-extrabold tabular-nums">{fmtInt(b.pndwh)}</span>
                   </span>
                   <span
                     className="inline-flex min-w-0 flex-1 basis-[82px] items-center justify-between gap-1 overflow-hidden rounded-md border border-orange-300/80 bg-orange-50 px-1.5 py-1 font-bold text-orange-800 dark:border-orange-500/45 dark:bg-orange-500/15 dark:text-orange-300"
-                    title="Delayed more than 3 Business days"
+                    title={`Delayed more than 3 Business days: ${fmtInt(b.delayed3bd)}`}
                   >
                     <span className="shrink-0 whitespace-nowrap">D&gt;3BD</span>
-                    <span className="truncate text-[11px] font-extrabold tabular-nums">{fmtInt(b.delayed3bd)}</span>
+                    <span className="text-[11px] font-extrabold tabular-nums">{fmtInt(b.delayed3bd)}</span>
                   </span>
                 </div>
               </div>

@@ -73,11 +73,21 @@ export interface RefLine {
   color?: string;
 }
 
+function resolveSeriesColor(color: string, isDark: boolean): string {
+  if (!isDark) return color;
+  const upper = color.trim().toUpperCase();
+  if (upper === "#4F46E5") return "#818CF8";
+  if (upper === "#0F766E") return "#2DD4BF";
+  return color;
+}
+
 function useChartTheme() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
   return {
     isDark,
+    cobalt: isDark ? "#818CF8" : "#4F46E5",
+    teal: isDark ? "#2DD4BF" : "#0F766E",
     gridColor: isDark ? "#1F2937" : "#E2E8F0",
     tickColor: isDark ? "#94A3B8" : "#64748B",
     labelColor: isDark ? "#E2E8F0" : "#0F172A",
@@ -113,7 +123,7 @@ function makeRefLinesPlugin(idSuffix: string, xRefs?: RefLine[], yRefs?: RefLine
             if (ref.label) {
               c.setLineDash([]);
               c.fillStyle = ref.color || CHART_PALETTE.rose;
-              c.font = "700 9.5px monospace";
+              c.font = "700 10px monospace";
               c.textAlign = "left";
               c.textBaseline = "top";
               c.fillText(ref.label, Math.min(px + 4, area.right - 60), area.top + 3);
@@ -135,7 +145,7 @@ function makeRefLinesPlugin(idSuffix: string, xRefs?: RefLine[], yRefs?: RefLine
             if (ref.label) {
               c.setLineDash([]);
               c.fillStyle = ref.color || CHART_PALETTE.amber;
-              c.font = "700 9.5px monospace";
+              c.font = "700 10px monospace";
               c.textAlign = "right";
               c.textBaseline = "bottom";
               c.fillText(ref.label, area.right - 4, Math.max(area.top + 11, py - 3));
@@ -222,7 +232,7 @@ export function ComboTrendChart({
         type: "line" as const,
         label: line1Label,
         data: line1,
-        borderColor: CHART_PALETTE.cobalt,
+        borderColor: th.cobalt,
         backgroundColor: "rgba(37,99,235,0.10)",
         borderWidth: 2,
         pointRadius: 2.5,
@@ -235,7 +245,7 @@ export function ComboTrendChart({
         type: "line" as const,
         label: line2Label,
         data: line2,
-        borderColor: CHART_PALETTE.teal,
+        borderColor: th.teal,
         backgroundColor: "rgba(13,148,136,0.10)",
         borderWidth: 2,
         pointRadius: 2.5,
@@ -320,8 +330,8 @@ export function DonutChart({
 }) {
   const th = useChartTheme();
   const resolvedColors = useMemo(
-    () => colors || labels.map((_, i) => getDistinctCatColor(i)),
-    [colors, labels]
+    () => (colors || labels.map((_, i) => getDistinctCatColor(i))).map((c) => resolveSeriesColor(c, th.isDark)),
+    [colors, labels, th.isDark]
   );
   const total = useMemo(
     () => data.reduce((a, b) => a + (Number(b) || 0), 0),
@@ -353,7 +363,7 @@ export function DonutChart({
         const yOffset = centerSubtext ? -fontSize * 0.35 : 0;
         c.fillText(centerText, x, y + yOffset);
         if (centerSubtext) {
-          c.font = "600 9.5px sans-serif";
+          c.font = "600 10px sans-serif";
           c.fillStyle = th.tickColor;
           c.fillText(centerSubtext, x, y + fontSize * 0.55);
         }
@@ -520,7 +530,9 @@ export function HorizontalBarChart({
               {
                 label,
                 data: data.map((v) => (v === null ? 0 : v)),
-                backgroundColor: colors || labels.map((_, i) => CHART_PALETTE.series[i % CHART_PALETTE.series.length]),
+                backgroundColor: (colors || labels.map((_, i) => CHART_PALETTE.series[i % CHART_PALETTE.series.length])).map((c) =>
+                  resolveSeriesColor(c, th.isDark)
+                ),
                 borderRadius: 4,
                 maxBarThickness: 16,
               },
@@ -570,7 +582,7 @@ export function HorizontalBarChart({
                 grace: "10%",
                 grid: { color: th.gridColor },
                 border: { display: false },
-                ticks: { color: th.tickColor, font: { size: 9.5 }, callback: (v) => `${v}${valueSuffix}` },
+                ticks: { color: th.tickColor, font: { size: 10 }, callback: (v) => `${v}${valueSuffix}` },
               },
               y: {
                 grid: { display: false },
@@ -620,18 +632,21 @@ export function MultiLineChart({
       <Line
         data={{
           labels,
-          datasets: series.map((s) => ({
-            label: s.label,
-            data: s.data,
-            borderColor: s.color,
-            backgroundColor: s.color + "1A",
-            borderWidth: 2,
-            borderDash: s.dashed ? [5, 3] : undefined,
-            pointRadius: 2.5,
-            pointHoverRadius: 5,
-            tension: 0.25,
-            spanGaps: true,
-          })),
+          datasets: series.map((s) => {
+            const c = resolveSeriesColor(s.color, th.isDark);
+            return {
+              label: s.label,
+              data: s.data,
+              borderColor: c,
+              backgroundColor: c + "1A",
+              borderWidth: 2,
+              borderDash: s.dashed ? [5, 3] : undefined,
+              pointRadius: 2.5,
+              pointHoverRadius: 5,
+              tension: 0.25,
+              spanGaps: true,
+            };
+          }),
         }}
         options={{
           responsive: true,
@@ -696,7 +711,7 @@ export function GroupedBarChart({
           datasets: series.map((s) => ({
             label: s.label,
             data: s.data.map((v) => (v === null ? 0 : v)),
-            backgroundColor: s.color,
+            backgroundColor: resolveSeriesColor(s.color, th.isDark),
             borderRadius: 4,
             maxBarThickness: 22,
           })),

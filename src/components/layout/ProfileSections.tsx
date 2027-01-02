@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import type { ColumnDef } from "@tanstack/react-table";
 import { X } from "lucide-react";
@@ -319,7 +319,7 @@ function Top3MetricPill({
     >
       {label ? (
         <span
-          className={`inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full px-1 text-[9.5px] font-extrabold uppercase ${labelClass}`}
+          className={`inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-extrabold uppercase ${labelClass}`}
         >
           {label}
         </span>
@@ -364,7 +364,7 @@ export function Top3MiniCard({
               <div className="flex min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden">
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
+                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[10px] font-bold text-[var(--ink-secondary)]">
                       {idx + 1}
                     </span>
                     <div className="min-w-0 flex-1 truncate text-[12px] font-bold leading-snug text-[var(--ink-primary)]" title={it.name}>
@@ -413,7 +413,7 @@ export function Top3MiniCard({
               <div className="flex min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden">
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[9.5px] font-bold text-[var(--ink-secondary)]">
+                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] font-mono-num text-[10px] font-bold text-[var(--ink-secondary)]">
                       {idx + 1}
                     </span>
                     <div className="min-w-0 flex-1 truncate text-[12px] font-bold leading-snug text-[var(--ink-primary)]" title={it.name}>
@@ -543,6 +543,7 @@ export function ProfileCat3BreakdownModal({
   scope,
   contextLabel,
   initialTab,
+  simpleTicketsOnly = false,
   overrideStartDate,
   overrideEndDate,
   subtitleNote,
@@ -553,6 +554,7 @@ export function ProfileCat3BreakdownModal({
   scope?: Cat3ModalScope;
   contextLabel: string;
   initialTab?: Cat3ModalTab;
+  simpleTicketsOnly?: boolean;
   overrideStartDate?: string;
   overrideEndDate?: string;
   subtitleNote?: string;
@@ -563,8 +565,11 @@ export function ProfileCat3BreakdownModal({
   const effEnd = overrideEndDate || endDate;
   const dateRangeLabel = effStart === effEnd ? effStart : `${effStart} to ${effEnd}`;
   const allowedTabs = MODAL_TABS_BY_LEVEL[profileLevel];
-  const resolvedInitialTab: Cat3ModalTab =
-    initialTab && allowedTabs.some((t) => t.id === initialTab) ? initialTab : allowedTabs[0].id;
+  const resolvedInitialTab: Cat3ModalTab = simpleTicketsOnly
+    ? "tickets"
+    : initialTab && allowedTabs.some((t) => t.id === initialTab)
+    ? initialTab
+    : allowedTabs[0].id;
   const [activeTab, setActiveTab] = useState<Cat3ModalTab>(resolvedInitialTab);
 
   useEffect(() => {
@@ -582,8 +587,9 @@ export function ProfileCat3BreakdownModal({
   const hasValidCasper = Boolean(
     scope?.casper_fhr_id && scope.casper_fhr_id.toUpperCase() !== "NA"
   );
-  const needsTickets = activeTab === "tickets";
-  const needsDetail = profileLevel !== "agent" && activeTab !== "tickets";
+  const effectiveTab: Cat3ModalTab = simpleTicketsOnly ? "tickets" : activeTab;
+  const needsTickets = effectiveTab === "tickets";
+  const needsDetail = !simpleTicketsOnly && profileLevel !== "agent" && effectiveTab !== "tickets";
 
   const ticketsQuery = useRawTicketSearch(
     {
@@ -632,75 +638,78 @@ export function ProfileCat3BreakdownModal({
   const volLabel = leg === "REVERSE" ? "OFP" : "OFD";
   const numMeta = { numeric: true } as const;
 
-  const makeCols = (dim: "cl" | "al" | "source_dc" | "dexter"): ColumnDef<Cat3DimRow, unknown>[] => {
-    const first: ColumnDef<Cat3DimRow, unknown>[] = [];
-    if (dim === "cl") {
-      first.push({
-        accessorKey: "cl",
-        header: "CL",
-        cell: ({ row }) => (
-          <AppLink href={`/cl/${encodeURIComponent(row.original.cl || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
-            {row.original.cl}
-          </AppLink>
-        ),
-      });
-    } else if (dim === "al") {
-      first.push({
-        accessorKey: "al",
-        header: "AL",
-        cell: ({ row }) => (
-          <AppLink href={`/al/${encodeURIComponent(row.original.al || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
-            {row.original.al}
-          </AppLink>
-        ),
-      });
-    } else if (dim === "source_dc") {
-      first.push({
-        accessorKey: "source_dc",
-        header: "Source DC",
-        cell: ({ row }) => (
-          <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
-            {row.original.source_dc}
-          </AppLink>
-        ),
-      });
-    } else {
-      first.push(
-        {
-          accessorKey: "dexter",
-          header: "Dexter",
+  const makeCols = useCallback(
+    (dim: "cl" | "al" | "source_dc" | "dexter"): ColumnDef<Cat3DimRow, unknown>[] => {
+      const first: ColumnDef<Cat3DimRow, unknown>[] = [];
+      if (dim === "cl") {
+        first.push({
+          accessorKey: "cl",
+          header: "CL",
           cell: ({ row }) => (
-            <AppLink href={`/dexters/${encodeURIComponent(row.original.dexter || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
-              {row.original.dexter}
+            <AppLink href={`/cl/${encodeURIComponent(row.original.cl || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
+              {row.original.cl}
             </AppLink>
           ),
-        },
-        {
+        });
+      } else if (dim === "al") {
+        first.push({
+          accessorKey: "al",
+          header: "AL",
+          cell: ({ row }) => (
+            <AppLink href={`/al/${encodeURIComponent(row.original.al || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
+              {row.original.al}
+            </AppLink>
+          ),
+        });
+      } else if (dim === "source_dc") {
+        first.push({
           accessorKey: "source_dc",
           header: "Source DC",
           cell: ({ row }) => (
-            <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} onClick={onClose} className="hover:text-[var(--accent)] hover:underline">
+            <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
               {row.original.source_dc}
             </AppLink>
           ),
-        }
-      );
-    }
+        });
+      } else {
+        first.push(
+          {
+            accessorKey: "dexter",
+            header: "Dexter",
+            cell: ({ row }) => (
+              <AppLink href={`/dexters/${encodeURIComponent(row.original.dexter || "")}`} onClick={onClose} className="font-semibold text-[var(--accent)] hover:underline">
+                {row.original.dexter}
+              </AppLink>
+            ),
+          },
+          {
+            accessorKey: "source_dc",
+            header: "Source DC",
+            cell: ({ row }) => (
+              <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc || "")}`} onClick={onClose} className="hover:text-[var(--accent)] hover:underline">
+                {row.original.source_dc}
+              </AppLink>
+            ),
+          }
+        );
+      }
 
-    return [
-      ...first,
-      { accessorKey: "task_count", header: () => <span className="block text-right">Tasks</span>, meta: numMeta, cell: ({ getValue }) => <span className="font-mono-num font-extrabold">{fmtInt(getValue() as number)}</span> },
-      { accessorKey: "share_pct", header: () => <span className="block text-right">Share %</span>, meta: numMeta, cell: ({ getValue }) => <SharePill value={getValue() as number} /> },
-      { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "ei_per_1k", header: () => <span className="block text-right">EI (/1k {volLabel})</span>, meta: numMeta, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={threshold} /> },
-    ];
-  };
+      return [
+        ...first,
+        { accessorKey: "task_count", header: () => <span className="block text-right">Tasks</span>, meta: numMeta, cell: ({ getValue }) => <span className="font-mono-num font-extrabold">{fmtInt(getValue() as number)}</span> },
+        { accessorKey: "share_pct", header: () => <span className="block text-right">Share %</span>, meta: numMeta, cell: ({ getValue }) => <SharePill value={getValue() as number} /> },
+        { accessorKey: "ofd", header: () => <span className="block text-right">OFD</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+        { accessorKey: "ofp", header: () => <span className="block text-right">OFP</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+        { accessorKey: "ei_per_1k", header: () => <span className="block text-right">EI (/1k {volLabel})</span>, meta: numMeta, cell: ({ getValue }) => <EiBadge value={getValue() as number | null} threshold={threshold} /> },
+      ];
+    },
+    [onClose, threshold, volLabel]
+  );
 
-  const clCols = useMemo(() => makeCols("cl"), [leg, threshold, volLabel]);
-  const alCols = useMemo(() => makeCols("al"), [leg, threshold, volLabel]);
-  const dcCols = useMemo(() => makeCols("source_dc"), [leg, threshold, volLabel]);
-  const dexCols = useMemo(() => makeCols("dexter"), [leg, threshold, volLabel]);
+  const clCols = useMemo(() => makeCols("cl"), [makeCols]);
+  const alCols = useMemo(() => makeCols("al"), [makeCols]);
+  const dcCols = useMemo(() => makeCols("source_dc"), [makeCols]);
+  const dexCols = useMemo(() => makeCols("dexter"), [makeCols]);
 
   const tabCount = (id: Cat3ModalTab): number | string | undefined => {
     if (id === "tickets") {
@@ -716,7 +725,7 @@ export function ProfileCat3BreakdownModal({
     return data.top_agents?.length || 0;
   };
 
-  const isTicketsTab = activeTab === "tickets";
+  const isTicketsTab = effectiveTab === "tickets";
 
   return (
     <div
@@ -749,13 +758,15 @@ export function ProfileCat3BreakdownModal({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <AppLink
-              href={`/cat3/${encodeURIComponent(category3)}`}
-              onClick={onClose}
-              className="inline-flex shrink-0 items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent)] transition-opacity hover:opacity-90"
-            >
-              Full Cat 3 →
-            </AppLink>
+            {!simpleTicketsOnly && (
+              <AppLink
+                href={`/cat3/${encodeURIComponent(category3)}`}
+                onClick={onClose}
+                className="inline-flex shrink-0 items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent)] transition-opacity hover:opacity-90"
+              >
+                Full Cat 3 →
+              </AppLink>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -767,7 +778,7 @@ export function ProfileCat3BreakdownModal({
           </div>
         </div>
 
-        {allowedTabs.length > 1 && (
+        {!simpleTicketsOnly && allowedTabs.length > 1 && (
           <div className="border-b border-[var(--border-soft)] px-4 py-2">
             <ProfileTabs
               active={activeTab}
@@ -796,6 +807,7 @@ export function ProfileCat3BreakdownModal({
                 <>
                   <RawTicketsTable
                     rows={ticketsRows}
+                    simpleTicketsOnly={simpleTicketsOnly}
                     defaultPageSize={15}
                     maxHeightClass="max-h-[440px]"
                     loading={ticketsQuery.isLoading}
@@ -947,7 +959,7 @@ export function ProfileCat3Detail({
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
               {isSafetyCat3(cat) && (
-                <span className="inline-flex items-center rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] px-1 py-0.5 text-[9px] font-bold text-[var(--rose)]">
+                <span className="inline-flex items-center rounded border border-[var(--rose-border)] bg-[var(--rose-soft)] px-1 py-0.5 text-[10px] font-bold text-[var(--rose)]">
                   SAFETY
                 </span>
               )}

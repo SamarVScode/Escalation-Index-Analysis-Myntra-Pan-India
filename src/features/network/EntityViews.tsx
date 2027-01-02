@@ -46,7 +46,7 @@ function sourceDcColumns(periodEiMatrix?: PeriodEiMatrixResponse): ColumnDef<Sou
     },
     {
       id: "child_dexters",
-      header: () => <span className="block text-right">Hubs</span>,
+      header: "Hubs",
       accessorFn: (r) => r.dexter_count ?? r.child_dexter_count ?? 0,
       meta: numMeta,
       cell: ({ row }) => {
@@ -125,7 +125,7 @@ function dexterDirectoryColumns(periodEiMatrix?: PeriodEiMatrixResponse): Column
 
 export function SourceDCListView() {
   const { filteredModel, summaryLoading, summaryFetching, periodEiMatrix } = useWorkspace();
-  const rows = filteredModel?.by_source_dc || [];
+  const rows = useMemo(() => filteredModel?.by_source_dc || [], [filteredModel?.by_source_dc]);
   const columns = useMemo(() => sourceDcColumns(periodEiMatrix), [periodEiMatrix]);
   const stats = useMemo(() => {
     const breaching = rows.filter(
@@ -195,18 +195,23 @@ export function SourceDCListView() {
 }
 
 export function SourceDCProfileView({ sourceDc }: { sourceDc: string }) {
-  const { startDate, endDate, anchorYmd, datesReady } = useWorkspace();
+  const { startDate, endDate, anchorYmd, anchorReady } = useWorkspace();
   const [tab, setTab] = useProfileTab(SOURCE_DC_TABS, "overview");
   const [cat3ModalCat, setCat3ModalCat] = useState<string | null>(null);
   const { data, isLoading, isFetching } = useSourceDcDetail(sourceDc, startDate, endDate, 0);
-  const periodEiQuery = usePeriodEiMatrix(anchorYmd, false, Boolean(datesReady && anchorYmd));
+  const periodEiQuery = usePeriodEiMatrix(
+    anchorYmd,
+    false,
+    Boolean(tab === "dexters" && anchorReady && anchorYmd),
+    { source_dc: sourceDc }
+  );
   const periodEiMatrix = periodEiQuery.data;
   const ticketsQuery = useRawTicketSearch(
     { start_date: startDate, end_date: endDate, source_dc: sourceDc, exclude_delayed: false, limit: 500 },
     tab === "tickets"
   );
 
-  const dexterRows = data?.dexters || [];
+  const dexterRows = useMemo(() => data?.dexters || [], [data?.dexters]);
   const childHubCount = useMemo(
     () => dexterRows.filter((d) => !isDirectParentDc({ ...d, source_dc: d.source_dc || sourceDc })).length,
     [dexterRows, sourceDc]
@@ -458,7 +463,7 @@ export function DextersListView() {
   const { filteredModel, summaryLoading, summaryFetching, periodEiMatrix } = useWorkspace();
   const [hideParentRows, setHideParentRows] = useState(false);
 
-  const allRows = filteredModel?.by_dexter || [];
+  const allRows = useMemo(() => filteredModel?.by_dexter || [], [filteredModel?.by_dexter]);
   const parentCount = useMemo(() => allRows.filter((r) => isDirectParentDc(r)).length, [allRows]);
   const rows = useMemo(
     () => (hideParentRows ? allRows.filter((r) => !isDirectParentDc(r)) : allRows),

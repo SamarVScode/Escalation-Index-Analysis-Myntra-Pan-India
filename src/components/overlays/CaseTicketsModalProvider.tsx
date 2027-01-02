@@ -53,6 +53,7 @@ export function CaseTicketsModalProvider({ children }: { children: React.ReactNo
           scope={request.scope}
           contextLabel={request.contextLabel}
           initialTab="tickets"
+          simpleTicketsOnly
           overrideStartDate={request.startDate}
           overrideEndDate={request.endDate}
           subtitleNote={request.periodLabel}

@@ -539,7 +539,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <Filter className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Filters</span>
                     {activeFilterCount > 0 && (
-                      <span className="rounded-full bg-[var(--accent)] px-1.5 font-mono-num text-[10px] font-bold text-white">
+                      <span className="rounded-full bg-[var(--accent-solid)] px-1.5 font-mono-num text-[10px] font-bold text-white">
                         {activeFilterCount}
                       </span>
                     )}

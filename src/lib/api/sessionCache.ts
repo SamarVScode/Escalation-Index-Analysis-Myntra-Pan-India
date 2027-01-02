@@ -24,9 +24,15 @@ export function makeSessionCacheKey(
     .sort()
     .filter((k) => {
       const v = params[k];
-      return v !== undefined && v !== null && v !== "";
+      if (v === undefined || v === null) return false;
+      if (typeof v === "string") return v.trim() !== "";
+      return true;
     })
-    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`);
+    .map((k) => {
+      const v = params[k];
+      const str = typeof v === "string" ? v.trim() : String(v);
+      return `${encodeURIComponent(k)}=${encodeURIComponent(str)}`;
+    });
   return entries.length > 0 ? `${endpoint}?${entries.join("&")}` : endpoint;
 }
 
@@ -88,11 +94,41 @@ export function readSessionCache<T>(key: string): T | undefined {
 export function writeSessionCache(key: string, value: unknown): void {
   const storage = getStorage();
   if (!storage || value === undefined) return;
+  let serialized: string;
   try {
-    const serialized = JSON.stringify(value);
-    if (!serialized || serialized.length > MAX_VALUE_CHARS) return;
-    storage.setItem(toStorageKey(key), serialized);
+    serialized = JSON.stringify(value);
   } catch {
-    // Cleanly ignore QuotaExceededError or serialization errors
+    return;
+  }
+  if (!serialized || serialized.length > MAX_VALUE_CHARS) return;
+  const storageKey = toStorageKey(key);
+  try {
+    storage.setItem(storageKey, serialized);
+  } catch (err) {
+    const isQuota =
+      err instanceof DOMException &&
+      (err.name === "QuotaExceededError" || err.name === "NS_ERROR_DOM_QUOTA_REACHED");
+    if (!isQuota) return;
+    // Evict largest cached entries (excluding version key) to reclaim space, then retry once
+    try {
+      const candidates: { k: string; len: number }[] = [];
+      for (let i = 0; i < storage.length; i += 1) {
+        const k = storage.key(i);
+        if (k && k.startsWith(CACHE_PREFIX) && k !== VERSION_KEY && k !== storageKey) {
+          const existing = storage.getItem(k);
+          candidates.push({ k, len: existing ? existing.length : 0 });
+        }
+      }
+      candidates.sort((a, b) => b.len - a.len);
+      let freed = 0;
+      for (const c of candidates) {
+        storage.removeItem(c.k);
+        freed += c.len;
+        if (freed >= serialized.length) break;
+      }
+      storage.setItem(storageKey, serialized);
+    } catch {
+      // Give up cleanly if storage remains full
+    }
   }
 }

@@ -6,6 +6,7 @@ import { Building2, Globe2, Loader2, Search, UserCheck, Users, Warehouse, X } fr
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import { useNavigationActions } from "@/components/shell/NavigationProgress";
 import { useAgentAnalytics } from "@/lib/api/hooks";
+import { agentProfileHref } from "@/components/tables/TopAgentsTable";
 
 export function GlobalOmniSearch({
   draftSearch,
@@ -23,7 +24,6 @@ export function GlobalOmniSearch({
     endDate,
     cascadingOptions,
     setGlobalQuery,
-    openAgentDrawer,
   } = useWorkspace();
   const { startTransition } = useNavigationActions();
 
@@ -68,6 +68,8 @@ export function GlobalOmniSearch({
       start_date: startDate,
       end_date: endDate,
       q: debouncedQuery,
+      lean: true,
+      limit: 10,
     },
     agentSearchEnabled,
     { silent: true }
@@ -241,7 +243,7 @@ export function GlobalOmniSearch({
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[12px] text-[var(--ink-primary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] cursor-pointer"
                 >
                   <span className="truncate font-semibold">{r}</span>
-                  <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--ink-muted)]">Region</span>
+                  <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-muted)]">Region</span>
                 </button>
               ))}
               {matches.cls.map((cl) => (
@@ -254,7 +256,7 @@ export function GlobalOmniSearch({
                   <span className="truncate font-semibold flex items-center gap-1.5">
                     <Users className="h-3 w-3 text-[var(--ink-faint)]" /> {cl}
                   </span>
-                  <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--ink-muted)]">CL</span>
+                  <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-muted)]">CL</span>
                 </button>
               ))}
               {matches.als.map((al) => (
@@ -267,7 +269,7 @@ export function GlobalOmniSearch({
                   <span className="truncate font-semibold flex items-center gap-1.5">
                     <Users className="h-3 w-3 text-[var(--ink-faint)]" /> {al}
                   </span>
-                  <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--ink-muted)]">AL</span>
+                  <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-muted)]">AL</span>
                 </button>
               ))}
             </div>
@@ -291,38 +293,35 @@ export function GlobalOmniSearch({
             ) : agentQuery.isLoading ? (
               <div className="px-3 py-2 text-[11px] text-[var(--ink-muted)]">Searching agents…</div>
             ) : matchedAgents.length > 0 ? (
-              matchedAgents.map((ag) => {
-                const validId = ag.casper_fhr_id && ag.casper_fhr_id.toUpperCase() !== "NA";
-                return (
+              matchedAgents.map((ag) => (
                   <button
                     key={`ag_${ag.casper_fhr_id}_${ag.agent_name}_${ag.dc}`}
                     type="button"
                     onClick={() => {
                       setOpen(false);
-                      if (validId) {
-                        const sp = new URLSearchParams(searchParams.toString());
-                        if (ag.agent_name) sp.set("name", ag.agent_name);
-                        if (ag.dc) sp.set("dc", ag.dc);
-                        const q = sp.toString();
-                        const target = `/agents/${encodeURIComponent(ag.casper_fhr_id)}${q ? `?${q}` : ""}`;
-                        if (typeof window !== "undefined") {
-                          const cur = window.location.pathname + window.location.search;
-                          if (target === cur) return;
-                        }
-                        startTransition(
-                          `Loading Agent profile: ${ag.agent_name || ag.casper_fhr_id}`,
-                          "nav",
-                          "Fetching profile metrics from database...",
-                          target
-                        );
-                        router.push(target);
-                      } else {
-                        openAgentDrawer({
-                          casper_fhr_id: undefined,
-                          agent_name: ag.agent_name,
-                          dc: ag.dc || undefined,
-                        });
+                      const baseHref = agentProfileHref({
+                        casper_fhr_id: ag.casper_fhr_id,
+                        agent_name: ag.agent_name,
+                        dexter: ag.dc || undefined,
+                        source_dc: ag.source_dc || undefined,
+                      });
+                      const [basePath, baseQs] = baseHref.split("?");
+                      const sp = new URLSearchParams(searchParams.toString());
+                      const agentSp = new URLSearchParams(baseQs || "");
+                      agentSp.forEach((v, k) => sp.set(k, v));
+                      const q = sp.toString();
+                      const target = `${basePath}${q ? `?${q}` : ""}`;
+                      if (typeof window !== "undefined") {
+                        const cur = window.location.pathname + window.location.search;
+                        if (target === cur) return;
                       }
+                      startTransition(
+                        `Loading Agent profile: ${ag.agent_name || ag.casper_fhr_id}`,
+                        "nav",
+                        "Fetching profile metrics from database...",
+                        target
+                      );
+                      router.push(target);
                     }}
                     className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-[var(--accent-soft)] cursor-pointer"
                   >
@@ -338,8 +337,7 @@ export function GlobalOmniSearch({
                       {ag.total_task} tasks
                     </span>
                   </button>
-                );
-              })
+              ))
             ) : (
               <div className="px-3 py-1.5 text-[11px] text-[var(--ink-faint)]">
                 No matching agents found.

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { useSearchParams } from "next/navigation";
 import { useProfileTab } from "@/hooks/useProfileTab";
@@ -44,12 +44,46 @@ function lookupActionSummary(
   return fallback !== "NA||" ? byAgent[fallback] : undefined;
 }
 
+const AGENTS_INITIAL_LIMIT = 15;
+const AGENTS_LOAD_MORE_STEP = 30;
+
+type AgentAnalyticsData = NonNullable<ReturnType<typeof useAgentAnalytics>["data"]>;
+
+interface AgentAccState {
+  key: string;
+  rows: AgentEntityRow[];
+  totalCount: number;
+  summary: AgentAnalyticsData["summary"] | undefined;
+  periodMeta: AgentAnalyticsData["period_meta"] | undefined;
+  exhausted: boolean;
+}
+
+function agentRowKey(r: AgentEntityRow): string {
+  return [
+    String(r.casper_fhr_id || "NA").trim().toUpperCase(),
+    String(r.agent_name || "").trim().toUpperCase(),
+    String(r.dc || "").trim().toUpperCase(),
+    String(r.source_dc || "").trim().toUpperCase(),
+  ].join("||");
+}
+
+function dedupeAgents(rows: AgentEntityRow[]): AgentEntityRow[] {
+  const seen = new Set<string>();
+  const out: AgentEntityRow[] = [];
+  for (const r of rows) {
+    const k = agentRowKey(r);
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(r);
+    }
+  }
+  return out;
+}
+
 export function AgentsListView() {
   const { startDate, endDate, filters, anchorYmd, datesReady } = useWorkspace();
   const [actionTarget, setActionTarget] = useState<AgentActionTarget | null>(null);
   const [timelineTarget, setTimelineTarget] = useState<AgentActionTarget | null>(null);
-  const [pageIndex, setPageIndex] = useState(0);
-  const [pageSize, setPageSize] = useState(25);
   const [searchDraft, setSearchDraft] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
@@ -60,28 +94,55 @@ export function AgentsListView() {
     return () => window.clearTimeout(id);
   }, [searchDraft]);
 
-  // Reset to first page whenever scope, date range, or server search changes
-  useEffect(() => {
-    setPageIndex(0);
-  }, [
-    startDate,
-    endDate,
-    filters.region,
-    filters.cl,
-    filters.al,
-    filters.source_dc,
-    filters.dexter,
-    filters.category_3,
-    filters.leg,
-    debouncedSearch,
-  ]);
+  const filterKey = useMemo(
+    () =>
+      [
+        startDate,
+        endDate,
+        filters.region || "",
+        filters.cl || "",
+        filters.al || "",
+        filters.source_dc || "",
+        filters.dexter || "",
+        filters.category_3 || "",
+        filters.leg || "",
+        debouncedSearch,
+        anchorYmd || "",
+      ].join("|"),
+    [
+      startDate,
+      endDate,
+      filters.region,
+      filters.cl,
+      filters.al,
+      filters.source_dc,
+      filters.dexter,
+      filters.category_3,
+      filters.leg,
+      debouncedSearch,
+      anchorYmd,
+    ]
+  );
 
-  const scopeArg =
-    filters.source_dc || filters.dexter
-      ? { source_dc: filters.source_dc || undefined, dexter: filters.dexter || undefined }
-      : undefined;
+  // Synchronously reset pagination offset/limit when filterKey changes (no stale offset fetch)
+  const [pagination, setPagination] = useState<{ key: string; offset: number; limit: number }>({
+    key: filterKey,
+    offset: 0,
+    limit: AGENTS_INITIAL_LIMIT,
+  });
+  const effectiveOffset = pagination.key === filterKey ? pagination.offset : 0;
+  const effectiveLimit = pagination.key === filterKey ? pagination.limit : AGENTS_INITIAL_LIMIT;
 
-  const actionsQuery = useAgentActionsSummary(scopeArg, true);
+  const [acc, setAcc] = useState<AgentAccState>({
+    key: "",
+    rows: [],
+    totalCount: 0,
+    summary: undefined,
+    periodMeta: undefined,
+    exhausted: false,
+  });
+
+  const actionsQuery = useAgentActionsSummary(undefined, true);
   const actionMap = actionsQuery.data?.by_agent;
 
   const params = useMemo(
@@ -100,8 +161,8 @@ export function AgentsListView() {
       lean: true,
       include_period_ei: true,
       anchor_date: anchorYmd || undefined,
-      limit: pageSize,
-      offset: pageIndex * pageSize,
+      limit: effectiveLimit,
+      offset: effectiveOffset,
       sort_by: "this_week_total",
       sort_dir: "desc",
     }),
@@ -117,18 +178,85 @@ export function AgentsListView() {
       filters.leg,
       debouncedSearch,
       anchorYmd,
-      pageSize,
-      pageIndex,
+      effectiveLimit,
+      effectiveOffset,
     ]
   );
-  const { data, isLoading, isFetching, isError, error, refetch } = useAgentAnalytics(
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } = useAgentAnalytics(
     params,
     Boolean(datesReady && startDate && endDate)
   );
 
-  const agents = data?.agents || [];
-  const totalCount = data?.total_count ?? agents.length;
-  const periodMeta = data?.period_meta;
+  useEffect(() => {
+    if (!data || isPlaceholderData) return;
+    const incoming = data.agents || [];
+    const incomingTotal = data.total_count ?? incoming.length;
+
+    if (effectiveOffset === 0) {
+      const unique = dedupeAgents(incoming);
+      setAcc({
+        key: filterKey,
+        rows: unique,
+        totalCount: incomingTotal,
+        summary: data.summary,
+        periodMeta: data.period_meta,
+        exhausted: incoming.length === 0 || unique.length >= incomingTotal,
+      });
+      return;
+    }
+
+    setAcc((prev) => {
+      if (prev.key !== filterKey) return prev;
+      const seen = new Set(prev.rows.map(agentRowKey));
+      const additions: AgentEntityRow[] = [];
+      for (const r of incoming) {
+        const k = agentRowKey(r);
+        if (!seen.has(k)) {
+          seen.add(k);
+          additions.push(r);
+        }
+      }
+      const nextRows = additions.length > 0 ? [...prev.rows, ...additions] : prev.rows;
+      const nextTotal = Math.max(prev.totalCount, incomingTotal);
+      return {
+        key: filterKey,
+        rows: nextRows,
+        totalCount: nextTotal,
+        summary: data.summary ?? prev.summary,
+        periodMeta: data.period_meta ?? prev.periodMeta,
+        exhausted: incoming.length === 0 || additions.length === 0 || nextRows.length >= nextTotal,
+      };
+    });
+  }, [data, isPlaceholderData, filterKey, effectiveOffset]);
+
+  const isFreshFirstPage = effectiveOffset === 0 && !isPlaceholderData && Boolean(data);
+  const loadedAgents = useMemo(
+    () => (acc.key === filterKey ? acc.rows : isFreshFirstPage ? dedupeAgents(data?.agents || []) : []),
+    [acc.key, acc.rows, filterKey, isFreshFirstPage, data?.agents]
+  );
+  const totalCount =
+    acc.key === filterKey
+      ? acc.totalCount
+      : isFreshFirstPage
+      ? (data?.total_count ?? loadedAgents.length)
+      : 0;
+  const periodMeta =
+    acc.key === filterKey ? acc.periodMeta : isFreshFirstPage ? data?.period_meta : undefined;
+  const summary =
+    acc.key === filterKey ? acc.summary : isFreshFirstPage ? data?.summary : undefined;
+  const exhausted = acc.key === filterKey ? acc.exhausted : false;
+  const hasMore = !exhausted && loadedAgents.length < totalCount;
+  const isInitialLoading = isLoading || (isFetching && effectiveOffset === 0 && loadedAgents.length === 0);
+  const isLoadingMore = isFetching && effectiveOffset > 0 && loadedAgents.length > 0;
+
+  const handleLoadMore = useCallback(() => {
+    if (isLoading || isFetching || !hasMore) return;
+    setPagination({
+      key: filterKey,
+      offset: loadedAgents.length,
+      limit: AGENTS_LOAD_MORE_STEP,
+    });
+  }, [isLoading, isFetching, hasMore, filterKey, loadedAgents.length]);
 
   const toTarget = (r: AgentEntityRow): AgentActionTarget => {
     const p = r.period_ei?.this_week;
@@ -206,16 +334,7 @@ export function AgentsListView() {
       },
       { accessorKey: "al", header: "AL" },
       { accessorKey: "cl", header: "CL" },
-      {
-        accessorKey: "casper_fhr_id",
-        header: "Casper ID",
-        cell: ({ getValue }) => (
-          <span className="font-mono-num text-[12px] text-[var(--ink-secondary)]">
-            {String(getValue() || "NA") === "NA" ? "—" : String(getValue())}
-          </span>
-        ),
-      },
-      { accessorKey: "active_days", header: () => <span className="block text-right">Days</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
+      { accessorKey: "active_days", header: "Days", meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
       {
         accessorKey: "top_category_3",
         header: "Top Category 3",
@@ -249,7 +368,6 @@ export function AgentsListView() {
     [periodMeta, actionMap]
   );
 
-  const summary = data?.summary;
   const uniqueAgentsDisplay = summary?.total_unique_agents || summary?.total_agents || totalCount;
   const actionCountTotal = useMemo(
     () => Object.values(actionMap || {}).reduce((acc, v) => acc + (Number(v.count) || 0), 0),
@@ -280,15 +398,47 @@ export function AgentsListView() {
       )}
       <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {[
-          { label: "Unique Agents", value: fmtInt(uniqueAgentsDisplay), cls: "", sub: `Avg ${Number(summary?.avg_tasks_per_agent || 0).toFixed(1)} tasks / agent` },
-          { label: "Forward Tasks", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `IMD: ${fmtInt(summary?.imd_count)}` },
-          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `PNDWH: ${fmtInt(summary?.pndwh_count)}${summary?.delayed_3bd_count !== undefined ? ` · D>3BD: ${fmtInt(summary.delayed_3bd_count)}` : ""}` },
+          {
+            label: "Unique Agents",
+            value: fmtInt(uniqueAgentsDisplay),
+            cls: "",
+            sub: (
+              <>
+                Avg <span className="font-mono-num">{Number(summary?.avg_tasks_per_agent || 0).toFixed(1)}</span> tasks / agent
+              </>
+            ),
+          },
+          {
+            label: "Forward Tasks",
+            value: fmtInt(summary?.total_forward_task),
+            cls: "text-[#4F46E5] dark:text-[#818CF8]",
+            sub: (
+              <>
+                IMD: <span className="font-mono-num">{fmtInt(summary?.imd_count)}</span>
+              </>
+            ),
+          },
+          {
+            label: "Reverse Tasks",
+            value: fmtInt(summary?.total_reverse_task),
+            cls: "text-[#0F766E] dark:text-[#2DD4BF]",
+            sub: (
+              <>
+                PNDWH: <span className="font-mono-num">{fmtInt(summary?.pndwh_count)}</span>
+                {summary?.delayed_3bd_count !== undefined && (
+                  <>
+                    {" "}· D&gt;3BD: <span className="font-mono-num">{fmtInt(summary.delayed_3bd_count)}</span>
+                  </>
+                )}
+              </>
+            ),
+          },
           { label: "Actions Logged", value: fmtInt(actionCountTotal), cls: "", sub: "Trained · Verbal · Written · Term" },
         ].map((k, idx) => (
           <div key={k.label} className={`px-3 py-2 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
             <div className="text-[11px] font-bold text-[var(--ink-secondary)]">{k.label}</div>
             <div className={`mt-0.5 font-mono-num text-[18px] font-extrabold leading-tight ${k.cls || "text-[var(--ink-primary)]"}`}>
-              {isLoading ? (
+              {isInitialLoading ? (
                 <div className="h-6 w-20 animate-pulse rounded bg-[var(--bg-subtle)]" />
               ) : (
                 k.value
@@ -298,22 +448,16 @@ export function AgentsListView() {
           </div>
         ))}
       </section>
-      <SectionCard title={`All Agents (${isLoading && !totalCount ? "…" : fmtInt(totalCount)})`} bodyClassName="p-0">
+      <SectionCard title={`All Agents (${isInitialLoading && !totalCount ? "…" : fmtInt(totalCount)})`} bodyClassName="p-0">
         <DataTable
-          data={agents}
+          data={loadedAgents}
           columns={columns}
-          serverPagination={{
+          serverInfinite={{
             totalCount,
-            pageIndex,
-            pageSize,
-            onPageChange: setPageIndex,
-            onPageSizeChange: (nextSize) => {
-              setPageSize(nextSize);
-              setPageIndex(0);
-            },
+            hasMore,
+            isLoadingMore,
+            onLoadMore: handleLoadMore,
           }}
-          pageSizeOptions={[25, 50, 100]}
-          defaultPageSize={25}
           stickyFirstCol
           stickyLastCol
           toolbarExtra={
@@ -343,8 +487,8 @@ export function AgentsListView() {
             </label>
           }
           maxHeightClass="max-h-[580px]"
-          loading={isLoading}
-          fetching={isFetching}
+          loading={isInitialLoading}
+          fetching={isFetching && !isLoadingMore}
           emptyText={isError ? `Failed to load agents: ${errorMessage}` : "No agents match current filters."}
         />
       </SectionCard>
@@ -401,14 +545,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
   const displayCasper = agent?.casper_fhr_id && agent.casper_fhr_id.toUpperCase() !== "NA" ? agent.casper_fhr_id : casper || "";
   const resolvedDexter = agent?.dexter || dc || undefined;
   const resolvedSourceDc = agent?.source_dc || sourceDcParam || undefined;
-  const actionScope = useMemo(
-    () =>
-      resolvedDexter || resolvedSourceDc
-        ? { dexter: resolvedDexter, source_dc: resolvedSourceDc }
-        : undefined,
-    [resolvedDexter, resolvedSourceDc]
-  );
-  const actionsQuery = useAgentActionsSummary(actionScope, Boolean(actionScope || !isLoading));
+  const actionsQuery = useAgentActionsSummary(undefined, true);
   const actionEntry = lookupActionSummary(actionsQuery.data?.by_agent, displayCasper, displayName);
 
   const delayed3bdTotal = useMemo(

@@ -467,7 +467,7 @@ export function TakeAgentActionModal({
             type="button"
             onClick={onClose}
             disabled={createMutation.isPending}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] disabled:opacity-50 cursor-pointer"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-muted)] transition-colors hover:text-[var(--ink-primary)] disabled:opacity-55 cursor-pointer"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
@@ -621,14 +621,14 @@ export function TakeAgentActionModal({
               type="button"
               onClick={onClose}
               disabled={createMutation.isPending}
-              className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink-primary)] disabled:opacity-50 cursor-pointer"
+              className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--ink-secondary)] transition-colors hover:text-[var(--ink-primary)] disabled:opacity-55 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={allExhausted || selectedExhausted || createMutation.isPending}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-1.5 text-[12px] font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-4 py-1.5 text-[12px] font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
             >
               {createMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {createMutation.isPending ? "Saving..." : "Save Action"}
@@ -725,7 +725,7 @@ export function AgentActionTimelineModal({
               <button
                 type="button"
                 onClick={onAddAction}
-                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[11.5px] font-bold text-white transition-opacity hover:opacity-90 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-solid)] px-3 py-1.5 text-[11.5px] font-bold text-white transition-opacity hover:opacity-90 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Action
@@ -832,7 +832,7 @@ export function AgentActionTimelineModal({
               <button
                 type="button"
                 onClick={onAddAction}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-[12px] font-bold text-white transition-opacity hover:opacity-90 cursor-pointer"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3.5 py-1.5 text-[12px] font-bold text-white transition-opacity hover:opacity-90 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Action

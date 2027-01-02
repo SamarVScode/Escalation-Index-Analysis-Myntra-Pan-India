@@ -1,6 +1,8 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --bg-canvas: #f2f4fa;
   --bg-surface: #ffffff;
   --bg-subtle: #e9edf6;
@@ -13,9 +15,10 @@
   --ink-primary: #090d16;
   --ink-secondary: #1e293b;
   --ink-muted: #475569;
-  --ink-faint: #64748b;
+  --ink-faint: #526074;
 
   --accent: #4f46e5;
+  --accent-solid: #4f46e5;
   --accent-hover: #4338ca;
   --accent-soft: #eef2ff;
   --accent-border: #c7d2fe;
@@ -41,6 +44,7 @@
 }
 
 html.dark {
+  color-scheme: dark;
   --bg-canvas: #0b0f19;
   --bg-surface: #121826;
   --bg-subtle: #1c2436;
@@ -53,9 +57,10 @@ html.dark {
   --ink-primary: #f8fafc;
   --ink-secondary: #e2e8f0;
   --ink-muted: #a8b4c7;
-  --ink-faint: #7c8aa3;
+  --ink-faint: #8a98b0;
 
   --accent: #818cf8;
+  --accent-solid: #4f46e5;
   --accent-hover: #a5b4fc;
   --accent-soft: rgba(129, 140, 248, 0.16);
   --accent-border: rgba(129, 140, 248, 0.4);

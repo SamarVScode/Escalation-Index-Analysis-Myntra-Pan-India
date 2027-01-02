@@ -54,7 +54,7 @@ export function PageHeader({
         )}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {profileType && (
-            <span className="inline-flex shrink-0 items-center rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[var(--accent)]">
+            <span className="inline-flex shrink-0 items-center rounded border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
               {profileType}
             </span>
           )}
@@ -371,7 +371,7 @@ export function ProfileTabs<T extends string>({
             }}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-bold transition-colors ${
               isActive
-                ? "bg-[var(--accent)] text-white shadow-2xs"
+                ? "bg-[var(--accent-solid)] text-white shadow-2xs"
                 : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
             }`}
           >

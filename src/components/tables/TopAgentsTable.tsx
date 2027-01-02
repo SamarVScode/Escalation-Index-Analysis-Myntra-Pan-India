@@ -94,10 +94,7 @@ export function TopAgentsTable({
     shouldFetchPeriodMatrix,
     hasScope ? { source_dc: scopeSourceDc, dexter: scopeDexter } : undefined
   );
-  const actionsQuery = useAgentActionsSummary(
-    hasScope ? { source_dc: scopeSourceDc, dexter: scopeDexter } : undefined,
-    true
-  );
+  const actionsQuery = useAgentActionsSummary(undefined, true);
 
   const resolvedByAgent = periodByAgent ?? periodQuery.data?.by_agent;
   const resolvedPeriods = periodsMeta ?? periodQuery.data?.periods;
@@ -151,27 +148,6 @@ export function TopAgentsTable({
           contextLabel: r.agent_name,
         })
       ),
-      {
-        id: "rank",
-        header: "#",
-        accessorFn: (r, idx) => r.rank || idx + 1,
-        meta: numMeta,
-        cell: ({ row }) => (
-          <span className="font-mono-num text-[var(--ink-muted)]">{row.original.rank || row.index + 1}</span>
-        ),
-      },
-      {
-        accessorKey: "casper_fhr_id",
-        header: "Casper ID",
-        cell: ({ getValue }) => {
-          const val = String(getValue() || "").trim();
-          return (
-            <span className="font-mono-num text-[12px] text-[var(--ink-secondary)]">
-              {val && val.toUpperCase() !== "NA" ? val : "—"}
-            </span>
-          );
-        },
-      },
     ];
 
     if (showDexter) {
@@ -217,7 +193,7 @@ export function TopAgentsTable({
     cols.push(
       {
         accessorKey: "share_pct",
-        header: () => <span className="block text-right">Share</span>,
+        header: "Share",
         meta: numMeta,
         cell: ({ getValue }) => (
           <span className="text-[var(--ink-muted)]">{Number(getValue() || 0).toFixed(1)}%</span>
@@ -284,7 +260,7 @@ export function TopAgentsTable({
         stickyFirstCol
         stickyLastCol
         searchable
-        searchPlaceholder="Search agent, Casper ID, hub, Cat 3..."
+        searchPlaceholder="Search agent, hub, Cat 3..."
         maxHeightClass="max-h-[480px]"
         loading={loading}
         fetching={fetching || periodQuery.isFetching}

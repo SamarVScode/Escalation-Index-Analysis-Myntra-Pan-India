@@ -306,7 +306,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_fwd_ei`,
           header: () => (
-            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward EI (/1k OFD)">
+            <span className="text-[#4F46E5] dark:text-[#818CF8]" title="Forward EI (/1k OFD)">
               F EI
             </span>
           ),
@@ -331,7 +331,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_ofd`,
           header: () => (
-            <span className="block text-right text-[var(--ink-muted)]" title="Out For Delivery">
+            <span className="text-[var(--ink-muted)]" title="Out For Delivery">
               OFD
             </span>
           ),
@@ -342,7 +342,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_fwd`,
           header: () => (
-            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
+            <span className="text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
               Fwd
             </span>
           ),
@@ -358,7 +358,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_imd`,
           header: () => (
-            <span className="block text-right text-amber-700 dark:text-amber-400" title="Incorrectly Marked Delivered">
+            <span className="text-amber-700 dark:text-amber-400" title="Incorrectly Marked Delivered">
               IMD
             </span>
           ),
@@ -377,7 +377,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_rev_ei`,
           header: () => (
-            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse EI (/1k OFP)">
+            <span className="text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse EI (/1k OFP)">
               R EI
             </span>
           ),
@@ -402,7 +402,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_ofp`,
           header: () => (
-            <span className="block text-right text-[var(--ink-muted)]" title="Out For Pickup">
+            <span className="text-[var(--ink-muted)]" title="Out For Pickup">
               OFP
             </span>
           ),
@@ -413,7 +413,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_rev`,
           header: () => (
-            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
+            <span className="text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
               Rev
             </span>
           ),
@@ -429,7 +429,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_pndwh`,
           header: () => (
-            <span className="block text-right text-teal-700 dark:text-teal-400" title="Picked Up Not Delivered To WH">
+            <span className="text-teal-700 dark:text-teal-400" title="Picked Up Not Delivered To WH">
               PNDWH
             </span>
           ),
@@ -448,7 +448,7 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_delayed_3bd`,
           header: () => (
-            <span className="block text-right text-orange-700 dark:text-orange-400" title="Delayed more than 3 Business days">
+            <span className="text-orange-700 dark:text-orange-400" title="Delayed more than 3 Business days">
               D&gt;3BD
             </span>
           ),
@@ -466,7 +466,7 @@ export function buildPeriodEiColumnGroups<T>(
         },
         {
           id: `${key}_total`,
-          header: () => <span className="block text-right" title="Total Tasks">Total</span>,
+          header: () => <span title="Total Tasks">Total</span>,
           accessorFn: (row) => {
             const c = getEntityPeriod(row)?.[key];
             return c ? (c.total ?? ((c.fwd ?? 0) + (c.rev ?? 0))) : 0;
@@ -514,7 +514,7 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_ofd`,
           header: () => (
-            <span className="block text-right text-[var(--ink-muted)]" title="Out For Delivery">
+            <span className="text-[var(--ink-muted)]" title="Out For Delivery">
               OFD
             </span>
           ),
@@ -525,7 +525,7 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_fwd`,
           header: () => (
-            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
+            <span className="text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
               Fwd
             </span>
           ),
@@ -541,7 +541,7 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_imd`,
           header: () => (
-            <span className="block text-right text-amber-700 dark:text-amber-400" title="Incorrectly Marked Delivered">
+            <span className="text-amber-700 dark:text-amber-400" title="Incorrectly Marked Delivered">
               IMD
             </span>
           ),
@@ -560,7 +560,7 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_ofp`,
           header: () => (
-            <span className="block text-right text-[var(--ink-muted)]" title="Out For Pickup">
+            <span className="text-[var(--ink-muted)]" title="Out For Pickup">
               OFP
             </span>
           ),
@@ -571,7 +571,7 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_rev`,
           header: () => (
-            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
+            <span className="text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
               Rev
             </span>
           ),
@@ -587,7 +587,7 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_delayed_3bd`,
           header: () => (
-            <span className="block text-right text-orange-700 dark:text-orange-400" title="Delayed more than 3 Business days">
+            <span className="text-orange-700 dark:text-orange-400" title="Delayed more than 3 Business days">
               D&gt;3BD
             </span>
           ),
@@ -606,7 +606,7 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_pndwh`,
           header: () => (
-            <span className="block text-right text-teal-700 dark:text-teal-400" title="Picked Up Not Delivered To WH">
+            <span className="text-teal-700 dark:text-teal-400" title="Picked Up Not Delivered To WH">
               PNDWH
             </span>
           ),
@@ -624,7 +624,7 @@ export function buildAgentPeriodColumnGroups<T>(
         },
         {
           id: `${key}_total`,
-          header: () => <span className="block text-right" title="Total Tasks">Total</span>,
+          header: () => <span title="Total Tasks">Total</span>,
           accessorFn: (row) => {
             const c = getEntityPeriod(row)?.[key];
             return c ? (c.total ?? ((c.fwd ?? 0) + (c.rev ?? 0))) : 0;
@@ -639,52 +639,4 @@ export function buildAgentPeriodColumnGroups<T>(
       ],
     };
   });
-}
-
-/** Trailing TASKS column group: Fwd · Rev · Total */
-export function buildTrailingTaskColumns<T>(
-  getCounts: (row: T) => { fwd: number; rev: number; total: number; ofd?: number; ofp?: number }
-): ColumnDef<T, unknown> {
-  return {
-    id: "grp_tasks",
-    header: () => <span className="text-[var(--ink-primary)]">Tasks (Range)</span>,
-    meta: { groupHeader: true, groupBg: "bg-emerald-50 dark:bg-emerald-950" },
-    columns: [
-      {
-        id: "forward_task",
-        header: () => <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">Fwd</span>,
-        accessorFn: (row) => getCounts(row).fwd,
-        meta: { ...numMeta, groupStart: true },
-        cell: ({ getValue }) => (
-          <TaskCountCell
-            value={Number(getValue() || 0)}
-            colorClass="text-[#4F46E5] dark:text-[#818CF8]"
-          />
-        ),
-      },
-      {
-        id: "reverse_task",
-        header: () => <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">Rev</span>,
-        accessorFn: (row) => getCounts(row).rev,
-        meta: numMeta,
-        cell: ({ getValue }) => (
-          <TaskCountCell
-            value={Number(getValue() || 0)}
-            colorClass="text-[#0F766E] dark:text-[#2DD4BF]"
-          />
-        ),
-      },
-      {
-        id: "total_tasks",
-        header: () => <span className="block text-right" title="Total Tasks">Total</span>,
-        accessorFn: (row) => getCounts(row).total,
-        meta: numMeta,
-        cell: ({ getValue }) => (
-          <span className="font-mono-num text-[11.5px] font-extrabold text-[var(--ink-primary)]">
-            {fmtInt(getValue() as number)}
-          </span>
-        ),
-      },
-    ],
-  };
 }
