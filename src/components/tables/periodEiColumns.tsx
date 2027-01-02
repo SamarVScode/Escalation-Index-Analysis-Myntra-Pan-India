@@ -170,7 +170,7 @@ function PeriodEiBadgeCell({
   threshold: number;
 }) {
   if (vol <= 0 && tasks <= 0) {
-    return <span className="font-mono-num text-[11.5px] text-[var(--ink-faint)]">—</span>;
+    return <span className="font-mono-num text-[11px] text-[var(--ink-faint)]">—</span>;
   }
   const tip = `${fmtInt(tasks)} / ${fmtInt(vol)} ${volLabel} (EI ${fmtEI(val)})`;
   return (
@@ -182,7 +182,7 @@ function PeriodEiBadgeCell({
 
 function CaseCountCell({ value, tone }: { value: number; tone: "imd" | "pndwh" | "delayed" }) {
   if (!value) {
-    return <span className="font-mono-num text-[11px] font-medium text-[var(--ink-faint)]">0</span>;
+    return <span className="font-mono-num text-[10.5px] font-medium text-[var(--ink-faint)]">0</span>;
   }
   const cls =
     tone === "imd"
@@ -191,7 +191,7 @@ function CaseCountCell({ value, tone }: { value: number; tone: "imd" | "pndwh" |
         ? "border-orange-300/80 bg-orange-50 text-orange-800 dark:border-orange-500/45 dark:bg-orange-500/15 dark:text-orange-300"
         : "border-teal-300/80 bg-teal-50 text-teal-800 dark:border-teal-500/45 dark:bg-teal-500/15 dark:text-teal-300";
   return (
-    <span className={`inline-flex min-w-[26px] items-center justify-center rounded-full border px-2 py-0.5 font-mono-num text-[11px] font-bold leading-none ${cls}`}>
+    <span className={`inline-flex min-w-[20px] items-center justify-center rounded-full border px-1.5 py-0.5 font-mono-num text-[10.5px] font-bold leading-none ${cls}`}>
       {fmtInt(value)}
     </span>
   );
@@ -207,7 +207,7 @@ function formatPeriodSpan(meta?: { start: string; end: string }): string {
  * Builds 3 grouped period blocks in exact order:
  * TODAY · YESTERDAY · THIS WEEK
  * Each period has 8 columns:
- * [Fwd EI | Fwd Tasks | IMD | Rev EI | Rev Tasks | PNDWH | D>3BD | Total]
+ * [F EI | Fwd | IMD | R EI | Rev | PNDWH | D>3BD | Total]
  */
 export function buildPeriodEiColumnGroups<T>(
   getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
@@ -232,8 +232,8 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_fwd_ei`,
           header: () => (
-            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]">
-              Fwd EI
+            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward EI (/1k OFD)">
+              F EI
             </span>
           ),
           accessorFn: (row) => {
@@ -257,8 +257,8 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_fwd`,
           header: () => (
-            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]">
-              Fwd Tasks
+            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
+              Fwd
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.fwd ?? 0,
@@ -268,7 +268,7 @@ export function buildPeriodEiColumnGroups<T>(
             const val = c?.fwd ?? 0;
             return (
               <span
-                className={`font-mono-num text-[12px] font-bold ${val > 0 ? "text-[#4F46E5] dark:text-[#818CF8]" : "text-[var(--ink-faint)]"}`}
+                className={`font-mono-num text-[11px] font-bold ${val > 0 ? "text-[#4F46E5] dark:text-[#818CF8]" : "text-[var(--ink-faint)]"}`}
                 title={c?.ofd !== undefined ? `OFD: ${fmtInt(c.ofd)}` : undefined}
               >
                 {fmtInt(val)}
@@ -290,8 +290,8 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_rev_ei`,
           header: () => (
-            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">
-              Rev EI
+            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse EI (/1k OFP)">
+              R EI
             </span>
           ),
           accessorFn: (row) => {
@@ -315,8 +315,8 @@ export function buildPeriodEiColumnGroups<T>(
         {
           id: `${key}_rev`,
           header: () => (
-            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">
-              Rev Tasks
+            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
+              Rev
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.rev ?? 0,
@@ -326,7 +326,7 @@ export function buildPeriodEiColumnGroups<T>(
             const val = c?.rev ?? 0;
             return (
               <span
-                className={`font-mono-num text-[12px] font-bold ${val > 0 ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[var(--ink-faint)]"}`}
+                className={`font-mono-num text-[11px] font-bold ${val > 0 ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[var(--ink-faint)]"}`}
                 title={c?.ofp !== undefined ? `OFP: ${fmtInt(c.ofp)}` : undefined}
               >
                 {fmtInt(val)}
@@ -358,14 +358,14 @@ export function buildPeriodEiColumnGroups<T>(
         },
         {
           id: `${key}_total`,
-          header: () => <span className="block text-right">Total</span>,
+          header: () => <span className="block text-right" title="Total Tasks">Total</span>,
           accessorFn: (row) => {
             const c = getEntityPeriod(row)?.[key];
             return c ? (c.total ?? ((c.fwd ?? 0) + (c.rev ?? 0))) : 0;
           },
           meta: numMeta,
           cell: ({ getValue }) => (
-            <span className="font-mono-num text-[12.5px] font-extrabold text-[var(--ink-primary)]">
+            <span className="font-mono-num text-[11.5px] font-extrabold text-[var(--ink-primary)]">
               {fmtInt(getValue() as number)}
             </span>
           ),
@@ -379,7 +379,7 @@ export function buildPeriodEiColumnGroups<T>(
  * Builds 3 grouped period blocks for Agent tables (NO individual EI):
  * TODAY · YESTERDAY · THIS WEEK
  * Each period has 6 columns:
- * [Fwd Tasks | IMD | Rev Tasks | D>3BD | PNDWH | Total]
+ * [Fwd | IMD | Rev | D>3BD | PNDWH | Total]
  */
 export function buildAgentPeriodColumnGroups<T>(
   getEntityPeriod: (row: T) => PeriodEiEntity | undefined,
@@ -404,8 +404,8 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_fwd`,
           header: () => (
-            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]">
-              Fwd Tasks
+            <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">
+              Fwd
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.fwd ?? 0,
@@ -414,7 +414,7 @@ export function buildAgentPeriodColumnGroups<T>(
             const val = Number(getValue() || 0);
             return (
               <span
-                className={`font-mono-num text-[12px] font-bold ${val > 0 ? "text-[#4F46E5] dark:text-[#818CF8]" : "text-[var(--ink-faint)]"}`}
+                className={`font-mono-num text-[11px] font-bold ${val > 0 ? "text-[#4F46E5] dark:text-[#818CF8]" : "text-[var(--ink-faint)]"}`}
               >
                 {fmtInt(val)}
               </span>
@@ -435,8 +435,8 @@ export function buildAgentPeriodColumnGroups<T>(
         {
           id: `${key}_rev`,
           header: () => (
-            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">
-              Rev Tasks
+            <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">
+              Rev
             </span>
           ),
           accessorFn: (row) => getEntityPeriod(row)?.[key]?.rev ?? 0,
@@ -445,7 +445,7 @@ export function buildAgentPeriodColumnGroups<T>(
             const val = Number(getValue() || 0);
             return (
               <span
-                className={`font-mono-num text-[12px] font-bold ${val > 0 ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[var(--ink-faint)]"}`}
+                className={`font-mono-num text-[11px] font-bold ${val > 0 ? "text-[#0F766E] dark:text-[#2DD4BF]" : "text-[var(--ink-faint)]"}`}
               >
                 {fmtInt(val)}
               </span>
@@ -476,14 +476,14 @@ export function buildAgentPeriodColumnGroups<T>(
         },
         {
           id: `${key}_total`,
-          header: () => <span className="block text-right">Total</span>,
+          header: () => <span className="block text-right" title="Total Tasks">Total</span>,
           accessorFn: (row) => {
             const c = getEntityPeriod(row)?.[key];
             return c ? (c.total ?? ((c.fwd ?? 0) + (c.rev ?? 0))) : 0;
           },
           meta: numMeta,
           cell: ({ getValue }) => (
-            <span className="font-mono-num text-[12.5px] font-extrabold text-[var(--ink-primary)]">
+            <span className="font-mono-num text-[11.5px] font-extrabold text-[var(--ink-primary)]">
               {fmtInt(getValue() as number)}
             </span>
           ),
@@ -504,14 +504,14 @@ export function buildTrailingTaskColumns<T>(
     columns: [
       {
         id: "forward_task",
-        header: () => <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]">Fwd</span>,
+        header: () => <span className="block text-right text-[#4F46E5] dark:text-[#818CF8]" title="Forward Tasks">Fwd</span>,
         accessorFn: (row) => getCounts(row).fwd,
         meta: { ...numMeta, groupStart: true },
         cell: ({ row }) => {
           const c = getCounts(row.original);
           return (
             <span
-              className="font-mono-num text-[12px] font-bold text-[#4F46E5] dark:text-[#818CF8]"
+              className="font-mono-num text-[11px] font-bold text-[#4F46E5] dark:text-[#818CF8]"
               title={c.ofd !== undefined ? `OFD: ${fmtInt(c.ofd)}` : undefined}
             >
               {fmtInt(c.fwd)}
@@ -521,14 +521,14 @@ export function buildTrailingTaskColumns<T>(
       },
       {
         id: "reverse_task",
-        header: () => <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]">Rev</span>,
+        header: () => <span className="block text-right text-[#0F766E] dark:text-[#2DD4BF]" title="Reverse Tasks">Rev</span>,
         accessorFn: (row) => getCounts(row).rev,
         meta: numMeta,
         cell: ({ row }) => {
           const c = getCounts(row.original);
           return (
             <span
-              className="font-mono-num text-[12px] font-bold text-[#0F766E] dark:text-[#2DD4BF]"
+              className="font-mono-num text-[11px] font-bold text-[#0F766E] dark:text-[#2DD4BF]"
               title={c.ofp !== undefined ? `OFP: ${fmtInt(c.ofp)}` : undefined}
             >
               {fmtInt(c.rev)}
@@ -538,11 +538,11 @@ export function buildTrailingTaskColumns<T>(
       },
       {
         id: "total_tasks",
-        header: () => <span className="block text-right">Total</span>,
+        header: () => <span className="block text-right" title="Total Tasks">Total</span>,
         accessorFn: (row) => getCounts(row).total,
         meta: numMeta,
         cell: ({ getValue }) => (
-          <span className="font-mono-num text-[12.5px] font-extrabold text-[var(--ink-primary)]">
+          <span className="font-mono-num text-[11.5px] font-extrabold text-[var(--ink-primary)]">
             {fmtInt(getValue() as number)}
           </span>
         ),

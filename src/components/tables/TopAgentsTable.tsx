@@ -130,7 +130,8 @@ export function TopAgentsTable({
         cell: ({ row }) => (
           <AppLink
             href={agentProfileHref(row.original)}
-            className="font-semibold text-[var(--accent)] hover:underline"
+            title={row.original.agent_name}
+            className="block max-w-[155px] truncate font-semibold text-[var(--accent)] hover:underline"
           >
             {row.original.agent_name}
           </AppLink>
@@ -218,7 +219,7 @@ export function TopAgentsTable({
         cell: ({ getValue }) => {
           const val = String(getValue() || "").trim();
           return (
-            <span className="block max-w-[230px] truncate text-[12px] text-[var(--ink-secondary)]" title={val}>
+            <span className="block max-w-[150px] truncate text-[12px] text-[var(--ink-secondary)]" title={val}>
               {val || "—"}
             </span>
           );

@@ -153,7 +153,11 @@ export function AgentsListView() {
         accessorKey: "agent_name",
         header: "Agent",
         cell: ({ row }) => (
-          <AppLink href={agentProfileHref({ ...row.original, dexter: row.original.dc })} className="font-semibold text-[var(--accent)] hover:underline">
+          <AppLink
+            href={agentProfileHref({ ...row.original, dexter: row.original.dc })}
+            title={row.original.agent_name}
+            className="block max-w-[155px] truncate font-semibold text-[var(--accent)] hover:underline"
+          >
             {row.original.agent_name}
           </AppLink>
         ),
@@ -167,7 +171,11 @@ export function AgentsListView() {
         accessorKey: "source_dc",
         header: "Source DC",
         cell: ({ row }) => (
-          <AppLink href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`} className="hover:text-[var(--accent)] hover:underline">
+          <AppLink
+            href={`/source-dc/${encodeURIComponent(row.original.source_dc)}`}
+            title={row.original.source_dc}
+            className="inline-block max-w-[120px] truncate align-bottom hover:text-[var(--accent)] hover:underline"
+          >
             {row.original.source_dc}
           </AppLink>
         ),
@@ -176,7 +184,11 @@ export function AgentsListView() {
         accessorKey: "dc",
         header: "Dexter",
         cell: ({ row }) => (
-          <AppLink href={`/dexters/${encodeURIComponent(row.original.dc)}`} className="hover:text-[var(--accent)] hover:underline">
+          <AppLink
+            href={`/dexters/${encodeURIComponent(row.original.dc)}`}
+            title={row.original.dc}
+            className="inline-block max-w-[120px] truncate align-bottom hover:text-[var(--accent)] hover:underline"
+          >
             {row.original.dc}
           </AppLink>
         ),
@@ -193,7 +205,18 @@ export function AgentsListView() {
         ),
       },
       { accessorKey: "active_days", header: () => <span className="block text-right">Days</span>, meta: numMeta, cell: ({ getValue }) => fmtInt(getValue() as number) },
-      { accessorKey: "top_category_3", header: "Top Category 3", cell: ({ getValue }) => <span className="block max-w-[220px] truncate">{String(getValue() || "—")}</span> },
+      {
+        accessorKey: "top_category_3",
+        header: "Top Category 3",
+        cell: ({ getValue }) => {
+          const val = String(getValue() || "").trim();
+          return (
+            <span className="block max-w-[150px] truncate" title={val || undefined}>
+              {val || "—"}
+            </span>
+          );
+        },
+      },
       {
         id: "agent_action",
         header: "Action",

@@ -246,7 +246,7 @@ export function DataTable<T>({
                         <th
                           key={header.id}
                           colSpan={header.colSpan}
-                          className={`sticky top-0 ${stickyCls ? "" : "z-10"} h-7 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 ${stickyCls}`}
+                          className={`sticky top-0 ${stickyCls ? "" : "z-10"} h-7 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] ${stickyCls ? "px-2.5" : "px-1.5"} ${stickyCls}`}
                         />
                       );
                     }
@@ -266,33 +266,40 @@ export function DataTable<T>({
                           : "";
                     const groupBorderCls =
                       isGroupRow || meta?.groupStart
-                        ? "border-l-2 border-[var(--border-hairline)]"
+                        ? "border-l border-[var(--border-hairline)]"
                         : "";
                     const topCls = isGrouped && !isGroupRow ? "top-[28px]" : "top-0";
                     const bgCls = isGroupRow
                       ? (meta?.groupBg || "bg-[var(--bg-canvas)]/95")
                       : "bg-[var(--bg-subtle)]";
+                    const padCls = stickyCls ? "px-2.5" : "px-1.5";
                     return (
                       <th
                         key={header.id}
                         colSpan={header.colSpan}
                         onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-                        className={`sticky ${topCls} ${stickyCls ? "" : "z-10"} ${isGroupRow ? "h-7 text-center text-[10.5px]" : "h-8 text-[10.5px]"} whitespace-nowrap border-b ${
+                        className={`group/th sticky ${topCls} ${stickyCls ? "" : "z-10"} ${isGroupRow ? "h-7 text-center text-[10.5px] tracking-wide" : "h-8 text-[10px] tracking-normal"} whitespace-nowrap border-b ${
                           isGroupRow ? "border-[var(--border-hairline)]" : "border-[var(--border-strong)]"
-                        } ${bgCls} px-3 font-bold uppercase tracking-wide select-none ${
+                        } ${bgCls} ${padCls} font-bold uppercase select-none ${
                           isGroupRow ? "text-center" : meta?.numeric ? "text-right" : "text-left"
                         } ${canSort ? "cursor-pointer hover:text-[var(--accent)]" : ""} ${
                           sorted ? "text-[var(--accent)]" : "text-[var(--ink-secondary)]"
                         } ${groupBorderCls} ${stickyCls}`}
                       >
-                        <span className={`inline-flex items-center gap-1 ${isGroupRow ? "justify-center" : ""}`}>
+                        <span className={`inline-flex items-center gap-0.5 ${isGroupRow ? "justify-center" : ""}`}>
                           {flexRender(header.column.columnDef.header, header.getContext())}
                           {canSort && (
-                            <span className="opacity-60">
+                            <span
+                              className={
+                                sorted
+                                  ? "inline-flex shrink-0 opacity-90"
+                                  : "hidden shrink-0 opacity-50 group-hover/th:inline-flex"
+                              }
+                            >
                               {sorted === "asc" ? (
-                                <ArrowUp className="h-3 w-3 text-[var(--accent)]" />
+                                <ArrowUp className="h-2.5 w-2.5 text-[var(--accent)]" />
                               ) : sorted === "desc" ? (
-                                <ArrowDown className="h-3 w-3 text-[var(--accent)]" />
+                                <ArrowDown className="h-2.5 w-2.5 text-[var(--accent)]" />
                               ) : (
                                 <ArrowUpDown className="h-2.5 w-2.5" />
                               )}
@@ -313,7 +320,7 @@ export function DataTable<T>({
                   {table.getAllLeafColumns().map((col, cIdx) => {
                     const meta = col.columnDef.meta as { numeric?: boolean } | undefined;
                     return (
-                      <td key={`sk-${rIdx}-${cIdx}`} className="h-9 px-3">
+                      <td key={`sk-${rIdx}-${cIdx}`} className="h-8 px-1.5">
                         <div
                           className={`h-3.5 animate-pulse rounded bg-[var(--bg-subtle)] ${
                             meta?.numeric ? "ml-auto w-12" : cIdx === 0 ? "w-28" : "w-20"
@@ -350,11 +357,12 @@ export function DataTable<T>({
                         : stickyLastCol && isLastCol
                           ? "sticky right-0 z-[5] bg-[var(--bg-surface)] group-hover:bg-[var(--accent-soft)] border-l border-[var(--border-hairline)] shadow-[-3px_0_8px_-3px_rgba(15,23,42,0.12)]"
                           : "";
-                    const groupBorderCls = meta?.groupStart ? "border-l-2 border-[var(--border-hairline)]" : "";
+                    const groupBorderCls = meta?.groupStart ? "border-l border-[var(--border-hairline)]" : "";
+                    const padCls = stickyCls ? "px-2.5" : "px-1.5";
                     return (
                       <td
                         key={cell.id}
-                        className={`h-9 whitespace-nowrap px-3 text-[var(--ink-primary)] ${
+                        className={`h-8 whitespace-nowrap ${padCls} text-[var(--ink-primary)] ${
                           meta?.numeric ? "text-right font-mono-num" : "text-left"
                         } ${groupBorderCls} ${stickyCls}`}
                       >
