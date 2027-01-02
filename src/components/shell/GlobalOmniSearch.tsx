@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, Globe2, Loader2, Search, UserCheck, Users, Warehouse, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
-import { useNavigationProgress } from "@/components/shell/NavigationProgress";
+import { useNavigationActions } from "@/components/shell/NavigationProgress";
 import { useAgentAnalytics } from "@/lib/api/hooks";
 
 export function GlobalOmniSearch({
@@ -25,7 +25,7 @@ export function GlobalOmniSearch({
     setGlobalQuery,
     openAgentDrawer,
   } = useWorkspace();
-  const { startTransition } = useNavigationProgress();
+  const { startTransition } = useNavigationActions();
 
   const [open, setOpen] = useState(false);
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -105,6 +105,11 @@ export function GlobalOmniSearch({
 
   const navigateTo = (path: string) => {
     setOpen(false);
+    const target = withQs(path);
+    if (typeof window !== "undefined") {
+      const cur = window.location.pathname + window.location.search;
+      if (target === cur) return;
+    }
     const decoded = (() => {
       const seg = path.split("/").filter(Boolean)[1] || "";
       try {
@@ -116,9 +121,10 @@ export function GlobalOmniSearch({
     startTransition(
       decoded ? `Loading ${decoded}...` : "Loading profile...",
       "nav",
-      "Fetching profile metrics from database..."
+      "Fetching profile metrics from database...",
+      target
     );
-    router.push(withQs(path));
+    router.push(target);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -294,16 +300,22 @@ export function GlobalOmniSearch({
                     onClick={() => {
                       setOpen(false);
                       if (validId) {
-                        startTransition(
-                          `Loading Agent profile: ${ag.agent_name || ag.casper_fhr_id}`,
-                          "nav",
-                          "Fetching profile metrics from database..."
-                        );
                         const sp = new URLSearchParams(searchParams.toString());
                         if (ag.agent_name) sp.set("name", ag.agent_name);
                         if (ag.dc) sp.set("dc", ag.dc);
                         const q = sp.toString();
-                        router.push(`/agents/${encodeURIComponent(ag.casper_fhr_id)}${q ? `?${q}` : ""}`);
+                        const target = `/agents/${encodeURIComponent(ag.casper_fhr_id)}${q ? `?${q}` : ""}`;
+                        if (typeof window !== "undefined") {
+                          const cur = window.location.pathname + window.location.search;
+                          if (target === cur) return;
+                        }
+                        startTransition(
+                          `Loading Agent profile: ${ag.agent_name || ag.casper_fhr_id}`,
+                          "nav",
+                          "Fetching profile metrics from database...",
+                          target
+                        );
+                        router.push(target);
                       } else {
                         openAgentDrawer({
                           casper_fhr_id: undefined,

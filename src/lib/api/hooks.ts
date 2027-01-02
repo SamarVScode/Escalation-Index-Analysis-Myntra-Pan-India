@@ -36,11 +36,15 @@ async function fetchEscJsonCached<T>(
 ): Promise<T> {
   const cacheKey = makeSessionCacheKey(endpoint, params);
   const cached = readSessionCache<unknown>(cacheKey);
-  if (cached !== undefined) {
-    const parsed = schema.safeParse(cached);
-    if (parsed.success) {
-      return parsed.data;
-    }
+  // Entries written to sessionStorage were already Zod-validated on fetch; do a fast shape check only
+  if (
+    cached !== undefined &&
+    cached !== null &&
+    typeof cached === "object" &&
+    !Array.isArray(cached) &&
+    (cached as { success?: unknown }).success !== false
+  ) {
+    return cached as T;
   }
   const fresh = await fetchEscJson(endpoint, schema, params, signal);
   writeSessionCache(cacheKey, fresh);
@@ -112,18 +116,18 @@ export function usePeriodEiMatrix(
   const dex = scope?.dexter || "";
   return useQuery({
     queryKey: ["esc", "period-ei-matrix", anchorDate, includeAgents, srcDc, dex],
-    queryFn: ({ signal }) =>
-      fetchEscJsonCached(
-        "e2e-task/period-ei-matrix",
-        PeriodEiMatrixResponseSchema,
-        {
-          anchor_date: anchorDate || undefined,
-          include_agents: includeAgents ? true : undefined,
-          source_dc: srcDc || undefined,
-          dexter: dex || undefined,
-        },
-        signal
-      ),
+    queryFn: ({ signal }) => {
+      const params: QueryParams = {
+        anchor_date: anchorDate || undefined,
+        include_agents: includeAgents ? true : undefined,
+        source_dc: srcDc || undefined,
+        dexter: dex || undefined,
+      };
+      // Skip sessionStorage for multi-MB include_agents payloads (React Query keeps them in RAM)
+      return includeAgents
+        ? fetchEscJson("e2e-task/period-ei-matrix", PeriodEiMatrixResponseSchema, params, signal)
+        : fetchEscJsonCached("e2e-task/period-ei-matrix", PeriodEiMatrixResponseSchema, params, signal);
+    },
     enabled: Boolean(enabled),
     staleTime: DAILY_STALE_TIME,
     gcTime: DAILY_GC_TIME,
@@ -248,10 +252,15 @@ export function useRawTicketSearch(params: QueryParams, enabled = false) {
 }
 
 export function useAgentAnalytics(params: QueryParams, enabled = true, options?: { silent?: boolean }) {
+  const hasSearch = Boolean(params.q && String(params.q).trim());
+  const limitNum = Number(params.limit || 0);
+  const skipSessionCache = hasSearch || limitNum > 200;
   return useQuery({
     queryKey: ["esc", "agent-analytics", params],
     queryFn: ({ signal }) =>
-      fetchEscJsonCached("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
+      skipSessionCache
+        ? fetchEscJson("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal)
+        : fetchEscJsonCached("e2e-task/agent-analytics", AgentAnalyticsResponseSchema, params, signal),
     enabled: Boolean(enabled && params.start_date && params.end_date),
     placeholderData: keepPreviousData,
     staleTime: DAILY_STALE_TIME,

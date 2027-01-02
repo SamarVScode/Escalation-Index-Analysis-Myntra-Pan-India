@@ -143,10 +143,13 @@ async function handleProxy(
     }
 
     const bodyText = await upstreamResp.text();
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(bodyText);
-    } catch {
+    const trimmed = bodyText.trimStart();
+    const looksJson =
+      contentType.toLowerCase().includes("json") ||
+      trimmed.startsWith("{") ||
+      trimmed.startsWith("[");
+
+    if (!looksJson) {
       return NextResponse.json(
         {
           success: false,
@@ -166,16 +169,16 @@ async function handleProxy(
       );
     }
 
-    const respHeaders: Record<string, string> = {
-      "X-Request-Id": requestId,
-      "X-Upstream-Ms": String(upstreamMs),
-      "Cache-Control": upstreamResp.ok ? cacheControl || "no-store" : "no-store",
-    };
+    const respHeaders = new Headers();
+    respHeaders.set("Content-Type", "application/json");
+    respHeaders.set("X-Request-Id", requestId);
+    respHeaders.set("X-Upstream-Ms", String(upstreamMs));
+    respHeaders.set("Cache-Control", upstreamResp.ok ? cacheControl || "no-store" : "no-store");
     if (upstreamResp.ok && etag) {
-      respHeaders["ETag"] = etag;
+      respHeaders.set("ETag", etag);
     }
 
-    return NextResponse.json(parsed, {
+    return new NextResponse(bodyText, {
       status: upstreamResp.status,
       headers: respHeaders,
     });

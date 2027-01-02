@@ -1,6 +1,6 @@
 const CACHE_PREFIX = "esc_sc_v1:";
 const VERSION_KEY = `${CACHE_PREFIX}__version__`;
-const MAX_VALUE_CHARS = 1_500_000;
+const MAX_VALUE_CHARS = 1_000_000;
 
 function getStorage(): Storage | null {
   if (typeof window === "undefined") return null;

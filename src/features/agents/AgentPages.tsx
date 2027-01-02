@@ -1,16 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AppLink } from "@/components/layout/PreserveQueryLink";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Building2, IdCard, User, Users, Warehouse } from "lucide-react";
+import { AlertTriangle, Building2, IdCard, Search, User, Users, Warehouse, X } from "lucide-react";
 import { useWorkspace } from "@/components/providers/WorkspaceContext";
 import {
   useAgentActionsSummary,
   useAgentAnalytics,
   useAgentDetail,
-  usePeriodEiMatrix,
 } from "@/lib/api/hooks";
 import type { AgentActionSummaryEntry, AgentEntityRow } from "@/lib/contracts/escalation";
 import { fmtInt } from "@/lib/aggregation/math";
@@ -21,11 +20,7 @@ import { PeriodEiStrip } from "@/components/layout/PeriodEiStrip";
 import { Category3Card, ProfileCat3Detail, ProfileTrendCard, Top3MiniCard } from "@/components/layout/ProfileSections";
 import { RawTicketsTable } from "@/components/tables/RawTicketsTable";
 import { agentProfileHref } from "@/components/tables/TopAgentsTable";
-import {
-  buildAgentPeriodColumnGroups,
-  buildAgentShortPeriodMap,
-  lookupAgentPeriodEi,
-} from "@/components/tables/periodEiColumns";
+import { buildAgentPeriodColumnGroups } from "@/components/tables/periodEiColumns";
 import {
   AgentActionChipAndCount,
   AgentActionTimelineModal,
@@ -52,18 +47,40 @@ export function AgentsListView() {
   const { startDate, endDate, filters, anchorYmd, datesReady } = useWorkspace();
   const [actionTarget, setActionTarget] = useState<AgentActionTarget | null>(null);
   const [timelineTarget, setTimelineTarget] = useState<AgentActionTarget | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+  const [searchDraft, setSearchDraft] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setDebouncedSearch(searchDraft.trim());
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [searchDraft]);
+
+  // Reset to first page whenever scope, date range, or server search changes
+  useEffect(() => {
+    setPageIndex(0);
+  }, [
+    startDate,
+    endDate,
+    filters.region,
+    filters.cl,
+    filters.al,
+    filters.source_dc,
+    filters.dexter,
+    filters.category_3,
+    filters.leg,
+    debouncedSearch,
+  ]);
 
   const scopeArg =
     filters.source_dc || filters.dexter
       ? { source_dc: filters.source_dc || undefined, dexter: filters.dexter || undefined }
       : undefined;
 
-  const periodQuery = usePeriodEiMatrix(anchorYmd, true, Boolean(datesReady && anchorYmd), scopeArg);
   const actionsQuery = useAgentActionsSummary(scopeArg, true);
-  const shortMap = useMemo(
-    () => buildAgentShortPeriodMap(periodQuery.data?.by_agent),
-    [periodQuery.data?.by_agent]
-  );
   const actionMap = actionsQuery.data?.by_agent;
 
   const params = useMemo(
@@ -78,19 +95,42 @@ export function AgentsListView() {
       dexter: filters.dexter || undefined,
       category_3: filters.category_3 || undefined,
       leg: filters.leg || undefined,
-      limit: 15000,
+      q: debouncedSearch || undefined,
+      lean: true,
+      include_period_ei: true,
+      anchor_date: anchorYmd || undefined,
+      limit: pageSize,
+      offset: pageIndex * pageSize,
+      sort_by: "this_week_total",
+      sort_dir: "desc",
     }),
-    [startDate, endDate, filters]
+    [
+      startDate,
+      endDate,
+      filters.region,
+      filters.cl,
+      filters.al,
+      filters.source_dc,
+      filters.dexter,
+      filters.category_3,
+      filters.leg,
+      debouncedSearch,
+      anchorYmd,
+      pageSize,
+      pageIndex,
+    ]
   );
-  const { data, isLoading, isFetching } = useAgentAnalytics(params, Boolean(startDate && endDate));
+  const { data, isLoading, isFetching, isError, error, refetch } = useAgentAnalytics(
+    params,
+    Boolean(datesReady && startDate && endDate)
+  );
 
-  const agents = useMemo(
-    () => [...(data?.agents || [])].sort((a, b) => b.total_task - a.total_task),
-    [data?.agents]
-  );
+  const agents = data?.agents || [];
+  const totalCount = data?.total_count ?? agents.length;
+  const periodMeta = data?.period_meta;
 
   const toTarget = (r: AgentEntityRow): AgentActionTarget => {
-    const p = lookupAgentPeriodEi(periodQuery.data?.by_agent, r, shortMap)?.this_week;
+    const p = r.period_ei?.this_week;
     return {
       casper_fhr_id: r.casper_fhr_id || "NA",
       agent_name: r.agent_name,
@@ -119,8 +159,8 @@ export function AgentsListView() {
         ),
       },
       ...buildAgentPeriodColumnGroups<AgentEntityRow>(
-        (r) => lookupAgentPeriodEi(periodQuery.data?.by_agent, r, shortMap),
-        periodQuery.data?.periods
+        (r) => r.period_ei,
+        periodMeta
       ),
       { accessorKey: "region", header: "Region" },
       {
@@ -172,22 +212,43 @@ export function AgentsListView() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [periodQuery.data, shortMap, actionMap]
+    [periodMeta, actionMap]
   );
 
   const summary = data?.summary;
+  const uniqueAgentsDisplay = summary?.total_unique_agents || summary?.total_agents || totalCount;
   const actionCountTotal = useMemo(
     () => Object.values(actionMap || {}).reduce((acc, v) => acc + (Number(v.count) || 0), 0),
     [actionMap]
   );
+  const errorMessage = error instanceof Error ? error.message : String(error || "Failed to load agents.");
+
   return (
     <div className="space-y-3">
       <PageHeader title="Agents" subtitle="Attributed task counts only (no individual agent EI). Click any agent to open their focused profile or take a disciplinary action." />
+      {isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-3.5 py-2 text-[12px] text-[var(--rose)]"
+        >
+          <span className="inline-flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            Unable to load agents: {errorMessage}
+          </span>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--rose)] hover:opacity-90"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <section className="grid grid-cols-2 divide-y divide-[var(--border-soft)] overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         {[
-          { label: "Unique Agents", value: fmtInt(summary?.total_unique_agents || summary?.total_agents), cls: "", sub: `Avg ${Number(summary?.avg_tasks_per_agent || 0).toFixed(1)} tasks / agent` },
+          { label: "Unique Agents", value: fmtInt(uniqueAgentsDisplay), cls: "", sub: `Avg ${Number(summary?.avg_tasks_per_agent || 0).toFixed(1)} tasks / agent` },
           { label: "Forward Tasks", value: fmtInt(summary?.total_forward_task), cls: "text-[#4F46E5] dark:text-[#818CF8]", sub: `IMD: ${fmtInt(summary?.imd_count)}` },
-          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `PNDWH: ${fmtInt(summary?.pndwh_count)}` },
+          { label: "Reverse Tasks", value: fmtInt(summary?.total_reverse_task), cls: "text-[#0F766E] dark:text-[#2DD4BF]", sub: `PNDWH: ${fmtInt(summary?.pndwh_count)}${summary?.delayed_3bd_count !== undefined ? ` · D>3BD: ${fmtInt(summary.delayed_3bd_count)}` : ""}` },
           { label: "Actions Logged", value: fmtInt(actionCountTotal), cls: "", sub: "Trained · Verbal · Written · Term" },
         ].map((k, idx) => (
           <div key={k.label} className={`px-3 py-2 ${idx % 2 === 0 ? "border-r border-[var(--border-soft)] lg:border-r-0" : ""}`}>
@@ -203,37 +264,54 @@ export function AgentsListView() {
           </div>
         ))}
       </section>
-      <SectionCard title={`All Agents (${isLoading && !agents.length ? "…" : fmtInt(agents.length)})`} bodyClassName="p-0">
-        {periodQuery.isError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
-            <span>Unable to load Today / Yesterday / This Week agent counts.</span>
-            <button
-              type="button"
-              onClick={() => void periodQuery.refetch()}
-              className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-bold hover:opacity-90"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-        {periodQuery.isLoading && !periodQuery.data && (
-          <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)]">
-            Loading Today / Yesterday / This Week agent task, IMD, D&gt;3BD &amp; PNDWH counts...
-          </div>
-        )}
+      <SectionCard title={`All Agents (${isLoading && !totalCount ? "…" : fmtInt(totalCount)})`} bodyClassName="p-0">
         <DataTable
           data={agents}
           columns={columns}
-          initialSorting={[{ id: "this_week_total", desc: true }]}
+          serverPagination={{
+            totalCount,
+            pageIndex,
+            pageSize,
+            onPageChange: setPageIndex,
+            onPageSizeChange: (nextSize) => {
+              setPageSize(nextSize);
+              setPageIndex(0);
+            },
+          }}
+          pageSizeOptions={[25, 50, 100]}
+          defaultPageSize={25}
           stickyFirstCol
           stickyLastCol
-          searchable
-          searchPlaceholder="Search agent, Casper ID, DC, region, Cat 3..."
-          defaultPageSize={25}
+          toolbarExtra={
+            <label className="relative flex w-full items-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[11.5px] focus-within:border-[var(--accent)] sm:w-[260px]">
+              <Search className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+              <input
+                type="text"
+                value={searchDraft}
+                onChange={(e) => setSearchDraft(e.target.value)}
+                placeholder="Search agent, Casper ID, DC, region..."
+                aria-label="Search agents on server"
+                className="w-full bg-transparent text-[12px] text-[var(--ink-primary)] placeholder:text-[var(--ink-faint)] focus:outline-none"
+              />
+              {searchDraft && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchDraft("");
+                    setDebouncedSearch("");
+                  }}
+                  aria-label="Clear agent search"
+                  className="ml-1 cursor-pointer text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </label>
+          }
           maxHeightClass="max-h-[580px]"
           loading={isLoading}
-          fetching={isFetching || periodQuery.isFetching}
-          emptyText="No agents match current filters."
+          fetching={isFetching}
+          emptyText={isError ? `Failed to load agents: ${errorMessage}` : "No agents match current filters."}
         />
       </SectionCard>
       {actionTarget && (
@@ -280,9 +358,16 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
   const casper = looksLikeCasper ? agentId : "";
   const agentName = name || (looksLikeCasper ? "" : agentId);
 
-  const { data, isLoading, isFetching } = useAgentDetail(casper, agentName, dc, startDate, endDate);
+  const { data, isLoading, isFetching, isError, error, refetch } = useAgentDetail(
+    casper,
+    agentName,
+    dc,
+    startDate,
+    endDate
+  );
   const agent = data?.agent;
   const s = data?.summary;
+  const profileErrorMessage = error instanceof Error ? error.message : String(error || "Failed to load agent profile.");
 
   const displayName = agent?.agent_name && agent.agent_name !== "Unknown" ? agent.agent_name : agentName || agentId;
   const displayCasper = agent?.casper_fhr_id && agent.casper_fhr_id.toUpperCase() !== "NA" ? agent.casper_fhr_id : casper || "";
@@ -355,6 +440,24 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
       />
 
       {/* Agent-Specific 4-Card KPI Strip (Counts Only — No Individual EI) */}
+      {isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--rose-border)] bg-[var(--rose-soft)] px-3.5 py-2 text-[12px] text-[var(--rose)]"
+        >
+          <span className="inline-flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            Unable to load agent profile: {profileErrorMessage}
+          </span>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="cursor-pointer rounded border border-[var(--rose-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--rose)] hover:opacity-90"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <section
         aria-label={`${displayName} KPIs`}
         className="grid grid-cols-1 divide-y divide-[var(--border-soft)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"

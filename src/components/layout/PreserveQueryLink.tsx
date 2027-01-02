@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { usePreservedQueryString } from "@/components/providers/WorkspaceContext";
 
 const DATE_KEYS = ["start", "end", "preset"] as const;
 const AGENT_SUBDIRS = new Set(["al", "cl", "dexter", "region", "source-dc", "profile"]);
@@ -26,26 +27,23 @@ function isProfilePath(path: string): boolean {
   return false;
 }
 
-/**
- * Link that keeps the current date range cleanly.
- * - For focused profile pages: keeps ONLY date range (`start`, `end`, `preset`) + explicit href params
- *   so stale global filters never pollute the profile URL.
- * - For directory pages: preserves active date range and directory filter params (never drawer params).
- */
-export function AppLink({
-  href,
-  children,
-  className,
-  title,
-  onClick,
-}: {
+interface AppLinkProps {
   href: string;
   children: React.ReactNode;
   className?: string;
   title?: string;
   onClick?: React.MouseEventHandler<HTMLAnchorElement>;
-}) {
-  const sp = useSearchParams();
+}
+
+function AppLinkInner({
+  href,
+  children,
+  className,
+  title,
+  onClick,
+  baseQs,
+}: AppLinkProps & { baseQs: string }) {
+  const sp = new URLSearchParams(baseQs);
   const [path, query] = href.split("?");
   const merged = new URLSearchParams();
 
@@ -70,4 +68,24 @@ export function AppLink({
       {children}
     </Link>
   );
+}
+
+function AppLinkWithSearchParams(props: AppLinkProps) {
+  const sp = useSearchParams();
+  return <AppLinkInner {...props} baseQs={sp.toString()} />;
+}
+
+/**
+ * Link that keeps the current date range cleanly.
+ * - For focused profile pages: keeps ONLY date range (`start`, `end`, `preset`) + explicit href params
+ *   so stale global filters never pollute the profile URL.
+ * - For directory pages: preserves active date range and directory filter params (never drawer params).
+ * Uses memoized WorkspaceContext query string when available so dense tables don't subscribe to `useSearchParams()`.
+ */
+export function AppLink(props: AppLinkProps) {
+  const ctxQs = usePreservedQueryString();
+  if (ctxQs !== null) {
+    return <AppLinkInner {...props} baseQs={ctxQs} />;
+  }
+  return <AppLinkWithSearchParams {...props} />;
 }

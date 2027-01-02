@@ -38,7 +38,12 @@ import type { DatePresetKey } from "@/lib/aggregation/math";
 import { GlobalOmniSearch } from "./GlobalOmniSearch";
 import { ServerWarmupOverlay } from "./ServerWarmupOverlay";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { ContentLoaderOverlay, NavigationProgress, useNavigationProgress } from "./NavigationProgress";
+import {
+  ContentLoaderOverlay,
+  NavigationProgress,
+  useNavigationActions,
+  usePreviousEntry,
+} from "./NavigationProgress";
 
 const PivotModal = dynamic(
   () => import("@/components/overlays/PivotModal").then((m) => m.PivotModal),
@@ -114,9 +119,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
-  const { previousEntry, goBack } = useNavigationProgress();
+  const { goBack } = useNavigationActions();
+  const previousEntry = usePreviousEntry();
   const health = useHealthStatus();
-  const activeFetchingCount = useIsFetching({ queryKey: ["esc"] });
+  const activeFetchingCount = useIsFetching({
+    queryKey: ["esc"],
+    predicate: (q) => {
+      if (q.queryKey[1] === "health") return false;
+      const meta = q.meta as { silent?: boolean } | undefined;
+      return meta?.silent !== true;
+    },
+  });
   const anyEscFetching = activeFetchingCount > 0;
 
   const {

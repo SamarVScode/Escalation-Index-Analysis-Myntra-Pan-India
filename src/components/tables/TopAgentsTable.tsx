@@ -78,18 +78,24 @@ export function TopAgentsTable({
   const [actionTarget, setActionTarget] = useState<AgentActionTarget | null>(null);
   const [timelineTarget, setTimelineTarget] = useState<AgentActionTarget | null>(null);
 
+  const hasInlinePeriodEi = useMemo(
+    () => agents.some((a) => Boolean(a.period_ei)),
+    [agents]
+  );
+  const hasScope = Boolean(scopeSourceDc || scopeDexter);
+  // Only fall back to period-ei-matrix when rows lack inline period_ei AND scope is narrowed (never Pan-India 4+ MB scan)
+  const shouldFetchPeriodMatrix = Boolean(
+    datesReady && anchorYmd && !periodByAgent && agents.length > 0 && !hasInlinePeriodEi && hasScope
+  );
+
   const periodQuery = usePeriodEiMatrix(
     anchorYmd,
     true,
-    Boolean(datesReady && anchorYmd && !periodByAgent),
-    scopeSourceDc || scopeDexter
-      ? { source_dc: scopeSourceDc, dexter: scopeDexter }
-      : undefined
+    shouldFetchPeriodMatrix,
+    hasScope ? { source_dc: scopeSourceDc, dexter: scopeDexter } : undefined
   );
   const actionsQuery = useAgentActionsSummary(
-    scopeSourceDc || scopeDexter
-      ? { source_dc: scopeSourceDc, dexter: scopeDexter }
-      : undefined,
+    hasScope ? { source_dc: scopeSourceDc, dexter: scopeDexter } : undefined,
     true
   );
 
@@ -98,8 +104,11 @@ export function TopAgentsTable({
   const shortMap = useMemo(() => buildAgentShortPeriodMap(resolvedByAgent), [resolvedByAgent]);
   const actionMap = actionsQuery.data?.by_agent;
 
+  const getRowPeriod = (r: TopAgentRow): PeriodEiEntity | undefined =>
+    r.period_ei ?? lookupAgentPeriodEi(resolvedByAgent, r, shortMap);
+
   const toTarget = (r: TopAgentRow): AgentActionTarget => {
-    const p = lookupAgentPeriodEi(resolvedByAgent, r, shortMap)?.this_week;
+    const p = getRowPeriod(r)?.this_week;
     return {
       casper_fhr_id: r.casper_fhr_id || "NA",
       agent_name: r.agent_name,
@@ -128,7 +137,7 @@ export function TopAgentsTable({
         ),
       },
       ...buildAgentPeriodColumnGroups<TopAgentRow>(
-        (r) => lookupAgentPeriodEi(resolvedByAgent, r, shortMap),
+        (r) => getRowPeriod(r),
         resolvedPeriods
       ),
       {
@@ -235,11 +244,11 @@ export function TopAgentsTable({
 
     return cols;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showDexter, showSourceDc, resolvedByAgent, resolvedPeriods, shortMap, actionMap, scopeSourceDc, scopeDexter]);
+  }, [showDexter, showSourceDc, resolvedByAgent, resolvedPeriods, shortMap, actionMap, scopeSourceDc, scopeDexter, hasInlinePeriodEi]);
 
   return (
     <div className="w-full min-w-0">
-      {!periodByAgent && periodQuery.isError && (
+      {shouldFetchPeriodMatrix && periodQuery.isError && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rose-border)] bg-[var(--rose-soft)] px-3 py-1.5 text-[11.5px] text-[var(--rose)]">
           <span>Unable to load Today / Yesterday / This Week agent counts.</span>
           <button
@@ -251,7 +260,7 @@ export function TopAgentsTable({
           </button>
         </div>
       )}
-      {!periodByAgent && periodQuery.isLoading && !resolvedByAgent && (
+      {shouldFetchPeriodMatrix && periodQuery.isLoading && !resolvedByAgent && (
         <div className="border-b border-[var(--border-soft)] bg-[var(--bg-subtle)]/50 px-3 py-1 text-[11px] font-medium text-[var(--ink-muted)]">
           Loading Today / Yesterday / This Week agent task, IMD, D&gt;3BD &amp; PNDWH counts...
         </div>

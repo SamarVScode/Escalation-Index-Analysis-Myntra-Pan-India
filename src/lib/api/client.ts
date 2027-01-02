@@ -67,10 +67,10 @@ export async function fetchEscJson<T>(
     params?.fresh === "1" ||
     params?.fresh === "true";
 
-  let jsonPromise = !isFresh ? inFlightEscGets.get(url) : undefined;
-  if (!jsonPromise) {
+  let parsedPromise = (!isFresh ? inFlightEscGets.get(url) : undefined) as Promise<T> | undefined;
+  if (!parsedPromise) {
     const t0 = performance.now();
-    jsonPromise = (async () => {
+    parsedPromise = (async () => {
       try {
         const res = await fetch(url, { method: "GET", cache: "no-store" });
         const durationMs = Math.round(performance.now() - t0);
@@ -104,7 +104,8 @@ export async function fetchEscJson<T>(
           requestId,
         });
 
-        return json;
+        // Validate once per in-flight request rather than once per subscriber
+        return parseWithDiagnostics(cleanEp, schema, json);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           throw err;
@@ -125,18 +126,17 @@ export async function fetchEscJson<T>(
     })();
 
     if (!isFresh) {
-      inFlightEscGets.set(url, jsonPromise);
+      inFlightEscGets.set(url, parsedPromise);
       const cleanup = () => {
-        if (inFlightEscGets.get(url) === jsonPromise) {
+        if (inFlightEscGets.get(url) === parsedPromise) {
           inFlightEscGets.delete(url);
         }
       };
-      jsonPromise.then(cleanup, cleanup);
+      parsedPromise.then(cleanup, cleanup);
     }
   }
 
-  const json = await raceWithAbort(jsonPromise, signal);
-  return parseWithDiagnostics(cleanEp, schema, json);
+  return raceWithAbort(parsedPromise, signal);
 }
 
 export async function postEscJson<T>(

@@ -162,6 +162,26 @@ export const Cat3RowSchema = z.object({
   dexter_count: z.number().optional().default(0),
 });
 
+// ── Period EI Matrix (Today / Yesterday / This Week) ───────────────────────
+export const PeriodEiCellSchema = z.object({
+  ofd: z.number().optional().default(0),
+  fwd: z.number().default(0),
+  ofp: z.number().optional().default(0),
+  rev: z.number().default(0),
+  total: z.number().optional(),
+  imd_count: z.number().default(0),
+  pndwh_count: z.number().default(0),
+  delayed_3bd_count: z.number().optional().default(0),
+  fwd_ei: z.number().nullable().optional().default(null),
+  rev_ei: z.number().nullable().optional().default(null),
+});
+
+export const PeriodEiEntitySchema = z.object({
+  today: PeriodEiCellSchema.optional(),
+  yesterday: PeriodEiCellSchema.optional(),
+  this_week: PeriodEiCellSchema.optional(),
+});
+
 export const TopAgentRowSchema = z.object({
   rank: z.number().default(0),
   casper_fhr_id: z.string().default("NA"),
@@ -180,6 +200,7 @@ export const TopAgentRowSchema = z.object({
   share_pct: z.number().default(0),
   top_category_3: z.string().nullable().optional(),
   top_category_count: z.number().optional().default(0),
+  period_ei: PeriodEiEntitySchema.optional(),
 });
 
 export const TopAgentsResponseSchema = z.object({
@@ -514,6 +535,7 @@ export const AgentEntityRowSchema = z.object({
   top_category_count: z.number().optional().default(0),
   cat3_counts: z.record(z.number()).optional().default({}),
   periods: z.record(AgentPeriodStatSchema).optional().default({}),
+  period_ei: PeriodEiEntitySchema.optional(),
 });
 
 export const AgentAnalyticsResponseSchema = z.object({
@@ -533,6 +555,7 @@ export const AgentAnalyticsResponseSchema = z.object({
     total_tasks: z.number().default(0),
     imd_count: z.number().optional().default(0),
     pndwh_count: z.number().optional().default(0),
+    delayed_3bd_count: z.number().optional(),
     avg_tasks_per_agent: z.number().default(0),
     unique_regions: z.number().optional().default(0),
     unique_cls: z.number().optional().default(0),
@@ -552,6 +575,11 @@ export const AgentAnalyticsResponseSchema = z.object({
   by_dexter: z.array(AgentHierarchyNodeSchema).default([]),
   by_category_3: z.array(AgentCat3SummarySchema).default([]),
   agents: z.array(AgentEntityRowSchema).default([]),
+  total_count: z.number().optional(),
+  offset: z.number().optional(),
+  limit: z.number().optional(),
+  has_more: z.boolean().optional(),
+  period_meta: z.record(z.string(), z.object({ start: z.string(), end: z.string() })).optional(),
 });
 
 export const AgentDetailResponseSchema = z.object({
@@ -646,26 +674,6 @@ export const Category3DetailResponseSchema = z.object({
   raw_count: z.number().optional().default(0),
 });
 
-// ── Period EI Matrix (Today / Yesterday / This Week) ───────────────────────
-export const PeriodEiCellSchema = z.object({
-  ofd: z.number().optional().default(0),
-  fwd: z.number().default(0),
-  ofp: z.number().optional().default(0),
-  rev: z.number().default(0),
-  total: z.number().optional(),
-  imd_count: z.number().default(0),
-  pndwh_count: z.number().default(0),
-  delayed_3bd_count: z.number().optional().default(0),
-  fwd_ei: z.number().nullable().optional().default(null),
-  rev_ei: z.number().nullable().optional().default(null),
-});
-
-export const PeriodEiEntitySchema = z.object({
-  today: PeriodEiCellSchema.optional(),
-  yesterday: PeriodEiCellSchema.optional(),
-  this_week: PeriodEiCellSchema.optional(),
-});
-
 export const PeriodEiMatrixResponseSchema = z.object({
   success: z.boolean().optional().default(true),
   anchor_date: z.string().nullable().optional(),
@@ -699,7 +707,7 @@ export const AGENT_ACTION_META: Record<
 };
 
 export const AgentActionRecordSchema = z.object({
-  id: z.number().optional(),
+  id: z.number().nullable().optional(),
   casper_fhr_id: z.string().default("NA"),
   agent_name: z.string().optional().default(""),
   region: z.string().optional().default("Unassigned"),
@@ -721,7 +729,7 @@ export const AgentActionRecordSchema = z.object({
   week_fwd_ei: z.number().nullable().optional().default(null),
   week_rev_ei: z.number().nullable().optional().default(null),
   taken_by: z.string().nullable().optional().default(null),
-  created_at: z.string().optional(),
+  created_at: z.string().nullable().optional(),
 });
 
 export const AgentActionSummaryEntrySchema = z.object({

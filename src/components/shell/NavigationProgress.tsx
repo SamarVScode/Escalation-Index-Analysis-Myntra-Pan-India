@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useIsFetching } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -17,30 +17,49 @@ interface PendingTransition {
   sublabel?: string;
   kind: TransitionKind;
   originKey: string;
+  targetUrl?: string;
   startedAt: number;
   committed: boolean;
 }
 
-interface NavigationProgressCtxValue {
-  pending: PendingTransition | null;
-  activeMainFetching: number;
-  previousEntry: NavHistoryEntry | null;
-  startTransition: (label: string, kind?: TransitionKind, sublabel?: string) => void;
+interface NavigationActionsCtxValue {
+  startTransition: (label: string, kind?: TransitionKind, sublabel?: string, targetUrl?: string) => void;
   clearTransition: () => void;
   goBack: (fallbackHref: string) => void;
 }
 
-const NavigationProgressCtx = createContext<NavigationProgressCtxValue>({
-  pending: null,
-  activeMainFetching: 0,
-  previousEntry: null,
+interface NavigationStateCtxValue {
+  pending: PendingTransition | null;
+  activeMainFetching: number;
+  previousEntry: NavHistoryEntry | null;
+}
+
+const NavigationActionsCtx = createContext<NavigationActionsCtxValue>({
   startTransition: () => {},
   clearTransition: () => {},
   goBack: () => {},
 });
 
+const NavigationHistoryCtx = createContext<NavHistoryEntry | null>(null);
+
+const NavigationStateCtx = createContext<NavigationStateCtxValue>({
+  pending: null,
+  activeMainFetching: 0,
+  previousEntry: null,
+});
+
+export function useNavigationActions(): NavigationActionsCtxValue {
+  return useContext(NavigationActionsCtx);
+}
+
+export function usePreviousEntry(): NavHistoryEntry | null {
+  return useContext(NavigationHistoryCtx);
+}
+
 export function useNavigationProgress() {
-  return useContext(NavigationProgressCtx);
+  const state = useContext(NavigationStateCtx);
+  const actions = useContext(NavigationActionsCtx);
+  return useMemo(() => ({ ...state, ...actions }), [state, actions]);
 }
 
 const NAV_STACK_STORAGE_KEY = "esc_nav_stack";
@@ -275,13 +294,17 @@ function NavigationObserver({
     if (lastNavClickRef.current && lastNavClickRef.current.url !== currentKey) {
       lastNavClickRef.current = null;
     }
-    if (!pending) return;
-    if (!pending.committed && currentKey !== pending.originKey) {
-      setPending((prev) => (prev ? { ...prev, committed: true } : prev));
+    if (!pending || pending.committed) return;
+    if (pending.targetUrl) {
+      if (currentKey === pending.targetUrl) {
+        setPending((prev) => (prev && prev.targetUrl === pending.targetUrl ? { ...prev, committed: true } : prev));
+      }
+    } else if (currentKey !== pending.originKey) {
+      setPending((prev) => (prev && prev.originKey === pending.originKey ? { ...prev, committed: true } : prev));
     }
   }, [currentKey, pending, setPending]);
 
-  // Clear transition cleanly once committed (for nav) and foreground queries have settled
+  // Clear transition promptly once committed (never freeze <main> waiting on secondary waterfalls)
   useEffect(() => {
     if (settleTimerRef.current) {
       window.clearTimeout(settleTimerRef.current);
@@ -289,17 +312,26 @@ function NavigationObserver({
     }
     if (!pending) return;
 
-    const readyToCheck = pending.kind === "refresh" ? true : pending.committed;
-    if (!readyToCheck) return;
+    if (pending.kind === "refresh") {
+      if (activeMainFetching === 0) {
+        const elapsed = Date.now() - pending.startedAt;
+        const delay = Math.max(80, 120 - elapsed);
+        settleTimerRef.current = window.setTimeout(() => {
+          setPending(null);
+        }, delay);
+      }
+      return () => {
+        if (settleTimerRef.current) {
+          window.clearTimeout(settleTimerRef.current);
+          settleTimerRef.current = null;
+        }
+      };
+    }
 
-    if (activeMainFetching === 0) {
-      // Wait briefly so Next.js route commit + React Query fetch kickoff never races
-      const elapsed = Date.now() - pending.startedAt;
-      const minWait = pending.kind === "filter" ? 180 : 120;
-      const delay = Math.max(100, minWait - elapsed);
+    if (pending.committed) {
       settleTimerRef.current = window.setTimeout(() => {
         setPending(null);
-      }, delay);
+      }, 0);
     }
 
     return () => {
@@ -310,7 +342,7 @@ function NavigationObserver({
     };
   }, [pending, activeMainFetching, setPending]);
 
-  // Hard safety timeout so overlay can never hang forever
+  // Hard safety timeout (5s) so uncommitted overlay can never hang
   useEffect(() => {
     if (safetyTimerRef.current) {
       window.clearTimeout(safetyTimerRef.current);
@@ -319,7 +351,7 @@ function NavigationObserver({
     if (!pending) return;
     safetyTimerRef.current = window.setTimeout(() => {
       setPending(null);
-    }, 20_000);
+    }, 5_000);
     return () => {
       if (safetyTimerRef.current) {
         window.clearTimeout(safetyTimerRef.current);
@@ -328,7 +360,7 @@ function NavigationObserver({
     };
   }, [pending, setPending]);
 
-  // Global capture listener: trigger loader INSTANTLY (0ms) when clicking ANY internal link
+  // Global bubble listener: trigger loader instantly when clicking ANY internal link
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0) return;
@@ -353,30 +385,37 @@ function NavigationObserver({
         const nextUrl = new URL(anchor.href, window.location.href);
         if (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") return;
         if (nextUrl.origin !== window.location.origin) return;
-        const cur = window.location.pathname + window.location.search;
-        const next = nextUrl.pathname + nextUrl.search;
-        // Ignore clicks on the already-active route/query so Next.js doesn't re-request the server
+        const curPathSearch = window.location.pathname + window.location.search;
+        const nextPathSearch = nextUrl.pathname + nextUrl.search;
+        const cur = curPathSearch + window.location.hash;
+        const next = nextPathSearch + nextUrl.hash;
+        // Ignore clicks on the already-active route/query/hash so Next.js doesn't re-request the server
         if (next === cur) {
           e.preventDefault();
+          return;
+        }
+        // Hash-only navigation stays on the same page — don't show the content loader overlay
+        if (nextPathSearch === curPathSearch) {
           return;
         }
         // Ignore rapid repeat clicks on the same destination while navigation is already in flight
         const now = Date.now();
         if (
           lastNavClickRef.current &&
-          lastNavClickRef.current.url === next &&
-          now - lastNavClickRef.current.at < 1500
+          lastNavClickRef.current.url === nextPathSearch &&
+          now - lastNavClickRef.current.at < 450
         ) {
           e.preventDefault();
           return;
         }
-        lastNavClickRef.current = { url: next, at: now };
+        lastNavClickRef.current = { url: nextPathSearch, at: now };
         const { label, sublabel } = inferNavLabel(nextUrl.pathname);
         setPending({
           label,
           sublabel,
           kind: "nav",
-          originKey: cur,
+          originKey: curPathSearch,
+          targetUrl: nextPathSearch,
           startedAt: now,
           committed: false,
         });
@@ -384,8 +423,8 @@ function NavigationObserver({
         // ignore invalid href
       }
     };
-    document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    document.addEventListener("click", onClick, false);
+    return () => document.removeEventListener("click", onClick, false);
   }, [setPending]);
 
   return null;
@@ -399,22 +438,26 @@ export function NavigationProgressProvider({ children }: { children: React.React
   const navStackRef = useRef<NavHistoryEntry[]>([]);
   const isGoingBackRef = useRef(false);
 
-  const startTransition = useCallback((label: string, kind: TransitionKind = "nav", sublabel?: string) => {
-    const originKey =
-      typeof window !== "undefined" ? window.location.pathname + window.location.search : "";
-    setPending({
-      label,
-      sublabel:
-        sublabel ||
-        (kind === "filter"
-          ? "Updating metrics from database..."
-          : "Fetching latest records from database..."),
-      kind,
-      originKey,
-      startedAt: Date.now(),
-      committed: false,
-    });
-  }, []);
+  const startTransition = useCallback(
+    (label: string, kind: TransitionKind = "nav", sublabel?: string, targetUrl?: string) => {
+      const originKey =
+        typeof window !== "undefined" ? window.location.pathname + window.location.search : "";
+      setPending({
+        label,
+        sublabel:
+          sublabel ||
+          (kind === "filter"
+            ? "Updating metrics from database..."
+            : "Fetching latest records from database..."),
+        kind,
+        originKey,
+        targetUrl,
+        startedAt: Date.now(),
+        committed: false,
+      });
+    },
+    []
+  );
 
   const clearTransition = useCallback(() => {
     setPending(null);
@@ -440,28 +483,40 @@ export function NavigationProgressProvider({ children }: { children: React.React
     [router]
   );
 
+  const actionsValue = useMemo<NavigationActionsCtxValue>(
+    () => ({ startTransition, clearTransition, goBack }),
+    [startTransition, clearTransition, goBack]
+  );
+
+  const stateValue = useMemo<NavigationStateCtxValue>(
+    () => ({ pending, activeMainFetching, previousEntry }),
+    [pending, activeMainFetching, previousEntry]
+  );
+
   return (
-    <NavigationProgressCtx.Provider
-      value={{ pending, activeMainFetching, previousEntry, startTransition, clearTransition, goBack }}
-    >
-      <Suspense fallback={null}>
-        <NavigationObserver
-          pending={pending}
-          setPending={setPending}
-          onFetchingChange={setActiveMainFetching}
-          navStackRef={navStackRef}
-          isGoingBackRef={isGoingBackRef}
-          onPreviousEntryChange={setPreviousEntry}
-        />
-      </Suspense>
-      {children}
-    </NavigationProgressCtx.Provider>
+    <NavigationActionsCtx.Provider value={actionsValue}>
+      <NavigationHistoryCtx.Provider value={previousEntry}>
+        <NavigationStateCtx.Provider value={stateValue}>
+          <Suspense fallback={null}>
+            <NavigationObserver
+              pending={pending}
+              setPending={setPending}
+              onFetchingChange={setActiveMainFetching}
+              navStackRef={navStackRef}
+              isGoingBackRef={isGoingBackRef}
+              onPreviousEntryChange={setPreviousEntry}
+            />
+          </Suspense>
+          {children}
+        </NavigationStateCtx.Provider>
+      </NavigationHistoryCtx.Provider>
+    </NavigationActionsCtx.Provider>
   );
 }
 
 /** Slim top progress bar visible during route/filter transitions and foreground fetches. */
 export function NavigationProgress() {
-  const { pending, activeMainFetching } = useNavigationProgress();
+  const { pending, activeMainFetching } = useContext(NavigationStateCtx);
   if (!pending && activeMainFetching === 0) return null;
 
   return (
@@ -477,12 +532,11 @@ export function NavigationProgress() {
 
 /**
  * Full content-area loader rendered inside `<main>` (keeps sidebar & header visible and clickable).
- * Replaces stale screen immediately whenever any nav button, preset (1D/1W/2W/...), date, filter,
- * or search item is clicked — and stays until foreground database queries resolve.
+ * Replaces stale screen immediately during uncommitted nav transitions and clears as soon as the route commits.
  */
 export function ContentLoaderOverlay() {
-  const { pending } = useNavigationProgress();
-  if (!pending) return null;
+  const { pending } = useContext(NavigationStateCtx);
+  if (!pending || pending.committed) return null;
 
   return (
     <div

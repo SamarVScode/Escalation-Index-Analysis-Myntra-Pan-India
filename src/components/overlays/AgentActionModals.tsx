@@ -843,6 +843,7 @@ export function AgentActionTimelineModal({
               {actions.map((item, idx) => {
                 const isLast = idx === actions.length - 1;
                 const style = ACTION_STYLES[item.action_type];
+                if (!style) return null;
                 const fullLabel = formatActionFullLabel(item.action_type, item.action_step);
 
                 return (

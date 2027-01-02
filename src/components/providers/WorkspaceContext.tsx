@@ -31,7 +31,7 @@ import {
 } from "@/lib/aggregation/math";
 import type { DateRow, FiltersMeta, MatrixResponse, PeriodEiMatrixResponse } from "@/lib/contracts/escalation";
 import { diagnosticsStore } from "@/lib/diagnostics/store";
-import { useNavigationProgress } from "@/components/shell/NavigationProgress";
+import { useNavigationActions } from "@/components/shell/NavigationProgress";
 import { useToast } from "./AppProviders";
 
 export interface PivotModalContext {
@@ -110,6 +110,11 @@ interface WorkspaceContextValue {
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+const PreservedQueryContext = createContext<string | null>(null);
+
+export function usePreservedQueryString(): string | null {
+  return useContext(PreservedQueryContext);
+}
 
 export function useWorkspace() {
   const ctx = useContext(WorkspaceContext);
@@ -121,9 +126,10 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const searchStr = searchParams.toString();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const { startTransition } = useNavigationProgress();
+  const { startTransition } = useNavigationActions();
 
   // Derive date range + filters + drawer from URL cleanly with fallbacks
   const datesQuery = useIngestedDates(60);
@@ -145,18 +151,16 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     if (!latestIngestedDate) return;
     const prevSeen = lastSeenIngestDateRef.current;
     const storedVersion = readSessionCacheVersion();
-    const hadStaleStoredVersion = Boolean(storedVersion && storedVersion !== latestIngestedDate);
+    const hadStaleStoredVersion = storedVersion !== null && storedVersion !== latestIngestedDate;
     const cleared = syncSessionCacheVersion(latestIngestedDate);
     lastSeenIngestDateRef.current = latestIngestedDate;
 
     if (prevSeen === null) {
-      if (cleared) {
+      if (hadStaleStoredVersion) {
         void queryClient.invalidateQueries({
           predicate: (q) => q.queryKey[0] === "esc" && q.queryKey[1] !== "dates" && q.queryKey[1] !== "health",
         });
-        if (hadStaleStoredVersion) {
-          showToast(`New daily data detected (${latestIngestedDate}) — refreshing`, "cobalt");
-        }
+        showToast(`New daily data detected (${latestIngestedDate}) — refreshing`, "cobalt");
       }
       return;
     }
@@ -172,7 +176,7 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
     }
   }, [latestIngestedDate, queryClient, showToast]);
 
-  const default1W = useMemo(() => computeDatePresetRange("1W", anchorYmd), [anchorYmd]);
+  const default1D = useMemo(() => computeDatePresetRange("1D", anchorYmd), [anchorYmd]);
 
   const urlStart = searchParams.get("start") || "";
   const urlEnd = searchParams.get("end") || "";
@@ -181,22 +185,31 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   // Wait for datesQuery before falling back to today's D-1 when URL omits dates,
   // preventing a double API wave (e.g. 2026-12-27 followed by 2026-12-26).
   const datesReady = Boolean(urlStart && urlEnd) || !datesQuery.isLoading;
-  const startDate = urlStart || (datesReady ? default1W.start : "");
-  const endDate = urlEnd || (datesReady ? default1W.end : "");
-  const activePreset: DatePresetKey | "" = urlPreset || (!urlStart && !urlEnd ? "1W" : "");
+  const startDate = urlStart || (datesReady ? default1D.start : "");
+  const endDate = urlEnd || (datesReady ? default1D.end : "");
+  const activePreset: DatePresetKey | "" = urlPreset || (!urlStart && !urlEnd ? "1D" : "");
+
+  const regionParam = searchParams.get("region") || "";
+  const clParam = searchParams.get("cl") || "";
+  const alParam = searchParams.get("al") || "";
+  const sourceDcParam = searchParams.get("source_dc") || "";
+  const dexterParam = searchParams.get("dexter") || "";
+  const legParam = searchParams.get("leg") || "";
+  const dataStatusParam = searchParams.get("data_status") || "";
+  const category3Param = searchParams.get("category_3") || "";
 
   const filters: GlobalFilters = useMemo(
     () => ({
-      region: searchParams.get("region") || "",
-      cl: searchParams.get("cl") || "",
-      al: searchParams.get("al") || "",
-      source_dc: searchParams.get("source_dc") || "",
-      dexter: searchParams.get("dexter") || "",
-      leg: searchParams.get("leg") || "",
-      data_status: searchParams.get("data_status") || "",
-      category_3: searchParams.get("category_3") || "",
+      region: regionParam,
+      cl: clParam,
+      al: alParam,
+      source_dc: sourceDcParam,
+      dexter: dexterParam,
+      leg: legParam,
+      data_status: dataStatusParam,
+      category_3: category3Param,
     }),
-    [searchParams]
+    [regionParam, clParam, alParam, sourceDcParam, dexterParam, legParam, dataStatusParam, category3Param]
   );
 
   const globalQuery = searchParams.get("q") || "";
@@ -238,16 +251,18 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       const base =
         typeof window !== "undefined"
           ? window.location.search.replace(/^\?/, "")
-          : searchParams.toString();
+          : searchStr;
       const sp = new URLSearchParams(base);
       mutate(sp);
       const qs = sp.toString();
       const curPath = typeof window !== "undefined" ? window.location.pathname : pathname;
+      const cur = base ? `${curPath}?${base}` : curPath;
       const target = qs ? `${curPath}?${qs}` : curPath;
+      if (target === cur) return;
       if (pushHistory) router.push(target, { scroll: false });
       else router.replace(target, { scroll: false });
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchStr]
   );
 
   const setDateRange = useCallback(
@@ -309,13 +324,26 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
 
   const clearFilter = useCallback(
     (key: keyof GlobalFilters | "_global") => {
-      startTransition(key === "_global" ? "Clearing search..." : `Clearing ${key.replace(/_/g, " ")} filter...`, "filter");
-      updateUrlParams((sp) => {
-        if (key === "_global") sp.delete("q");
-        else sp.delete(key);
-      });
+      if (key === "_global" ? !globalQuery : !filters[key]) return;
+      const base =
+        typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : searchStr;
+      const curPath = typeof window !== "undefined" ? window.location.pathname : pathname;
+      const sp = new URLSearchParams(base);
+      if (key === "_global") sp.delete("q");
+      else sp.delete(key);
+      const qs = sp.toString();
+      const cur = base ? `${curPath}?${base}` : curPath;
+      const target = qs ? `${curPath}?${qs}` : curPath;
+      if (target === cur) return;
+      startTransition(
+        key === "_global" ? "Clearing search..." : `Clearing ${key.replace(/_/g, " ")} filter...`,
+        "filter",
+        undefined,
+        target
+      );
+      router.replace(target, { scroll: false });
     },
-    [startTransition, updateUrlParams]
+    [filters, globalQuery, pathname, router, searchStr, startTransition]
   );
 
   const resetAllFilters = useCallback(() => {
@@ -346,13 +374,24 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
   const openHubDrawer = useCallback(
     (dexter: string) => {
       if (!dexter) return;
-      startTransition(`Loading Dexter profile: ${dexter}`, "nav", "Fetching profile metrics from database...");
-      const sp = new URLSearchParams(searchParams.toString());
+      const base =
+        typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : searchStr;
+      const curPath = typeof window !== "undefined" ? window.location.pathname : pathname;
+      const cur = base ? `${curPath}?${base}` : curPath;
+      const sp = new URLSearchParams(base);
       ["hub", "agent_id", "agent_name", "agent_dc"].forEach((k) => sp.delete(k));
       const qs = sp.toString();
-      router.push(`/dexters/${encodeURIComponent(dexter)}${qs ? `?${qs}` : ""}`);
+      const target = `/dexters/${encodeURIComponent(dexter)}${qs ? `?${qs}` : ""}`;
+      if (target === cur) return;
+      startTransition(
+        `Loading Dexter profile: ${dexter}`,
+        "nav",
+        "Fetching profile metrics from database...",
+        target
+      );
+      router.push(target);
     },
-    [router, searchParams, startTransition]
+    [pathname, router, searchStr, startTransition]
   );
 
   const closeHubDrawer = useCallback(() => undefined, []);
@@ -363,16 +402,27 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       const aname = (agent.agent_name || "").trim();
       if (!cid && !aname) return;
       const id = cid && cid.toUpperCase() !== "NA" ? cid : aname;
-      startTransition(`Loading Agent profile: ${aname || cid}`, "nav", "Fetching profile metrics from database...");
-      const sp = new URLSearchParams(searchParams.toString());
+      const base =
+        typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : searchStr;
+      const curPath = typeof window !== "undefined" ? window.location.pathname : pathname;
+      const cur = base ? `${curPath}?${base}` : curPath;
+      const sp = new URLSearchParams(base);
       ["hub", "agent_id", "agent_dc"].forEach((k) => sp.delete(k));
       sp.delete("agent_name");
       if (aname && aname.toUpperCase() !== "NA") sp.set("name", aname);
       if (agent.dc) sp.set("dc", agent.dc.trim());
       const qs = sp.toString();
-      router.push(`/agents/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`);
+      const target = `/agents/${encodeURIComponent(id)}${qs ? `?${qs}` : ""}`;
+      if (target === cur) return;
+      startTransition(
+        `Loading Agent profile: ${aname || cid}`,
+        "nav",
+        "Fetching profile metrics from database...",
+        target
+      );
+      router.push(target);
     },
-    [router, searchParams, startTransition]
+    [pathname, router, searchStr, startTransition]
   );
 
   const closeAgentDrawer = useCallback(() => undefined, []);
@@ -611,52 +661,106 @@ function WorkspaceProviderInner({ children }: { children: React.ReactNode }) {
       : String(summaryQuery.error)
     : null;
 
-  const value: WorkspaceContextValue = {
-    startDate,
-    endDate,
-    activePreset,
-    setDateRange,
-    applyPreset,
-    datesList,
-    dateRows,
-    datesReady,
-    anchorYmd,
-    periodEiMatrix: periodEiQuery.data,
-    periodEiLoading: periodEiQuery.isLoading,
-    filters,
-    setFilter,
-    clearFilter,
-    resetAllFilters,
-    activeFilterCount,
-    globalQuery,
-    setGlobalQuery,
-    filtersMeta: filtersQuery.data,
-    cascadingOptions,
-    filteredModel,
-    allDexters: summaryQuery.data?.by_dexter || [],
-    summaryLoading: summaryQuery.isLoading || (!datesReady && !isStandaloneProfile),
-    summaryFetching: summaryQuery.isFetching || (!datesReady && !isStandaloneProfile),
-    summaryError,
-    dexterMatrix: dexterMatrixQuery.data,
-    loadingScopedTrend: needScopedTrend && scopedTrendQuery.isFetching,
-    drawerDexter,
-    openHubDrawer,
-    closeHubDrawer,
-    drawerAgent,
-    openAgentDrawer,
-    closeAgentDrawer,
-    pivotModal,
-    openPivotModal,
-    closePivotModal,
-    diagnosticsOpen,
-    setDiagnosticsOpen,
-    refreshAll,
-    exportActiveXlsx,
-    exportingXlsx,
-    exportQueueProgress,
-  };
+  const allDexters = useMemo(() => summaryQuery.data?.by_dexter || [], [summaryQuery.data?.by_dexter]);
+  const summaryLoading = summaryQuery.isLoading || (!datesReady && !isStandaloneProfile);
+  const summaryFetching = summaryQuery.isFetching || (!datesReady && !isStandaloneProfile);
+  const loadingScopedTrend = needScopedTrend && scopedTrendQuery.isFetching;
 
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  const value: WorkspaceContextValue = useMemo(
+    () => ({
+      startDate,
+      endDate,
+      activePreset,
+      setDateRange,
+      applyPreset,
+      datesList,
+      dateRows,
+      datesReady,
+      anchorYmd,
+      periodEiMatrix: periodEiQuery.data,
+      periodEiLoading: periodEiQuery.isLoading,
+      filters,
+      setFilter,
+      clearFilter,
+      resetAllFilters,
+      activeFilterCount,
+      globalQuery,
+      setGlobalQuery,
+      filtersMeta: filtersQuery.data,
+      cascadingOptions,
+      filteredModel,
+      allDexters,
+      summaryLoading,
+      summaryFetching,
+      summaryError,
+      dexterMatrix: dexterMatrixQuery.data,
+      loadingScopedTrend,
+      drawerDexter,
+      openHubDrawer,
+      closeHubDrawer,
+      drawerAgent,
+      openAgentDrawer,
+      closeAgentDrawer,
+      pivotModal,
+      openPivotModal,
+      closePivotModal,
+      diagnosticsOpen,
+      setDiagnosticsOpen,
+      refreshAll,
+      exportActiveXlsx,
+      exportingXlsx,
+      exportQueueProgress,
+    }),
+    [
+      startDate,
+      endDate,
+      activePreset,
+      setDateRange,
+      applyPreset,
+      datesList,
+      dateRows,
+      datesReady,
+      anchorYmd,
+      periodEiQuery.data,
+      periodEiQuery.isLoading,
+      filters,
+      setFilter,
+      clearFilter,
+      resetAllFilters,
+      activeFilterCount,
+      globalQuery,
+      setGlobalQuery,
+      filtersQuery.data,
+      cascadingOptions,
+      filteredModel,
+      allDexters,
+      summaryLoading,
+      summaryFetching,
+      summaryError,
+      dexterMatrixQuery.data,
+      loadingScopedTrend,
+      drawerDexter,
+      openHubDrawer,
+      closeHubDrawer,
+      drawerAgent,
+      openAgentDrawer,
+      closeAgentDrawer,
+      pivotModal,
+      openPivotModal,
+      closePivotModal,
+      diagnosticsOpen,
+      refreshAll,
+      exportActiveXlsx,
+      exportingXlsx,
+      exportQueueProgress,
+    ]
+  );
+
+  return (
+    <PreservedQueryContext.Provider value={searchStr}>
+      <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
+    </PreservedQueryContext.Provider>
+  );
 }
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
